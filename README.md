@@ -18,8 +18,7 @@ Requirements: Node 22+, Docker Desktop.
 git clone https://github.com/luisbarrientosf/boardgame && cd boardgame
 git checkout dev
 docker compose up -d                 # Postgres, MongoDB, Mailpit
-cp backend/.env.example backend/.env # then set JWT_SECRET to a long random string
-npm run setup                        # installs backend + frontend, applies DB migrations
+npm run setup                        # installs deps, creates backend/.env with a random JWT secret, applies DB migrations
 npm run dev                          # backend :3000 + frontend :5173
 ```
 
