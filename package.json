@@ -5,7 +5,7 @@
     "setup": "npm install && npm --prefix backend install && npm --prefix frontend install && node scripts/ensure-env.mjs && npm --prefix backend run db:deploy",
     "dev": "concurrently -k -n api,web -c yellow,cyan \"npm --prefix backend run start:dev\" \"npm --prefix frontend run dev\"",
     "build": "npm --prefix backend run build && npm --prefix frontend run build",
-    "typecheck": "npm --prefix backend run typecheck && npm --prefix frontend exec tsc -- -b"
+    "typecheck": "npm --prefix backend run typecheck && npm --prefix frontend run typecheck"
   },
   "devDependencies": {
     "concurrently": "^9.2.1"
