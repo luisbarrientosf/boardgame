@@ -1,0 +1,22 @@
+import { Prop, Schema, SchemaFactory } from '@nestjs/mongoose';
+import { HydratedDocument } from 'mongoose';
+import type { CardType, Color, Rarity } from '../domain/card';
+
+@Schema({ collection: 'cards', versionKey: false })
+export class CardDocument {
+  @Prop({ required: true, unique: true }) code: string;
+  @Prop({ required: true }) name: string;
+  @Prop({ required: true, type: String }) type: CardType;
+  @Prop({ type: [String], default: [] }) colors: Color[];
+  @Prop({ default: '' }) manaCost: string;
+  @Prop({ default: 0 }) manaValue: number;
+  @Prop({ default: 0 }) power: number;
+  @Prop({ default: 0 }) toughness: number;
+  @Prop({ required: true, type: String }) rarity: Rarity;
+  @Prop({ type: String }) produces?: Color;
+  @Prop({ default: '' }) flavor: string;
+  @Prop({ default: '' }) art: string;
+}
+
+export type CardDocumentHydrated = HydratedDocument<CardDocument>;
+export const CardSchema = SchemaFactory.createForClass(CardDocument);

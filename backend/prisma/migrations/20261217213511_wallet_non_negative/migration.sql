@@ -1,0 +1,1 @@
+-- This is an empty migration.ALTER TABLE "wallets" ADD CONSTRAINT "wallets_coins_non_negative" CHECK ("coins" >= 0);

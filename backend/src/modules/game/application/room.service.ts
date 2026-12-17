@@ -1,0 +1,182 @@
+import { Injectable, Logger, OnModuleInit } from '@nestjs/common';
+import { EventEmitter2 } from '@nestjs/event-emitter';
+import { randomInt } from 'crypto';
+import { AuthUser } from '../../../shared/auth/auth-user';
+import { ConflictError, NotFoundError, RuleViolationError } from '../../../shared/domain/domain-error';
+import { CatalogService } from '../../catalog/application/catalog.service';
+import { CollectionService } from '../../collection/application/collection.service';
+import { COINS_PER_LOSS, COINS_PER_WIN } from '../../collection/domain/ports';
+import { DeckService } from '../../decks/application/deck.service';
+import { GameEngine } from '../domain/game-engine';
+import { GameAction } from '../domain/game-state';
+import { GameView, toPlayerView } from '../domain/player-view';
+import { LOBBY_UPDATED, MatchStore, Room, ROOM_UPDATED, RoomUpdatedEvent } from '../domain/room';
+
+const CODE_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+
+interface ActiveRoom {
+  room: Room;
+  engine: GameEngine | null;
+  /** Card codes per player, kept until the game starts */
+  decks: Map<string, string[]>;
+}
+
+export interface RoomSummary extends Room {
+  gameId: string | null;
+}
+
+/**
+ * Application service orchestrating rooms and matches.
+ * Live state is kept in memory for real-time speed; every accepted action is
+ * appended to MongoDB and a snapshot is upserted so games survive restarts.
+ */
+@Injectable()
+export class RoomService implements OnModuleInit {
+  private readonly logger = new Logger(RoomService.name);
+  private readonly rooms = new Map<string, ActiveRoom>();
+
+  constructor(
+    private readonly decks: DeckService,
+    private readonly catalog: CatalogService,
+    private readonly collection: CollectionService,
+    private readonly store: MatchStore,
+    private readonly events: EventEmitter2,
+  ) {}
+
+  async onModuleInit() {
+    const unfinished = await this.store.loadUnfinished();
+    for (const { room, state } of unfinished) {
+      this.rooms.set(room.code, { room, engine: new GameEngine(state, (c) => this.catalog.get(c)), decks: new Map() });
+    }
+    if (unfinished.length) this.logger.log(`Resumed ${unfinished.length} unfinished game(s)`);
+  }
+
+  openRooms(): RoomSummary[] {
+    return [...this.rooms.values()].filter((r) => r.room.status === 'waiting').map((r) => this.summary(r));
+  }
+
+  myRooms(userId: string): RoomSummary[] {
+    return [...this.rooms.values()]
+      .filter((r) => r.room.status !== 'finished' && r.room.players.some((p) => p.userId === userId))
+      .map((r) => this.summary(r));
+  }
+
+  async create(user: AuthUser, deckId: string): Promise<RoomSummary> {
+    const deck = await this.decks.cardsForPlay(user.id, deckId);
+    if (this.myRooms(user.id).some((r) => r.status === 'playing')) throw new ConflictError('You already have a game in progress');
+    for (const r of this.myRooms(user.id)) this.rooms.delete(r.code); // replace stale waiting rooms
+    const room: Room = {
+      code: this.newCode(),
+      hostId: user.id,
+      status: 'waiting',
+      players: [{ userId: user.id, username: user.username, deckId, deckName: deck.name }],
+      createdAt: Date.now(),
+    };
+    const active: ActiveRoom = { room, engine: null, decks: new Map([[user.id, deck.codes]]) };
+    this.rooms.set(room.code, active);
+    this.events.emit(LOBBY_UPDATED);
+    return this.summary(active);
+  }
+
+  async join(user: AuthUser, code: string, deckId: string): Promise<RoomSummary> {
+    const active = this.find(code);
+    const { room } = active;
+    if (room.players.some((p) => p.userId === user.id)) return this.summary(active); // re-join
+    if (room.status !== 'waiting') throw new ConflictError('Room is full');
+    if (this.myRooms(user.id).some((r) => r.status === 'playing')) throw new ConflictError('You already have a game in progress');
+    const deck = await this.decks.cardsForPlay(user.id, deckId);
+    for (const r of this.myRooms(user.id)) this.rooms.delete(r.code);
+
+    room.players.push({ userId: user.id, username: user.username, deckId, deckName: deck.name });
+    active.decks.set(user.id, deck.codes);
+    const [host, guest] = room.players;
+    active.engine = GameEngine.create(
+      [
+        { id: host.userId, username: host.username, deckName: host.deckName, cardCodes: active.decks.get(host.userId)! },
+        { id: guest.userId, username: guest.username, deckName: guest.deckName, cardCodes: active.decks.get(guest.userId)! },
+      ],
+      (c) => this.catalog.get(c),
+    );
+    active.decks.clear();
+    room.status = 'playing';
+    await this.store.saveSnapshot(room, active.engine.state);
+    this.emitUpdate(room.code);
+    this.events.emit(LOBBY_UPDATED);
+    return this.summary(active);
+  }
+
+  leave(user: AuthUser, code: string): void {
+    const active = this.find(code);
+    if (active.room.status !== 'waiting' || active.room.hostId !== user.id) throw new RuleViolationError('Only the host can close a waiting room');
+    this.rooms.delete(code);
+    this.events.emit(LOBBY_UPDATED);
+  }
+
+  async act(userId: string, code: string, action: GameAction): Promise<void> {
+    const active = this.find(code);
+    if (!active.engine) throw new RuleViolationError('Game has not started yet');
+    const engine = active.engine;
+    engine.apply(userId, action);
+    const state = engine.state;
+    if (state.status === 'finished') active.room.status = 'finished';
+    this.emitUpdate(code); // push first: real-time feel; persistence below never blocks the broadcast
+    void this.persist(active, userId, action);
+    if (state.status === 'finished') await this.reward(active);
+  }
+
+  view(userId: string, code: string): { room: RoomSummary; game: GameView | null } {
+    const active = this.find(code);
+    if (!active.room.players.some((p) => p.userId === userId)) throw new NotFoundError('Room not found');
+    const game = active.engine ? toPlayerView(active.engine.state, userId, active.engine.awaitingPlayerId) : null;
+    return { room: this.summary(active), game };
+  }
+
+  playerIds(code: string): string[] {
+    return this.rooms.get(code)?.room.players.map((p) => p.userId) ?? [];
+  }
+
+  async history(userId: string) {
+    return this.store.history(userId, 20);
+  }
+
+  // ------------------------------------------------------------------ internals
+
+  private async persist(active: ActiveRoom, userId: string, action: GameAction) {
+    const state = active.engine!.state;
+    try {
+      await this.store.appendEvent(state.id, state.version, userId, action);
+      await this.store.saveSnapshot(active.room, state);
+    } catch (error) {
+      this.logger.error(`Could not persist game ${state.id}: ${(error as Error).message}`);
+    }
+    if (state.status === 'finished') setTimeout(() => this.rooms.delete(active.room.code), 10 * 60_000).unref();
+  }
+
+  private async reward(active: ActiveRoom) {
+    const winnerId = active.engine!.state.winnerId;
+    for (const p of active.room.players) {
+      await this.collection.credit(p.userId, p.userId === winnerId ? COINS_PER_WIN : COINS_PER_LOSS);
+    }
+  }
+
+  private emitUpdate(code: string) {
+    this.events.emit(ROOM_UPDATED, { code } satisfies RoomUpdatedEvent);
+  }
+
+  private find(code: string): ActiveRoom {
+    const active = this.rooms.get(code.toUpperCase());
+    if (!active) throw new NotFoundError('Room not found');
+    return active;
+  }
+
+  private summary({ room, engine }: ActiveRoom): RoomSummary {
+    return { ...room, players: room.players.map((p) => ({ ...p })), gameId: engine?.state.id ?? null };
+  }
+
+  private newCode(): string {
+    let code: string;
+    do code = Array.from({ length: 6 }, () => CODE_ALPHABET[randomInt(CODE_ALPHABET.length)]).join('');
+    while (this.rooms.has(code));
+    return code;
+  }
+}
