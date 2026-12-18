@@ -78,11 +78,11 @@ export const CardView = memo(function CardView({ card, size = 'md', tapped, dama
       animate={{ rotate: tapped ? 90 : 0, opacity: dimmed ? 0.4 : 1 }}
       whileHover={click && hover ? { y: -5, scale: 1.04 } : undefined}
       transition={{ type: 'spring', stiffness: 420, damping: 32 }}
-      className={`relative aspect-[5/7] min-w-0 shrink-0 select-none rounded-[0.6rem] will-change-transform ${s.box} ${s.text} ${click ? 'cursor-pointer' : ''} ${highlight === 'playable' ? 'glow-playable' : isLand ? '' : rarity.glow}`}
+      className={`relative aspect-[5/7] min-w-0 shrink-0 select-none rounded-[0.6rem] will-change-transform ${s.box} ${s.text} ${click ? 'cursor-pointer' : ''} ${highlight === 'playable' ? 'glow-playable' : ''}`}
     >
       <div
         ref={scope}
-        className={`relative flex h-full flex-col overflow-hidden rounded-[0.6rem] border bg-neutral-950 p-[4%] text-neutral-100 shadow-lg shadow-black/60 ${color.border} ${highlight && highlight !== 'playable' ? RING[highlight] : ''} ${isLand ? '' : rarity.shine}`}
+        className={`relative flex h-full flex-col overflow-hidden rounded-[0.6rem] border-2 bg-neutral-950 p-[4%] text-neutral-100 shadow-lg shadow-black/60 ${highlight === 'playable' ? 'border-amber-100' : 'border-black'} ${highlight && highlight !== 'playable' ? RING[highlight] : ''} ${isLand ? '' : rarity.shine}`}
       >
         <div className="flex items-center justify-between gap-1">
           <span className={`truncate font-display font-semibold leading-tight ${color.accent}`}>{card.name}</span>

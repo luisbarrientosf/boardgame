@@ -51,8 +51,19 @@ Enemy Nexus reaches 0 HP, opponent cannot draw, or opponent concedes.
   Repeat while movement remains.
 - Click a token: large card preview with its ability button (paid with mana).
 - Drag a creature from your hand over the board: the card turns into a translucent token that snaps to the free deploy square
-  nearest to the cursor; release to cast it there (or use "Deploy" in the preview for the best square).
+  nearest to the cursor; release to cast it there.
 - Dragged units snap the same way onto the nearest reachable square or attackable target.
+- Clicking a hand card opens the large preview. "Play" appears only when the card can be played now; otherwise a
+  discreet note says why. "Play" on a creature leaves the card floating with an arrow: click a free deploy square to
+  cast it there; clicking anywhere else sends it back to the hand (Esc cancels).
+- Cards have black borders; a bright border marks cards (and tokens) that can be used this turn. Hand cards lift on hover.
+- The large preview tilts toward the pointer with a glare that follows it.
+- Only Nexus life exists for players; the player box shows the Nexus HP.
+- Dice: every attack/ability roll is shown as 3D dice in the center of the screen with the total animated; the board
+  applies the result once the dice land. Damage numbers scale with the damage. A destroyed unit shows "DESTROYED"
+  and shatters; a destroyed Nexus explodes before the game-over dialog.
+- 2D / 3D toggle: the 3D board is a real three.js scene (`features/play/Board3D.tsx`, react-three-fiber + drei),
+  with the same interactions as the 2D board (drag to move/attack, deploy snap, tooltips, effects).
 
 ## Bot
 Plays a land, casts the most expensive affordable creature on the most forward deploy square, heals when hurt,

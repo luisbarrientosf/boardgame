@@ -1,5 +1,5 @@
-import { AnimatePresence, motion, useAnimate } from 'motion/react';
-import { useEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent } from 'react';
+import { AnimatePresence, motion, useAnimate, useIsPresent } from 'motion/react';
+import { createContext, useContext, useEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent, type RefObject } from 'react';
 import { createPortal } from 'react-dom';
 import type { Card, CardInstance, DiceRoll, GameView, Square } from '../../shared/api/types';
 import { ABILITY_LABEL, diceRange, FEET_PER_SQUARE, formatDice, inAttackRange, isDeploySquare, key, reachable, SIZE, type BoardPiece } from '../../shared/game/board';
@@ -36,16 +36,27 @@ interface Drag {
 
 const DRAG_THRESHOLD = 6;
 
+/** Latest dice roll, readable by tokens that are already unmounting (their props are frozen). */
+const RollContext = createContext<RefObject<DiceRoll | null> | null>(null);
+
 export interface SnappedCell {
   key: string;
-  rect: DOMRect;
+  /** Screen rect of the square (2D board only) */
+  rect: DOMRect | null;
 }
+
+/** The 3D board registers a picker so hand-card drags can snap onto its squares too. */
+export const boardPicker: { current: ((px: number, py: number, valid: Iterable<string>, maxCells?: number) => string | null) | null } = { current: null };
 
 /**
  * Valid square closest to the pointer while it is over the board (with a small margin),
  * so drag previews snap to the nearest legal destination.
  */
-export function nearestCell(px: number, py: number, valid: Iterable<string>): SnappedCell | null {
+export function nearestCell(px: number, py: number, valid: Iterable<string>, maxCells?: number): SnappedCell | null {
+  if (boardPicker.current) {
+    const k = boardPicker.current(px, py, valid, maxCells);
+    return k ? { key: k, rect: null } : null;
+  }
   const board = document.querySelector('[data-board]')?.getBoundingClientRect();
   if (!board) return null;
   const margin = (board.width / SIZE) * 0.6;
@@ -57,6 +68,7 @@ export function nearestCell(px: number, py: number, valid: Iterable<string>): Sn
     const d = Math.hypot(rect.left + rect.width / 2 - px, rect.top + rect.height / 2 - py);
     if (!best || d < best.d) best = { key: k, rect, d };
   }
+  if (best && maxCells !== undefined && best.d > maxCells * (board.width / SIZE)) return null;
   return best && { key: best.key, rect: best.rect };
 }
 
@@ -192,7 +204,11 @@ export function TacticsBoard({ game, cards, myAction, deployHint, deployPreview,
     return light ? 'bg-neutral-800/40' : 'bg-neutral-900/40';
   };
 
+  const rollRef = useRef<DiceRoll | null>(null);
+  rollRef.current = game.lastRoll;
+
   return (
+    <RollContext.Provider value={rollRef}>
     <div ref={boardRef} data-board className="relative aspect-square h-full max-h-full max-w-full select-none rounded-lg border border-neutral-700/70 bg-neutral-950 shadow-[0_20px_50px_-20px_rgb(0_0_0/0.9)]">
       {/* Cells */}
       <div className="absolute inset-0 grid grid-cols-9 grid-rows-9 overflow-hidden rounded-lg">
@@ -217,8 +233,8 @@ export function TacticsBoard({ game, cards, myAction, deployHint, deployPreview,
 
       {/* Pieces */}
       <div className="pointer-events-none absolute inset-0">
-        <NexusPiece hp={me.life} mine view={toView(me.nexus)} sq={me.nexus} />
-        <NexusPiece hp={foe.life} mine={false} view={toView(foe.nexus)} sq={foe.nexus} />
+        <NexusPiece hp={me.life} mine view={toView(me.nexus)} sq={me.nexus} destroyed={game.status === 'finished' && me.life <= 0} />
+        <NexusPiece hp={foe.life} mine={false} view={toView(foe.nexus)} sq={foe.nexus} destroyed={game.status === 'finished' && foe.life <= 0} />
         <AnimatePresence>
           {[...myUnits.map((u) => [u, true] as const), ...foeUnits.map((u) => [u, false] as const)].map(([u, mine]) => {
             const v = toView(u.pos!);
@@ -233,7 +249,7 @@ export function TacticsBoard({ game, cards, myAction, deployHint, deployPreview,
                 style={{ width: `${100 / SIZE}%`, height: `${100 / SIZE}%` }}
                 initial={{ x: `${v.col * 100}%`, y: `${v.row * 100}%`, scale: 0.2, opacity: 0 }}
                 animate={{ x: `${v.col * 100}%`, y: `${v.row * 100}%`, scale: 1, opacity: drag?.iid === u.iid && drag.moved ? 0.45 : 1 }}
-                exit={{ scale: [1, 1.25, 0], rotate: [0, -10, 30], opacity: [1, 1, 0], transition: { duration: 0.55, times: [0, 0.3, 1] } }}
+                exit={{ opacity: [1, 1, 0], transition: { duration: 1.3, times: [0, 0.85, 1] } }}
                 transition={{ type: 'spring', stiffness: 260, damping: 26 }}
                 onPointerEnter={() => setHover(u.iid)}
                 onPointerLeave={() => setHover((h) => (h === u.iid ? null : h))}
@@ -275,6 +291,7 @@ export function TacticsBoard({ game, cards, myAction, deployHint, deployPreview,
         document.body,
       )}
     </div>
+    </RollContext.Provider>
   );
 }
 
@@ -319,6 +336,7 @@ interface TokenProps {
 
 function Token({ unit, card, mine, ready, lifted, lunge }: TokenProps) {
   const stats = card.unit!;
+  const present = useIsPresent();
   const color = COLOR_META[card.colors[0] ?? 'W'];
   const hit = useHit(unit.hp);
   const [scope, animate] = useAnimate<HTMLDivElement>();
@@ -329,13 +347,16 @@ function Token({ unit, card, mine, ready, lifted, lunge }: TokenProps) {
     if (lunge && scope.current) animate(scope.current, { x: ['0%', `${lunge.dx * 38}%`, '0%'], y: ['0%', `${lunge.dy * 38}%`, '0%'] }, { duration: 0.32, ease: 'easeOut' });
   }, [lunge?.seq]); // eslint-disable-line react-hooks/exhaustive-deps
 
+  if (!present) return <DestroyedToken card={card} unit={unit} />;
+  const big = Math.min(hit.amount, 12);
+
   return (
     <div className="relative h-full w-full">
       <div
         ref={scope}
-        className={`relative flex h-full w-full flex-col items-center justify-between overflow-hidden rounded-[18%] border-2 bg-gradient-to-b ${color.art} to-neutral-950 p-[6%] ${mine ? 'border-emerald-400/90' : 'border-red-500/90'} ${
-          lifted ? 'shadow-[0_12px_30px_rgb(0_0_0/0.8)]' : 'shadow-[0_4px_10px_rgb(0_0_0/0.7)]'
-        } ${ready ? 'cursor-grab ring-2 ring-amber-300/80' : 'cursor-pointer'} ${unit.summoningSick ? 'opacity-70' : ''}`}
+        className={`relative flex h-full w-full flex-col items-center justify-between overflow-hidden rounded-[18%] border-2 bg-gradient-to-b ${color.art} to-neutral-950 p-[6%] ${
+          ready ? 'cursor-grab border-amber-100 shadow-[0_0_14px_2px_rgb(253_230_138/0.55)]' : `cursor-pointer border-black ${lifted ? 'shadow-[0_12px_30px_rgb(0_0_0/0.8)]' : 'shadow-[0_4px_10px_rgb(0_0_0/0.7)]'}`
+        } ${unit.summoningSick ? 'opacity-70' : ''}`}
       >
         <div className={`absolute inset-x-0 bottom-0 h-1/3 bg-gradient-to-t ${mine ? 'from-emerald-500/30' : 'from-red-500/35'} to-transparent`} />
         <span className="relative text-[clamp(0.9rem,3.6vh,2.2rem)] leading-none drop-shadow-[0_3px_6px_rgb(0_0_0/0.8)]">{card.art}</span>
@@ -359,14 +380,16 @@ function Token({ unit, card, mine, ready, lifted, lunge }: TokenProps) {
         <span className="absolute -bottom-[6%] -right-[6%] rounded bg-emerald-900/90 px-[3px] text-[clamp(7px,1.1vh,10px)] font-bold text-emerald-100 ring-1 ring-emerald-400/50">{unit.movesLeft}</span>
       )}
       {unit.bonusDice.length > 0 && <span className="absolute -right-[6%] -top-[6%] text-[clamp(8px,1.4vh,12px)]">✨</span>}
-      {hit.id > 0 && <ImpactBurst key={`burst-${hit.id}`} scale={0.7} />}
+      {hit.id > 0 && <ImpactBurst key={`burst-${hit.id}`} scale={0.6 + big * 0.12} />}
       {hit.id > 0 && (
         <motion.span
           key={`dmg-${hit.id}`}
-          className="pointer-events-none absolute left-1/2 top-0 z-40 -ml-5 w-10 text-center font-display text-[clamp(1rem,3vh,1.6rem)] font-extrabold text-red-400 drop-shadow-[0_2px_4px_rgb(0_0_0/0.95)]"
+          className={`pointer-events-none absolute left-1/2 top-0 z-40 -ml-6 w-12 text-center font-display text-[clamp(1rem,3vh,1.6rem)] font-extrabold drop-shadow-[0_2px_4px_rgb(0_0_0/0.95)] ${
+            big >= 7 ? 'text-amber-300 [text-shadow:0_0_14px_rgb(251_146_60)]' : big >= 4 ? 'text-orange-400' : 'text-red-400'
+          }`}
           initial={{ opacity: 0, scale: 0.4, y: 0 }}
-          animate={{ opacity: [0, 1, 1, 0], scale: [0.4, 1.6, 1.2, 1], y: [0, -12, -24, -38] }}
-          transition={{ duration: 1.2, times: [0, 0.15, 0.6, 1] }}
+          animate={{ opacity: [0, 1, 1, 0], scale: [0.4, 1.4 + big * 0.14, 1 + big * 0.08, 1], y: [0, -12 - big, -24 - big * 1.5, -40 - big * 2] }}
+          transition={{ duration: 1.1 + big * 0.04, times: [0, 0.15, 0.6, 1] }}
         >
           -{hit.amount}
         </motion.span>
@@ -375,7 +398,60 @@ function Token({ unit, card, mine, ready, lifted, lunge }: TokenProps) {
   );
 }
 
-function UnitTooltip({ unit, card, mine, below }: { unit: CardInstance; card: Card; mine: boolean; below: boolean }) {
+const SHARDS = Array.from({ length: 9 }, (_, i) => {
+  const a = (i / 9) * Math.PI * 2 + 0.4;
+  return { x: Math.cos(a) * (55 + (i % 3) * 18), y: Math.sin(a) * (55 + (i % 3) * 18) - 10, r: (i % 2 ? 1 : -1) * (120 + i * 25) };
+});
+
+/** Played while the token unmounts: lethal damage number, the token shatters into shards, and a "DESTROYED" stamp. */
+function DestroyedToken({ card, unit }: { card: Card; unit: CardInstance }) {
+  const roll = useContext(RollContext)?.current;
+  const lethal = roll?.kind === 'attack' && roll.target && unit.pos && roll.target.x === unit.pos.x && roll.target.y === unit.pos.y ? roll.total : null;
+  return (
+    <div className="relative h-full w-full">
+      <motion.div
+        className="absolute inset-0 grid place-items-center rounded-[18%] border-2 border-red-500 bg-red-950"
+        initial={{ scale: 1, opacity: 1 }}
+        animate={{ scale: [1, 1.18, 0.2], opacity: [1, 1, 0], rotate: [0, -6, 18] }}
+        transition={{ duration: 0.45, times: [0, 0.3, 1] }}
+      >
+        <span className="text-[clamp(0.9rem,3.6vh,2.2rem)]">{card.art}</span>
+      </motion.div>
+      {SHARDS.map((sh, i) => (
+        <motion.span
+          key={i}
+          className="absolute left-[39%] top-[39%] h-[22%] w-[22%] rounded-sm bg-gradient-to-br from-neutral-300 to-red-700"
+          style={{ clipPath: i % 2 ? 'polygon(0 0, 100% 30%, 40% 100%)' : 'polygon(20% 0, 100% 60%, 0 100%)' }}
+          initial={{ x: 0, y: 0, rotate: 0, opacity: 1 }}
+          animate={{ x: sh.x, y: [0, sh.y, sh.y + 40], rotate: sh.r, opacity: [1, 1, 0] }}
+          transition={{ duration: 1, delay: 0.25, ease: [0.2, 0.7, 0.4, 1] }}
+        />
+      ))}
+      <ImpactBurst scale={1.6} />
+      {lethal !== null && (
+        <motion.span
+          className="pointer-events-none absolute left-1/2 top-0 z-40 -ml-6 w-12 text-center font-display text-[clamp(1.1rem,3.4vh,1.9rem)] font-extrabold text-amber-300 drop-shadow-[0_2px_4px_rgb(0_0_0/0.95)]"
+          initial={{ opacity: 0, scale: 0.4 }}
+          animate={{ opacity: [0, 1, 1, 0], scale: [0.4, 1.9, 1.4, 1.2], y: [0, -20, -34, -48] }}
+          transition={{ duration: 1.2, times: [0, 0.15, 0.6, 1] }}
+        >
+          -{lethal}
+        </motion.span>
+      )}
+      <motion.span
+        className="pointer-events-none absolute left-1/2 top-1/2 z-50 whitespace-nowrap rounded border-2 border-red-500 bg-black/85 px-1.5 py-0.5 font-display text-[clamp(8px,1.5vh,13px)] font-extrabold tracking-widest text-red-400"
+        initial={{ x: '-50%', y: '-50%', scale: 2.6, opacity: 0, rotate: -14 }}
+        animate={{ scale: 1, opacity: [0, 1, 1, 0], rotate: -10 }}
+        transition={{ duration: 1.2, delay: 0.15, times: [0, 0.2, 0.85, 1] }}
+      >
+        DESTROYED
+      </motion.span>
+    </div>
+  );
+}
+
+/** `position` replaces the default above/below placement classes (used by the 3D board). */
+export function UnitTooltip({ unit, card, mine, below, position }: { unit: CardInstance; card: Card; mine: boolean; below: boolean; position?: string }) {
   const s = card.unit!;
   const [min, max] = diceRange(s.attack);
   const bonus = unit.bonusDice.map((d) => `+${d.count}d${d.sides}`).join('');
@@ -383,7 +459,7 @@ function UnitTooltip({ unit, card, mine, below }: { unit: CardInstance; card: Ca
     <motion.div
       initial={{ opacity: 0, y: below ? -4 : 4 }}
       animate={{ opacity: 1, y: 0 }}
-      className={`pointer-events-none absolute left-1/2 z-50 w-48 -translate-x-1/2 rounded-lg border border-neutral-700 bg-neutral-900/95 p-2 text-left text-xs shadow-xl ${below ? 'top-full mt-1' : 'bottom-full mb-1'}`}
+      className={`pointer-events-none z-50 w-48 rounded-lg border border-neutral-700 bg-neutral-900/95 p-2 text-left text-xs shadow-xl ${position ?? `absolute left-1/2 -translate-x-1/2 ${below ? 'top-full mt-1' : 'bottom-full mb-1'}`}`}
     >
       <p className={`font-display font-bold ${mine ? 'text-emerald-200' : 'text-red-200'}`}>{card.name}</p>
       <p className="mt-1 text-red-300">
@@ -406,7 +482,7 @@ function UnitTooltip({ unit, card, mine, below }: { unit: CardInstance; card: Ca
   );
 }
 
-function NexusPiece({ hp, mine, view, sq }: { hp: number; mine: boolean; view: { col: number; row: number }; sq: Square }) {
+function NexusPiece({ hp, mine, view, sq, destroyed }: { hp: number; mine: boolean; view: { col: number; row: number }; sq: Square; destroyed: boolean }) {
   const hit = useHit(hp);
   const [scope, animate] = useAnimate<HTMLDivElement>();
   useEffect(() => {
@@ -416,11 +492,12 @@ function NexusPiece({ hp, mine, view, sq }: { hp: number; mine: boolean; view: {
     <div
       data-cell={key(sq)}
       data-target={mine ? 'me' : 'opponent'}
-      className="pointer-events-auto absolute left-0 top-0"
+      className={`pointer-events-auto absolute left-0 top-0 ${destroyed ? 'z-30' : ''}`}
       style={{ width: `${100 / SIZE}%`, height: `${100 / SIZE}%`, transform: `translate(${view.col * 100}%, ${view.row * 100}%)` }}
     >
       <div
         ref={scope}
+        style={destroyed ? { opacity: 0, transition: 'opacity 0.3s 0.45s' } : undefined}
         className={`absolute inset-[4%] flex flex-col items-center justify-between rounded-full border-2 p-[8%] ${mine ? 'border-emerald-400/70 bg-emerald-950/60' : 'border-red-400/70 bg-red-950/60'}`}
       >
         <motion.span
@@ -436,6 +513,55 @@ function NexusPiece({ hp, mine, view, sq }: { hp: number; mine: boolean; view: {
         <span className="absolute -bottom-[14%] rounded bg-black/90 px-1 text-[clamp(8px,1.2vh,11px)] font-bold tabular-nums text-neutral-100">{hp}</span>
         {hit.id > 0 && <ImpactBurst key={`burst-${hit.id}`} scale={1.2} />}
       </div>
+      {destroyed && <NexusExplosion />}
+    </div>
+  );
+}
+
+const NEXUS_SHARDS = Array.from({ length: 14 }, (_, i) => {
+  const a = (i / 14) * Math.PI * 2;
+  const d = 90 + (i % 4) * 35;
+  return { x: Math.cos(a) * d, y: Math.sin(a) * d, r: (i % 2 ? 1 : -1) * (200 + i * 30), s: 0.6 + (i % 3) * 0.3 };
+});
+
+/** End of the game: the losing Nexus cracks, flashes and blows apart. */
+function NexusExplosion() {
+  return (
+    <div className="pointer-events-none absolute inset-0 z-50">
+      <motion.div
+        className="absolute inset-[4%] rounded-full bg-white"
+        initial={{ opacity: 0, scale: 0.8 }}
+        animate={{ opacity: [0, 1, 0], scale: [0.8, 1.3, 3.5] }}
+        transition={{ duration: 0.9, delay: 0.35, times: [0, 0.2, 1] }}
+      />
+      {[0, 0.15, 0.3].map((d) => (
+        <motion.div
+          key={d}
+          className="absolute inset-0 rounded-full border-4 border-violet-300"
+          initial={{ scale: 0.6, opacity: 0.9 }}
+          animate={{ scale: 6, opacity: 0 }}
+          transition={{ duration: 1.1, delay: 0.4 + d, ease: 'easeOut' }}
+        />
+      ))}
+      {NEXUS_SHARDS.map((sh, i) => (
+        <motion.span
+          key={i}
+          className="absolute left-[38%] top-[38%] h-[24%] w-[24%] bg-gradient-to-br from-violet-200 to-fuchsia-700"
+          style={{ clipPath: 'polygon(50% 0, 100% 60%, 30% 100%)' }}
+          initial={{ x: 0, y: 0, rotate: 0, opacity: 0, scale: sh.s }}
+          animate={{ x: sh.x, y: [0, sh.y, sh.y + 60], rotate: sh.r, opacity: [0, 1, 1, 0] }}
+          transition={{ duration: 1.6, delay: 0.4, ease: [0.15, 0.7, 0.4, 1] }}
+        />
+      ))}
+      <ImpactBurst scale={3} color="rgb(196 181 253)" />
+      <motion.span
+        className="absolute left-1/2 top-1/2 whitespace-nowrap rounded-md border-2 border-violet-400 bg-black/90 px-2 py-1 font-display text-[clamp(10px,2vh,18px)] font-extrabold tracking-widest text-violet-200"
+        initial={{ x: '-50%', y: '-50%', scale: 3, opacity: 0, rotate: -8 }}
+        animate={{ scale: 1, opacity: 1, rotate: -6 }}
+        transition={{ delay: 0.7, type: 'spring', stiffness: 260, damping: 14 }}
+      >
+        NEXUS DESTROYED
+      </motion.span>
     </div>
   );
 }

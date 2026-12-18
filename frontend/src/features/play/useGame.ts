@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { getSocket } from '../../shared/api/socket';
 import type { GameAction, GameView, Room } from '../../shared/api/types';
 import { toast } from '../../shared/ui/toast';
@@ -48,4 +48,49 @@ export function useGame(code: string) {
   );
 
   return { room, game, error, pending, send };
+}
+
+/** How long the board waits after a new attack roll so the 3D dice land before damage shows. */
+export const DICE_SUSPENSE_MS = 1250;
+
+/**
+ * Plays incoming game states in order. When a state brings a new attack roll, the board keeps
+ * showing the previous state for DICE_SUSPENSE_MS (the dice are rolling), then applies it.
+ */
+export function useDelayedGame(live: GameView | null) {
+  const [shown, setShown] = useState<GameView | null>(live);
+  const [lagging, setLagging] = useState(false);
+  const queue = useRef<GameView[]>([]);
+  const current = useRef<GameView | null>(live);
+  const busy = useRef(false);
+
+  const pump = useCallback(() => {
+    if (busy.current) return;
+    const next = queue.current.shift();
+    if (!next) return setLagging(false);
+    const prev = current.current;
+    const newAttack = !!prev && !!next.lastRoll && next.lastRoll.kind === 'attack' && next.lastRoll.seq !== prev.lastRoll?.seq;
+    if (!newAttack) {
+      current.current = next;
+      setShown(next);
+      return pump();
+    }
+    busy.current = true;
+    setLagging(true);
+    setTimeout(() => {
+      busy.current = false;
+      current.current = next;
+      setShown(next);
+      pump();
+    }, DICE_SUSPENSE_MS);
+  }, []);
+
+  useEffect(() => {
+    if (!live) return;
+    if (current.current && live.id !== current.current.id) queue.current = [];
+    queue.current.push(live);
+    pump();
+  }, [live, pump]);
+
+  return { game: shown, lagging };
 }

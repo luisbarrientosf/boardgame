@@ -83,6 +83,8 @@ export function ManaPoolView({ pool }: { pool: ManaPool }) {
   );
 }
 
+export const NEXUS_MAX = 25;
+
 /** Compact player box shown to the left of each hand. */
 export function PlayerBox({ player, active, awaiting, you }: { player: PlayerView; active: boolean; awaiting: boolean; you?: boolean }) {
   const hasMana = (Object.keys(player.manaPool) as Color[]).some((c) => player.manaPool[c] > 0);
@@ -90,14 +92,25 @@ export function PlayerBox({ player, active, awaiting, you }: { player: PlayerVie
     <div
       className={`flex w-44 shrink-0 flex-col gap-1.5 rounded-lg border p-2 transition-colors ${awaiting ? 'border-amber-400/60 bg-neutral-900 shadow-[0_0_12px_-4px_rgb(251_191_36/0.5)]' : 'border-neutral-800 bg-neutral-900/70'}`}
     >
-      <div className="flex items-center gap-2">
+      <div className="min-w-0">
+        <p className="flex items-center gap-1.5 text-sm font-semibold">
+          <span className="truncate">{player.username}</span>
+          {active && <span className="shrink-0 rounded bg-amber-400/15 px-1 text-[9px] font-bold uppercase text-amber-300">Turn</span>}
+        </p>
+        <p className="truncate text-[11px] text-neutral-500">{you ? 'You · ' : ''}{player.deckName}</p>
+      </div>
+      {/* The Nexus is the only life that matters: it decides the game */}
+      <div className="flex items-center gap-2" title="Nexus HP: reduce the enemy Nexus to 0 to win">
         <LifeOrb life={player.life} target={you ? 'me' : 'opponent'} />
         <div className="min-w-0 flex-1">
-          <p className="flex items-center gap-1.5 text-sm font-semibold">
-            <span className="truncate">{player.username}</span>
-            {active && <span className="shrink-0 rounded bg-amber-400/15 px-1 text-[9px] font-bold uppercase text-amber-300">Turn</span>}
-          </p>
-          <p className="truncate text-[11px] text-neutral-500">{you ? 'You · ' : ''}{player.deckName}</p>
+          <p className="text-[10px] font-semibold uppercase tracking-wide text-violet-300">🔮 Nexus</p>
+          <div className="mt-0.5 h-1.5 overflow-hidden rounded-full bg-black/70">
+            <motion.div
+              className={`h-full origin-left ${player.life / NEXUS_MAX > 0.5 ? 'bg-violet-400' : player.life / NEXUS_MAX > 0.25 ? 'bg-amber-400' : 'bg-red-500'}`}
+              animate={{ scaleX: Math.max(0, player.life / NEXUS_MAX) }}
+              transition={{ type: 'spring', stiffness: 140, damping: 20 }}
+            />
+          </div>
         </div>
       </div>
       <div className="flex justify-between text-xs text-neutral-400">
@@ -197,5 +210,40 @@ export function GameLog({ log, youId }: { log: LogEntry[]; youId: string }) {
         </motion.li>
       ))}
     </ul>
+  );
+}
+
+/** Lands grouped by color: one chip per color with untapped/total. Clicking a chip taps one untapped land of that color. */
+export function LandsPanel({ lands, lookup, onTap }: { lands: CardInstance[]; lookup: Record<string, Card>; onTap?: (land: CardInstance) => void }) {
+  const groups = new Map<Color, CardInstance[]>();
+  for (const l of lands) {
+    const c = lookup[l.code]?.produces;
+    if (c) groups.set(c, [...(groups.get(c) ?? []), l]);
+  }
+  if (!groups.size) return <p className="text-xs text-neutral-700">No lands</p>;
+  return (
+    <div className="flex flex-wrap gap-1.5">
+      {[...groups.entries()].map(([color, list]) => {
+        const untapped = list.filter((l) => !l.tapped);
+        const card = lookup[list[0].code];
+        const canTap = !!onTap && untapped.length > 0;
+        return (
+          <motion.button
+            key={color}
+            layout
+            type="button"
+            disabled={!canTap}
+            onClick={() => canTap && onTap!(untapped[0])}
+            title={`${card.name}: ${untapped.length} untapped of ${list.length}${canTap ? ' — click to tap one for mana' : ''}`}
+            className={`flex items-center gap-1 rounded-lg border-2 bg-neutral-900 px-1.5 py-1 text-xs transition ${canTap ? 'cursor-pointer border-amber-100/80 shadow-[0_0_10px_rgb(253_230_138/0.35)] hover:bg-neutral-800' : 'cursor-default border-black'}`}
+          >
+            <span className="text-base leading-none">{card.art}</span>
+            <ManaPip color={color} />
+            <span className="font-bold tabular-nums text-neutral-200">{untapped.length}</span>
+            <span className="text-neutral-500">/{list.length}</span>
+          </motion.button>
+        );
+      })}
+    </div>
   );
 }

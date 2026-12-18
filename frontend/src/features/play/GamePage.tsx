@@ -1,8 +1,8 @@
 import { AnimatePresence, animate, motion } from 'motion/react';
-import { useEffect, useRef, useState, type ReactNode, type RefObject } from 'react';
+import { lazy, Suspense, useEffect, useRef, useState, type ReactNode, type RefObject } from 'react';
 import { useNavigate, useParams } from 'react-router';
 import type { Card, CardInstance, Square } from '../../shared/api/types';
-import { ABILITY_LABEL, DEPLOY_SORT, formatDice, isDeploySquare, key } from '../../shared/game/board';
+import { ABILITY_LABEL, formatDice, isDeploySquare, key } from '../../shared/game/board';
 import { canAfford, canAffordCost } from '../../shared/game/mana';
 import { useAuth } from '../../shared/store/auth';
 import { useCatalog } from '../../shared/store/catalog';
@@ -13,9 +13,13 @@ import { CardView, type Highlight } from '../../shared/ui/CardView';
 import { shake, useHit } from '../../shared/ui/fx';
 import { Button, Spinner } from '../../shared/ui/primitives';
 import { toast } from '../../shared/ui/toast';
-import { GameLog, OpponentHand, PlayerBox, TurnTracker, Zone } from './board';
+import { GameLog, LandsPanel, OpponentHand, PlayerBox, TurnTracker } from './board';
 import { DiceTray, nearestCell, TacticsBoard } from './TacticsBoard';
-import { useGame } from './useGame';
+import { ArrowsLayer } from './ArrowsLayer';
+import { useDelayedGame, useGame } from './useGame';
+
+const DiceOverlay = lazy(() => import('./DiceOverlay'));
+const Board3D = lazy(() => import('./Board3D'));
 
 /** Square under a viewport point (board cells and tokens carry data-cell="x,y"). */
 const cellAt = (x: number, y: number): Square | null => {
@@ -34,12 +38,73 @@ export function GamePage() {
   const cards = useCatalog((s) => s.cards);
   const { tableView, toggleTableView } = useSettings();
   const is3d = tableView === '3d';
-  const { room, game, error, pending, send } = useGame(code);
+  const { room, game: liveGame, error, pending, send } = useGame(code);
+  // The board lags a little behind the server while 3D dice roll for an attack.
+  const { game, lagging } = useDelayedGame(liveGame);
   const [showLog, setShowLog] = useState(() => window.innerWidth >= 1440);
   const [dragging, setDragging] = useState<CardInstance | null>(null);
   // Snapped deploy square while a creature from the hand hovers the board
   const [deploySnap, setDeploySnap] = useState<string | null>(null);
   const mainRef = useRef<HTMLElement>(null);
+
+  // "Play" from the preview: the card floats with the cursor and an arrow until you click a square.
+  const [placing, setPlacing] = useState<CardInstance | null>(null);
+  const [pointer, setPointer] = useState({ x: 0, y: 0 });
+  const [returning, setReturning] = useState<{ card: Card; from: { x: number; y: number }; to: { x: number; y: number }; id: number } | null>(null);
+  const lastPointer = useRef({ x: 0, y: 0 });
+  const placingApi = useRef<{ snap: (p: { x: number; y: number }) => string | null; commit: (c: CardInstance, k: string) => void } | null>(null);
+  useEffect(() => {
+    const track = (e: PointerEvent) => (lastPointer.current = { x: e.clientX, y: e.clientY });
+    window.addEventListener('pointermove', track, { passive: true });
+    return () => window.removeEventListener('pointermove', track);
+  }, []);
+  useEffect(() => {
+    if (!placing) return;
+    setPointer(lastPointer.current);
+    const finish = (k: string | null) => {
+      if (k) placingApi.current?.commit(placing, k);
+      else {
+        // Invalid square: the card flies back to the hand.
+        const r = document.querySelector(`[data-hand-iid="${placing.iid}"]`)?.getBoundingClientRect();
+        if (r) setReturning({ card: cards[placing.code], from: lastPointer.current, to: { x: r.left + r.width / 2, y: r.top + r.height / 2 }, id: Date.now() });
+      }
+      setPlacing(null);
+      setDeploySnap(null);
+    };
+    const move = (e: PointerEvent) => {
+      setPointer({ x: e.clientX, y: e.clientY });
+      const k = placingApi.current?.snap({ x: e.clientX, y: e.clientY }) ?? null;
+      setDeploySnap((cur) => (cur === k ? cur : k));
+    };
+    const down = (e: PointerEvent) => {
+      e.preventDefault();
+      e.stopPropagation();
+      finish(placingApi.current?.snap({ x: e.clientX, y: e.clientY }) ?? null);
+    };
+    const keydown = (e: KeyboardEvent) => e.key === 'Escape' && finish(null);
+    window.addEventListener('pointermove', move);
+    window.addEventListener('keydown', keydown);
+    // Arm the click on the next tick so the press on "Play" itself does not count.
+    const t = setTimeout(() => window.addEventListener('pointerdown', down, true), 0);
+    return () => {
+      clearTimeout(t);
+      window.removeEventListener('pointermove', move);
+      window.removeEventListener('keydown', keydown);
+      window.removeEventListener('pointerdown', down, true);
+    };
+  }, [placing]); // eslint-disable-line react-hooks/exhaustive-deps
+  // Let the Nexus explosion play before the result screen.
+  const [showGameOver, setShowGameOver] = useState(false);
+  useEffect(() => {
+    if (game?.status !== 'finished') return setShowGameOver(false);
+    const t = setTimeout(() => setShowGameOver(true), 2300);
+    return () => clearTimeout(t);
+  }, [game?.status]);
+  useEffect(() => {
+    if (!returning) return;
+    const t = setTimeout(() => setReturning(null), 450);
+    return () => clearTimeout(t);
+  }, [returning]);
 
   if (error)
     return (
@@ -57,19 +122,11 @@ export function GamePage() {
     );
 
   const myTurn = game.activePlayerId === me.id;
-  const myAction = game.awaitingPlayerId === me.id && !pending;
+  const myAction = game.awaitingPlayerId === me.id && !pending && !lagging;
+  /** Card from the hand currently carried over the board (dragged or placed via Play) */
+  const carried = dragging ?? placing;
   const lands = (list: CardInstance[]) => list.filter((c) => cards[c.code]?.type === 'land');
   const occupied = new Set([key(game.you.nexus), key(game.opponent.nexus), ...[...game.you.battlefield, ...game.opponent.battlefield].filter((c) => c.pos).map((c) => key(c.pos!))]);
-
-  /** Free deploy square closest to the front, center columns first. */
-  const bestDeploySquare = (): Square | null => {
-    const forward = game.you.homeRow === 0 ? 1 : -1;
-    for (const depth of [1, 0]) {
-      const y = game.you.homeRow + forward * depth;
-      for (const x of DEPLOY_SORT) if (!occupied.has(key({ x, y }))) return { x, y };
-    }
-    return null;
-  };
 
   // ---------------------------------------------------------------- hand
   const handHighlight = (c: CardInstance): Highlight => {
@@ -82,16 +139,31 @@ export function GamePage() {
     if (!at) return toast('Your first two rows are full', 'info');
     send({ type: 'cast', iid: c.iid, ...at });
   };
-  const previewActions = (c: CardInstance): PreviewAction[] => {
-    if (!myAction) return [];
+  /** Preview buttons: "Play" only when the card can really be played now, otherwise a discreet reason. */
+  const previewFor = (c: CardInstance): { actions: PreviewAction[]; note: string | null } => {
     const def = cards[c.code];
-    if (def.type === 'land') return game.you.landPlayed ? [] : [{ label: 'Play land', run: () => send({ type: 'play_land', iid: c.iid }), variant: 'success' }];
-    return [{ label: `Deploy ${def.name}`, run: () => deploy(c, bestDeploySquare()), variant: 'success' }];
+    if (!myTurn) return { actions: [], note: 'You can play cards on your turn.' };
+    if (!myAction) return { actions: [], note: null };
+    if (def.type === 'land') {
+      if (game.you.landPlayed) return { actions: [], note: 'You already played a land this turn.' };
+      return { actions: [{ label: 'Play', run: () => send({ type: 'play_land', iid: c.iid }), variant: 'success' }], note: null };
+    }
+    if (!canAfford(def, game.you.manaPool, game.you.battlefield, cards)) return { actions: [], note: `Not enough mana to play it (${def.manaCost}).` };
+    if (!freeDeploySquares().length) return { actions: [], note: 'Your first two rows are full.' };
+    return { actions: [{ label: 'Play', run: () => setPlacing(c), variant: 'success' }], note: null };
   };
   const freeDeploySquares = () => {
     const out: string[] = [];
     for (let x = 0; x < 9; x++) for (let y = 0; y < 9; y++) if (isDeploySquare(game.you.homeRow, { x, y }) && !occupied.has(key({ x, y }))) out.push(key({ x, y }));
     return out;
+  };
+  placingApi.current = {
+    // Click-to-place is strict: the pointer must be on (or right next to) a free deploy square.
+    snap: (p) => nearestCell(p.x, p.y, freeDeploySquares(), 0.75)?.key ?? null,
+    commit: (c, k) => {
+      const [x, y] = k.split(',').map(Number);
+      deploy(c, { x, y });
+    },
   };
   const dragOverBoard = (c: CardInstance, point: { x: number; y: number }) => {
     if (!myAction || cards[c.code].type !== 'creature') return;
@@ -124,14 +196,28 @@ export function GamePage() {
     const def = cards[unit.code];
     const ability = def.unit?.ability;
     const actions: PreviewAction[] = [];
-    if (mine && ability && myAction && !unit.summoningSick) {
+    let note: string | undefined;
+    if (mine && ability) {
       const affordable = canAffordCost(ability.cost, game.you.manaPool, game.you.battlefield, cards);
-      if (!unit.abilityUsed && affordable)
-        actions.push({ label: `✦ ${ABILITY_LABEL[ability.kind]} ${formatDice(ability.dice)} (${ability.cost})`, run: () => send({ type: 'ability', iid: unit.iid }), variant: 'success' });
+      if (!myAction) note = 'Abilities can only be used on your turn.';
+      else if (unit.summoningSick) note = 'This unit just arrived: it can act next turn.';
+      else if (unit.abilityUsed) note = 'Ability already used this turn.';
+      else if (!affordable) note = `Not enough mana for the ability (${ability.cost}).`;
+      else actions.push({ label: `✦ ${ABILITY_LABEL[ability.kind]} ${formatDice(ability.dice)} (${ability.cost})`, run: () => send({ type: 'ability', iid: unit.iid }), variant: 'success' });
     }
-    openPreview(def, actions);
+    openPreview(def, actions, note);
   };
-  const landClick = (c: CardInstance) => (myAction && !c.tapped ? () => send({ type: 'tap_land', iid: c.iid }) : undefined);
+
+  const boardProps = {
+    game,
+    cards,
+    myAction,
+    deployHint: !!carried && cards[carried.code].type === 'creature',
+    deployPreview: carried && deploySnap && cards[carried.code].type === 'creature' ? { card: cards[carried.code], key: deploySnap } : null,
+    onMove: (u: CardInstance, to: Square) => send({ type: 'move', iid: u.iid, ...to }),
+    onAttack: (u: CardInstance, target: Square) => send({ type: 'attack', iid: u.iid, ...target }),
+    onInspect: inspect,
+  };
 
   // ---------------------------------------------------------------- status bar
   let prompt = '';
@@ -169,14 +255,14 @@ export function GamePage() {
             <PlayerBox player={game.opponent} active={!myTurn} awaiting={game.awaitingPlayerId === game.opponent.id} />
             <div className="min-h-0">
               <p className="mb-1 text-[10px] uppercase tracking-wide text-neutral-600">{game.opponent.username}'s lands</p>
-              <Zone cards={lands(game.opponent.battlefield)} lookup={cards} size="land" empty="No lands" />
+              <LandsPanel lands={lands(game.opponent.battlefield)} lookup={cards} />
             </div>
             <div
               data-drop="lands"
               className={`mt-auto min-h-0 rounded-lg p-1 transition-colors ${dragging && cards[dragging.code].type === 'land' ? 'bg-emerald-500/10 outline-2 outline-dashed outline-emerald-500/50' : ''}`}
             >
-              <p className="mb-1 text-[10px] uppercase tracking-wide text-neutral-600">Your lands · click to tap</p>
-              <Zone cards={lands(game.you.battlefield)} lookup={cards} size="land" onClick={landClick} highlight={(c) => (myAction && !c.tapped ? 'playable' : null)} empty="Drag a land here" />
+              <p className="mb-1 text-[10px] uppercase tracking-wide text-neutral-600">Your lands · drop lands here</p>
+              <LandsPanel lands={lands(game.you.battlefield)} lookup={cards} onTap={myAction ? (l) => send({ type: 'tap_land', iid: l.iid }) : undefined} />
             </div>
             <PlayerBox player={game.you} active={myTurn} awaiting={game.awaitingPlayerId === me.id} you />
           </aside>
@@ -184,24 +270,14 @@ export function GamePage() {
           {/* Center: opponent hand, board, your hand */}
           <div className="flex min-w-0 flex-1 flex-col gap-1">
             <OpponentHand count={game.opponent.handCount} />
-            <div className="relative grid min-h-0 flex-1 place-items-center" style={{ perspective: is3d ? 1200 : undefined }}>
-              <motion.div
-                className="grid h-full w-full place-items-center"
-                animate={is3d ? { rotateX: 28, scale: 0.92, y: -8 } : { rotateX: 0, scale: 1, y: 0 }}
-                transition={{ type: 'spring', stiffness: 120, damping: 20 }}
-                style={{ transformOrigin: '50% 60%', transformStyle: 'preserve-3d' }}
-              >
-                <TacticsBoard
-                  game={game}
-                  cards={cards}
-                  myAction={myAction}
-                  deployHint={!!dragging && cards[dragging.code].type === 'creature'}
-                  deployPreview={dragging && deploySnap && cards[dragging.code].type === 'creature' ? { card: cards[dragging.code], key: deploySnap } : null}
-                  onMove={(u, to) => send({ type: 'move', iid: u.iid, ...to })}
-                  onAttack={(u, target) => send({ type: 'attack', iid: u.iid, ...target })}
-                  onInspect={inspect}
-                />
-              </motion.div>
+            <div className="relative grid min-h-0 flex-1 place-items-center">
+              {is3d ? (
+                <Suspense fallback={<p className="text-xs text-neutral-500">Loading 3D board…</p>}>
+                  <Board3D {...boardProps} />
+                </Suspense>
+              ) : (
+                <TacticsBoard {...boardProps} />
+              )}
             </div>
             <div className="flex shrink-0 justify-center px-4 pt-1">
               {game.you.hand.map((c, i) => (
@@ -211,7 +287,8 @@ export function GamePage() {
                   card={cards[c.code]}
                   rotate={(i - (game.you.hand.length - 1) / 2) * 2}
                   highlight={handHighlight(c)}
-                  previewActions={() => previewActions(c)}
+                  preview={() => previewFor(c)}
+                  placing={placing?.iid === c.iid}
                   onDragChange={(d) => setDragging(d ? c : null)}
                   onDragMove={(point) => dragOverBoard(c, point)}
                   morphed={dragging?.iid === c.iid && !!deploySnap}
@@ -259,8 +336,37 @@ export function GamePage() {
         ))}
       </button>
 
+      {/* Card placed via "Play": floats with the cursor, turns into the token preview over a valid square */}
+      {placing && (
+        <motion.div
+          className="pointer-events-none fixed left-0 top-0 z-50"
+          initial={false}
+          animate={{ x: pointer.x - 48, y: pointer.y - 70, scale: deploySnap ? 0.35 : 0.9, opacity: deploySnap ? 0 : 0.95, rotate: -4 }}
+          transition={{ type: 'spring', stiffness: 600, damping: 35 }}
+        >
+          <CardView card={cards[placing.code]} size="hand" preview={false} hover={false} highlight="playable" />
+        </motion.div>
+      )}
+      {placing && <ArrowsLayer arrows={[{ from: `[data-hand-iid="${placing.iid}"]`, to: deploySnap && !is3d ? `[data-board-cell="${deploySnap}"]` : 'pointer', color: deploySnap ? '#34d399' : '#fbbf24' }]} revision={`${placing.iid}|${deploySnap}`} />}
+      <AnimatePresence>
+        {returning && (
+          <motion.div
+            key={returning.id}
+            className="pointer-events-none fixed left-0 top-0 z-50"
+            initial={{ x: returning.from.x - 48, y: returning.from.y - 70, scale: 0.9, opacity: 0.95 }}
+            animate={{ x: returning.to.x - 48, y: returning.to.y - 70, scale: 0.8, opacity: 0.2 }}
+            exit={{ opacity: 0 }}
+            transition={{ type: 'spring', stiffness: 260, damping: 26 }}
+          >
+            <CardView card={returning.card} size="hand" preview={false} hover={false} />
+          </motion.div>
+        )}
+      </AnimatePresence>
+      <Suspense fallback={null}>
+        <DiceOverlay roll={liveGame?.lastRoll ?? null} mineId={me.id} />
+      </Suspense>
       <DamageVignette life={game.you.life} shakeRef={mainRef} />
-      <GameOver won={game.winnerId === me.id} vsBot={!!room.vsBot} show={game.status === 'finished'} reason={game.endReason} onExit={() => navigate('/')} />
+      <GameOver won={game.winnerId === me.id} vsBot={!!room.vsBot} show={showGameOver} reason={game.endReason} onExit={() => navigate('/')} />
     </div>
   );
 }
@@ -270,7 +376,9 @@ interface HandCardProps {
   card: Card;
   rotate: number;
   highlight: Highlight;
-  previewActions: () => PreviewAction[];
+  preview: () => { actions: PreviewAction[]; note: string | null };
+  /** The card is floating over the board (Play pressed): dim it in the hand */
+  placing: boolean;
   onDragChange: (dragging: boolean) => void;
   onDragMove: (point: { x: number; y: number }) => void;
   /** Hovering a valid square: the card turns into the token preview on the board */
@@ -280,7 +388,7 @@ interface HandCardProps {
 }
 
 /** Press to lift, drag to carry the card with the cursor, release over a deploy square (creature) or your lands (land) to play it. A simple click opens the large preview. */
-function HandCard({ instance, card, rotate, highlight, previewActions, onDragChange, onDragMove, morphed, onDrop }: HandCardProps) {
+function HandCard({ instance, card, rotate, highlight, preview, placing, onDragChange, onDragMove, morphed, onDrop }: HandCardProps) {
   // The card follows the cursor, so the release always lands on it: ignore the tap that ends a drag.
   const dragged = useRef(false);
   return (
@@ -292,6 +400,7 @@ function HandCard({ instance, card, rotate, highlight, previewActions, onDragCha
       dragSnapToOrigin
       dragMomentum={false}
       dragElastic={1}
+      whileHover={{ y: -18, zIndex: 40 }}
       whileTap={{ scale: 1.08, y: -14, zIndex: 50 }}
       whileDrag={{ scale: 1.12, rotate: 0, zIndex: 50, cursor: 'grabbing' }}
       onTapStart={() => (dragged.current = false)}
@@ -305,12 +414,16 @@ function HandCard({ instance, card, rotate, highlight, previewActions, onDragCha
         const point = 'clientX' in e ? { x: e.clientX, y: e.clientY } : { x: info.point.x - window.scrollX, y: info.point.y - window.scrollY };
         onDrop(point);
       }}
-      onTap={() => !dragged.current && openPreview(card, previewActions())}
+      onTap={() => {
+        if (dragged.current) return;
+        const p = preview();
+        openPreview(card, p.actions, p.note);
+      }}
       className="relative -mx-[0.4rem] cursor-grab touch-none hover:z-20"
       style={{ rotate }}
       data-hand-iid={instance.iid}
     >
-      <motion.div animate={morphed ? { scale: 0.35, opacity: 0 } : { scale: 1, opacity: 1 }} transition={{ type: 'spring', stiffness: 500, damping: 30 }}>
+      <motion.div animate={morphed ? { scale: 0.35, opacity: 0 } : placing ? { scale: 0.9, opacity: 0.25 } : { scale: 1, opacity: 1 }} transition={{ type: 'spring', stiffness: 500, damping: 30 }}>
         <CardView card={card} size="hand" highlight={highlight} preview={false} hover={false} />
       </motion.div>
     </motion.div>
