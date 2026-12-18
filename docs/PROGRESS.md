@@ -18,6 +18,7 @@
 | 7 | 2026-12-18 | Play vs bot (spec 006) + show/hide password toggle | done — full match vs bot verified; committed (65ee64b) |
 | 8 | 2026-12-18 | Table UI v3: press-and-drag combat arrows, compact player box left of each hand, damage juice (life counter ticks through every number, shake, impact burst, red vignette, creature hit flash, juicier deaths) | done — verified with a scripted vs-bot match in headless Chrome; committed (65ee64b) |
 | 9 | 2026-12-18 | **Tactics board** (spec 007, branch `feature/tactics-board`): 9×9 board, Nexus (25 HP) per player, creatures deployed as tokens, D&D-style speed (5 ft squares, diagonals cost 1), melee/ranged reach, attack = base + dice, HP bars, hover tooltips, drag to move/attack, abilities (heal / empower attack / empower move) paid with mana, dice tray, bot v2 | done — 50 bot-vs-bot games without rejected actions (~12.5 turns); deploy/move/attack/ability verified by dragging in headless Chrome |
+| 10 | 2026-12-18 | Drag previews snap: a hand creature turns into its token over the nearest free deploy square; dragged units snap onto the nearest reachable square or target | done — verified in headless Chrome with off-center drops |
 
 ## Next steps (suggested order)
 

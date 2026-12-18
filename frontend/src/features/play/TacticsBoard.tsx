@@ -1,5 +1,6 @@
 import { AnimatePresence, motion, useAnimate } from 'motion/react';
 import { useEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent } from 'react';
+import { createPortal } from 'react-dom';
 import type { Card, CardInstance, DiceRoll, GameView, Square } from '../../shared/api/types';
 import { ABILITY_LABEL, diceRange, FEET_PER_SQUARE, formatDice, inAttackRange, isDeploySquare, key, reachable, SIZE, type BoardPiece } from '../../shared/game/board';
 import { ImpactBurst, shake, useHit } from '../../shared/ui/fx';
@@ -13,6 +14,8 @@ interface Props {
   myAction: boolean;
   /** A creature from your hand is being dragged: highlight deploy squares */
   deployHint: boolean;
+  /** Snapped preview of the creature being dragged from your hand */
+  deployPreview?: { card: Card; key: string } | null;
   onMove: (unit: CardInstance, to: Square) => void;
   onAttack: (unit: CardInstance, target: Square) => void;
   onInspect: (unit: CardInstance, mine: boolean) => void;
@@ -25,17 +28,57 @@ interface Drag {
   px: number;
   py: number;
   moved: boolean;
+  /** Snapped destination (nearest reachable square or target) */
   over: string | null;
+  overRect: DOMRect | null;
   cell: number;
 }
 
 const DRAG_THRESHOLD = 6;
 
+export interface SnappedCell {
+  key: string;
+  rect: DOMRect;
+}
+
+/**
+ * Valid square closest to the pointer while it is over the board (with a small margin),
+ * so drag previews snap to the nearest legal destination.
+ */
+export function nearestCell(px: number, py: number, valid: Iterable<string>): SnappedCell | null {
+  const board = document.querySelector('[data-board]')?.getBoundingClientRect();
+  if (!board) return null;
+  const margin = (board.width / SIZE) * 0.6;
+  if (px < board.left - margin || px > board.right + margin || py < board.top - margin || py > board.bottom + margin) return null;
+  let best: (SnappedCell & { d: number }) | null = null;
+  for (const k of valid) {
+    const rect = document.querySelector(`[data-board-cell="${k}"]`)?.getBoundingClientRect();
+    if (!rect) continue;
+    const d = Math.hypot(rect.left + rect.width / 2 - px, rect.top + rect.height / 2 - py);
+    if (!best || d < best.d) best = { key: k, rect, d };
+  }
+  return best && { key: best.key, rect: best.rect };
+}
+
+/** Fake instance used to draw a preview token for a card that is not on the board yet. */
+const previewInstance = (card: Card): CardInstance => ({
+  iid: 'preview',
+  code: card.code,
+  tapped: false,
+  summoningSick: false,
+  pos: null,
+  hp: card.unit?.hp ?? 1,
+  movesLeft: 0,
+  attacked: false,
+  abilityUsed: false,
+  bonusDice: [],
+});
+
 /**
  * 9×9 tactics board (spec 007). Your side is always drawn at the bottom (the view is rotated 180° for the player on row 0).
  * Tokens live in an absolutely positioned layer and move with transforms, so movement animates smoothly.
  */
-export function TacticsBoard({ game, cards, myAction, deployHint, onMove, onAttack, onInspect }: Props) {
+export function TacticsBoard({ game, cards, myAction, deployHint, deployPreview, onMove, onAttack, onInspect }: Props) {
   const me = game.you;
   const foe = game.opponent;
   const flip = me.homeRow === 0;
@@ -78,9 +121,20 @@ export function TacticsBoard({ game, cards, myAction, deployHint, onMove, onAtta
 
   useEffect(() => {
     if (!drag) return;
-    const cellAt = (x: number, y: number) => (document.elementFromPoint(x, y)?.closest('[data-cell]') as HTMLElement | null)?.dataset.cell ?? null;
+    const valid = [...reach.keys(), ...targets];
     const onMoveEvt = (e: PointerEvent) => {
-      setDrag((d) => d && { ...d, px: e.clientX, py: e.clientY, moved: d.moved || Math.hypot(e.clientX - d.x0, e.clientY - d.y0) > DRAG_THRESHOLD, over: cellAt(e.clientX, e.clientY) });
+      const snap = nearestCell(e.clientX, e.clientY, valid);
+      setDrag(
+        (d) =>
+          d && {
+            ...d,
+            px: e.clientX,
+            py: e.clientY,
+            moved: d.moved || Math.hypot(e.clientX - d.x0, e.clientY - d.y0) > DRAG_THRESHOLD,
+            over: snap?.key ?? null,
+            overRect: snap?.rect ?? null,
+          },
+      );
     };
     const onUp = (e: PointerEvent) => {
       const d = drag;
@@ -89,7 +143,7 @@ export function TacticsBoard({ game, cards, myAction, deployHint, onMove, onAtta
       if (!unit) return;
       const moved = d.moved || Math.hypot(e.clientX - d.x0, e.clientY - d.y0) > DRAG_THRESHOLD;
       if (!moved) return onInspect(unit, true);
-      const over = cellAt(e.clientX, e.clientY);
+      const over = nearestCell(e.clientX, e.clientY, valid)?.key;
       if (!over) return;
       const [x, y] = over.split(',').map(Number);
       if (targets.has(over)) onAttack(unit, { x, y });
@@ -108,7 +162,7 @@ export function TacticsBoard({ game, cards, myAction, deployHint, onMove, onAtta
     e.preventDefault();
     const cell = (boardRef.current?.getBoundingClientRect().width ?? 450) / SIZE;
     setHover(null);
-    setDrag({ iid: unit.iid, x0: e.clientX, y0: e.clientY, px: e.clientX, py: e.clientY, moved: false, over: null, cell });
+    setDrag({ iid: unit.iid, x0: e.clientX, y0: e.clientY, px: e.clientX, py: e.clientY, moved: false, over: null, overRect: null, cell });
   };
 
   // Lunge for the unit that just attacked
@@ -123,7 +177,7 @@ export function TacticsBoard({ game, cards, myAction, deployHint, onMove, onAtta
   const arrows: ArrowSpec[] = [];
   if (drag?.moved) {
     const color = drag.over && targets.has(drag.over) ? '#ef4444' : drag.over && reach.has(drag.over) ? '#34d399' : '#a3a3a3';
-    arrows.push({ from: `[data-unit="${drag.iid}"]`, to: 'pointer', color });
+    arrows.push({ from: `[data-unit="${drag.iid}"]`, to: drag.over ? `[data-board-cell="${drag.over}"]` : 'pointer', color });
   }
 
   const cellClass = (s: Square, light: boolean) => {
@@ -132,13 +186,14 @@ export function TacticsBoard({ game, cards, myAction, deployHint, onMove, onAtta
       if (targets.has(k)) return drag.over === k ? 'bg-red-500/45 ring-2 ring-inset ring-red-400' : 'bg-red-500/25 ring-1 ring-inset ring-red-500/60';
       if (reach.has(k)) return drag.over === k ? 'bg-emerald-400/45 ring-2 ring-inset ring-emerald-300' : 'bg-emerald-500/20';
     }
-    if (deployHint && isDeploySquare(me.homeRow, s) && !pieces.some((p) => key(p.pos) === k)) return 'bg-emerald-500/20 ring-1 ring-inset ring-emerald-500/40';
+    if (deployHint && isDeploySquare(me.homeRow, s) && !pieces.some((p) => key(p.pos) === k))
+      return deployPreview?.key === k ? 'bg-emerald-400/40 ring-2 ring-inset ring-emerald-300' : 'bg-emerald-500/20 ring-1 ring-inset ring-emerald-500/40';
     if (hoverRange.has(k)) return 'bg-red-500/10';
     return light ? 'bg-neutral-800/40' : 'bg-neutral-900/40';
   };
 
   return (
-    <div ref={boardRef} className="relative aspect-square h-full max-h-full max-w-full select-none rounded-lg border border-neutral-700/70 bg-neutral-950 shadow-[0_20px_50px_-20px_rgb(0_0_0/0.9)]">
+    <div ref={boardRef} data-board className="relative aspect-square h-full max-h-full max-w-full select-none rounded-lg border border-neutral-700/70 bg-neutral-950 shadow-[0_20px_50px_-20px_rgb(0_0_0/0.9)]">
       {/* Cells */}
       <div className="absolute inset-0 grid grid-cols-9 grid-rows-9 overflow-hidden rounded-lg">
         {Array.from({ length: SIZE * SIZE }, (_, i) => {
@@ -151,6 +206,7 @@ export function TacticsBoard({ game, cards, myAction, deployHint, onMove, onAtta
             <div
               key={i}
               data-cell={key(s)}
+              data-board-cell={key(s)}
               className={`relative transition-colors duration-150 ${cellClass(s, (col + row) % 2 === 0)} ${mineSide ? 'shadow-[inset_0_0_0_1px_rgb(16_185_129/0.08)]' : foeSide ? 'shadow-[inset_0_0_0_1px_rgb(239_68_68/0.08)]' : ''}`}
             />
           );
@@ -192,23 +248,55 @@ export function TacticsBoard({ game, cards, myAction, deployHint, onMove, onAtta
             );
           })}
         </AnimatePresence>
+        {deployPreview && <DeployPreview card={deployPreview.card} view={(() => { const [x, y] = deployPreview.key.split(',').map(Number); return toView({ x, y }); })()} />}
       </div>
 
-      {/* Drag ghost */}
-      {drag?.moved && dragUnit && (
-        <div
-          className="pointer-events-none fixed z-50 -translate-x-1/2 -translate-y-1/2 opacity-90"
-          style={{ left: drag.px, top: drag.py, width: drag.cell * 0.92, height: drag.cell * 0.92 }}
-        >
-          <Token unit={dragUnit} card={cards[dragUnit.code]} mine ready lifted />
-        </div>
+      {/* Overlays are portaled to <body>: the board sits inside a transformed (2D/3D) container, which would offset fixed elements. */}
+      {createPortal(
+        <>
+          {/* Drag ghost: follows the pointer, snaps onto the nearest valid square */}
+          {drag?.moved && dragUnit && (
+            <motion.div
+              className="pointer-events-none fixed left-0 top-0 z-50"
+              style={{ width: drag.cell * 0.9, height: drag.cell * 0.9 }}
+              initial={false}
+              animate={
+                drag.overRect
+                  ? { x: drag.overRect.left + drag.overRect.width / 2 - drag.cell * 0.45, y: drag.overRect.top + drag.overRect.height / 2 - drag.cell * 0.45, scale: 1, opacity: 0.95 }
+                  : { x: drag.px - drag.cell * 0.45, y: drag.py - drag.cell * 0.45, scale: 1.08, opacity: 0.8 }
+              }
+              transition={drag.overRect ? { type: 'spring', stiffness: 700, damping: 38 } : { duration: 0 }}
+            >
+              <Token unit={dragUnit} card={cards[dragUnit.code]} mine ready lifted />
+            </motion.div>
+          )}
+          <ArrowsLayer arrows={arrows} revision={`${drag?.iid}|${drag?.moved}|${drag?.over}`} />
+        </>,
+        document.body,
       )}
-      <ArrowsLayer arrows={arrows} revision={`${drag?.iid}|${drag?.moved}|${drag?.over}`} />
     </div>
   );
 }
 
 // ---------------------------------------------------------------------------------------------- pieces
+
+/** Where the dragged hand card will land: a translucent token that glides between squares. */
+function DeployPreview({ card, view }: { card: Card; view: { col: number; row: number } }) {
+  return (
+    <motion.div
+      className="pointer-events-none absolute left-0 top-0 z-20"
+      style={{ width: `${100 / SIZE}%`, height: `${100 / SIZE}%` }}
+      initial={{ x: `${view.col * 100}%`, y: `${view.row * 100}%`, scale: 0.3, opacity: 0 }}
+      animate={{ x: `${view.col * 100}%`, y: `${view.row * 100}%`, scale: 1, opacity: 1 }}
+      exit={{ opacity: 0 }}
+      transition={{ type: 'spring', stiffness: 650, damping: 34 }}
+    >
+      <motion.div className="absolute inset-[5%]" animate={{ opacity: [0.75, 1, 0.75] }} transition={{ duration: 1.1, repeat: Infinity }}>
+        <Token unit={previewInstance(card)} card={card} mine ready lifted />
+      </motion.div>
+    </motion.div>
+  );
+}
 
 function HpBar({ hp, max }: { hp: number; max: number }) {
   const pct = Math.max(0, Math.min(1, hp / max));

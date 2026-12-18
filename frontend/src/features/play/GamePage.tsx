@@ -14,7 +14,7 @@ import { shake, useHit } from '../../shared/ui/fx';
 import { Button, Spinner } from '../../shared/ui/primitives';
 import { toast } from '../../shared/ui/toast';
 import { GameLog, OpponentHand, PlayerBox, TurnTracker, Zone } from './board';
-import { DiceTray, TacticsBoard } from './TacticsBoard';
+import { DiceTray, nearestCell, TacticsBoard } from './TacticsBoard';
 import { useGame } from './useGame';
 
 /** Square under a viewport point (board cells and tokens carry data-cell="x,y"). */
@@ -37,6 +37,8 @@ export function GamePage() {
   const { room, game, error, pending, send } = useGame(code);
   const [showLog, setShowLog] = useState(() => window.innerWidth >= 1440);
   const [dragging, setDragging] = useState<CardInstance | null>(null);
+  // Snapped deploy square while a creature from the hand hovers the board
+  const [deploySnap, setDeploySnap] = useState<string | null>(null);
   const mainRef = useRef<HTMLElement>(null);
 
   if (error)
@@ -86,9 +88,26 @@ export function GamePage() {
     if (def.type === 'land') return game.you.landPlayed ? [] : [{ label: 'Play land', run: () => send({ type: 'play_land', iid: c.iid }), variant: 'success' }];
     return [{ label: `Deploy ${def.name}`, run: () => deploy(c, bestDeploySquare()), variant: 'success' }];
   };
+  const freeDeploySquares = () => {
+    const out: string[] = [];
+    for (let x = 0; x < 9; x++) for (let y = 0; y < 9; y++) if (isDeploySquare(game.you.homeRow, { x, y }) && !occupied.has(key({ x, y }))) out.push(key({ x, y }));
+    return out;
+  };
+  const dragOverBoard = (c: CardInstance, point: { x: number; y: number }) => {
+    if (!myAction || cards[c.code].type !== 'creature') return;
+    const snap = nearestCell(point.x, point.y, freeDeploySquares())?.key ?? null;
+    setDeploySnap((cur) => (cur === snap ? cur : snap));
+  };
   const dropFromHand = (c: CardInstance, point: { x: number; y: number }) => {
+    setDeploySnap(null);
     if (!myAction) return toast('Wait for your turn', 'info');
     const def = cards[c.code];
+    if (def.type === 'creature') {
+      const snap = nearestCell(point.x, point.y, freeDeploySquares())?.key;
+      if (!snap) return;
+      const [x, y] = snap.split(',').map(Number);
+      return deploy(c, { x, y });
+    }
     const sq = cellAt(point.x, point.y);
     if (def.type === 'land') {
       if (game.you.landPlayed) return toast('You already played a land this turn', 'info');
@@ -177,6 +196,7 @@ export function GamePage() {
                   cards={cards}
                   myAction={myAction}
                   deployHint={!!dragging && cards[dragging.code].type === 'creature'}
+                  deployPreview={dragging && deploySnap && cards[dragging.code].type === 'creature' ? { card: cards[dragging.code], key: deploySnap } : null}
                   onMove={(u, to) => send({ type: 'move', iid: u.iid, ...to })}
                   onAttack={(u, target) => send({ type: 'attack', iid: u.iid, ...target })}
                   onInspect={inspect}
@@ -193,6 +213,8 @@ export function GamePage() {
                   highlight={handHighlight(c)}
                   previewActions={() => previewActions(c)}
                   onDragChange={(d) => setDragging(d ? c : null)}
+                  onDragMove={(point) => dragOverBoard(c, point)}
+                  morphed={dragging?.iid === c.iid && !!deploySnap}
                   onDrop={(point) => dropFromHand(c, point)}
                 />
               ))}
@@ -250,12 +272,15 @@ interface HandCardProps {
   highlight: Highlight;
   previewActions: () => PreviewAction[];
   onDragChange: (dragging: boolean) => void;
+  onDragMove: (point: { x: number; y: number }) => void;
+  /** Hovering a valid square: the card turns into the token preview on the board */
+  morphed: boolean;
   /** Viewport point where the card was released */
   onDrop: (point: { x: number; y: number }) => void;
 }
 
 /** Press to lift, drag to carry the card with the cursor, release over a deploy square (creature) or your lands (land) to play it. A simple click opens the large preview. */
-function HandCard({ instance, card, rotate, highlight, previewActions, onDragChange, onDrop }: HandCardProps) {
+function HandCard({ instance, card, rotate, highlight, previewActions, onDragChange, onDragMove, morphed, onDrop }: HandCardProps) {
   // The card follows the cursor, so the release always lands on it: ignore the tap that ends a drag.
   const dragged = useRef(false);
   return (
@@ -274,6 +299,7 @@ function HandCard({ instance, card, rotate, highlight, previewActions, onDragCha
         dragged.current = true;
         onDragChange(true);
       }}
+      onDrag={(e, info) => onDragMove('clientX' in e ? { x: e.clientX, y: e.clientY } : { x: info.point.x - window.scrollX, y: info.point.y - window.scrollY })}
       onDragEnd={(e, info) => {
         onDragChange(false);
         const point = 'clientX' in e ? { x: e.clientX, y: e.clientY } : { x: info.point.x - window.scrollX, y: info.point.y - window.scrollY };
@@ -284,7 +310,9 @@ function HandCard({ instance, card, rotate, highlight, previewActions, onDragCha
       style={{ rotate }}
       data-hand-iid={instance.iid}
     >
-      <CardView card={card} size="hand" highlight={highlight} preview={false} hover={false} />
+      <motion.div animate={morphed ? { scale: 0.35, opacity: 0 } : { scale: 1, opacity: 1 }} transition={{ type: 'spring', stiffness: 500, damping: 30 }}>
+        <CardView card={card} size="hand" highlight={highlight} preview={false} hover={false} />
+      </motion.div>
     </motion.div>
   );
 }

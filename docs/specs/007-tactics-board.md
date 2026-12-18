@@ -50,7 +50,9 @@ Enemy Nexus reaches 0 HP, opponent cannot draw, or opponent concedes.
 - Press and drag your token: reachable squares glow green, attackable targets glow red; drop to move or attack.
   Repeat while movement remains.
 - Click a token: large card preview with its ability button (paid with mana).
-- Drag a creature from your hand onto a deploy square to cast it (or use "Deploy" in the preview for the best square).
+- Drag a creature from your hand over the board: the card turns into a translucent token that snaps to the free deploy square
+  nearest to the cursor; release to cast it there (or use "Deploy" in the preview for the best square).
+- Dragged units snap the same way onto the nearest reachable square or attackable target.
 
 ## Bot
 Plays a land, casts the most expensive affordable creature on the most forward deploy square, heals when hurt,
