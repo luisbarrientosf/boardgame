@@ -2,6 +2,7 @@ import { AnimatePresence, motion } from 'motion/react';
 import { useEffect } from 'react';
 import { create } from 'zustand';
 import type { Card } from '../api/types';
+import { ABILITY_LABEL, diceRange, FEET_PER_SQUARE, formatDice } from '../game/board';
 import { CardView } from './CardView';
 import { Button } from './primitives';
 import { COLOR_META, RARITY_META } from './theme';
@@ -25,6 +26,12 @@ export const usePreview = create<PreviewState>((set) => ({
   close: () => set({ card: null, actions: [] }),
 }));
 export const openPreview = (card: Card, actions?: PreviewAction[]) => usePreview.getState().open(card, actions);
+
+const ABILITY_HELP = {
+  heal: 'Restores that many HP to this unit.',
+  empower_attack: 'Adds the dice to its next attack this turn.',
+  empower_move: 'Adds that many squares of movement this turn.',
+} as const;
 
 /** Large card view. Mounted once at the app root. */
 export function CardPreview() {
@@ -57,8 +64,22 @@ export function CardPreview() {
             <div className="max-w-xs space-y-3 text-sm text-neutral-300">
               <h3 className={`font-display text-2xl ${COLOR_META[card.colors[0] ?? 'W'].accent}`}>{card.name}</h3>
               <p className="text-neutral-400">
-                {card.type === 'land' ? `Basic land · taps for {${card.produces}}` : `Creature · ${card.power}/${card.toughness} · mana value ${card.manaValue}`}
+                {card.type === 'land' ? `Basic land · taps for {${card.produces}}` : `Creature · mana value ${card.manaValue}`}
               </p>
+              {card.unit && (
+                <ul className="space-y-1 rounded-lg border border-neutral-800 bg-neutral-900/70 p-3">
+                  <li className="text-red-300">⚔️ Attack {formatDice(card.unit.attack)} <span className="text-neutral-500">({diceRange(card.unit.attack).join('–')} damage)</span></li>
+                  <li>{card.unit.range > 1 ? `🏹 Ranged: ${card.unit.range} squares in a straight line` : '🗡️ Melee: adjacent squares'}</li>
+                  <li>👣 Speed {card.unit.speed} ft ({card.unit.speed / FEET_PER_SQUARE} squares)</li>
+                  <li className="text-emerald-300">♥ {card.unit.hp} HP</li>
+                  {card.unit.ability && (
+                    <li className="text-amber-200">
+                      ✦ {ABILITY_LABEL[card.unit.ability.kind]} {formatDice(card.unit.ability.dice)} for {card.unit.ability.cost}
+                      <span className="block text-xs text-neutral-500">{ABILITY_HELP[card.unit.ability.kind]} Once per turn.</span>
+                    </li>
+                  )}
+                </ul>
+              )}
               <p className="text-neutral-400">{RARITY_META[card.rarity].label} · {COLOR_META[card.colors[0] ?? 'W'].name}</p>
               <p className="italic text-neutral-500">“{card.flavor}”</p>
               <div className="flex flex-wrap gap-2 pt-2">

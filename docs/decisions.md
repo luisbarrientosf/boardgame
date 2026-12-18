@@ -15,3 +15,4 @@
 | 11 | No automated tests in MVP iterations (luis's request) | Smoke-tested manually/with scripts; tests planned once features settle |
 | 12 | Docker Postgres exposed on host port 5433 (configurable via `POSTGRES_HOST_PORT`) | Avoids clashing with a locally installed PostgreSQL on 5432 (hit on luis's Windows PC) |
 | 13 | Bot opponent runs server-side inside `RoomService` (pure `decideBotAction` + timer), bot ids `bot:<uuid>` with no account | Reuses the authoritative engine and realtime flow; no fake users in Postgres; lower rewards vs bot to avoid coin farming |
+| 14 | Tactics board (spec 007) replaces attack/block combat on branch `feature/tactics-board`; board geometry is a pure module duplicated in the frontend (`shared/game/board.ts`) | Server stays authoritative; the client uses the same math only to highlight reachable squares and targets. Dice are rolled server-side and exposed as `lastRoll` for animation |

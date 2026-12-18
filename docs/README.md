@@ -14,4 +14,5 @@
 | [specs/004-game-rules.md](specs/004-game-rules.md) | Turn structure, mana payment, combat, life |
 | [specs/005-online-rooms.md](specs/005-online-rooms.md) | Rooms, Socket.IO event contract |
 | [specs/006-bot-opponent.md](specs/006-bot-opponent.md) | Play against the built-in bot |
+| [specs/007-tactics-board.md](specs/007-tactics-board.md) | 9×9 tactics board: tokens, Nexus, movement, reach, dice, abilities |
 | [api/openapi.json](api/openapi.json) | REST API (generated from code on every dev start) |

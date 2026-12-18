@@ -10,6 +10,35 @@ export interface ManaCost {
   colored: Partial<Record<Color, number>>;
 }
 
+/** Dice formula: base + count × d(sides). */
+export interface DiceFormula {
+  base: number;
+  count: number;
+  sides: 4 | 6 | 8;
+}
+
+export type AbilityKind = 'heal' | 'empower_attack' | 'empower_move';
+
+export interface UnitAbility {
+  kind: AbilityKind;
+  dice: DiceFormula;
+  /** Mana cost notation, e.g. "1W" */
+  cost: string;
+}
+
+/** Board stats of a creature token (spec 007). */
+export interface UnitStats {
+  hp: number;
+  /** Feet, D&D style: 1 square = 5 ft */
+  speed: number;
+  /** 1 = melee (adjacent incl. diagonals); 2-3 = ranged in straight lines */
+  range: number;
+  attack: DiceFormula;
+  ability?: UnitAbility;
+}
+
+export const FEET_PER_SQUARE = 5;
+
 export interface CardDefinition {
   code: string;
   name: string;
@@ -26,6 +55,12 @@ export interface CardDefinition {
   flavor: string;
   /** Emoji used as placeholder art in the MVP. */
   art: string;
+  /** Creatures only: token stats on the tactics board. */
+  unit?: UnitStats;
+}
+
+export function formatDice(d: DiceFormula): string {
+  return `${d.base ? `${d.base}+` : ''}${d.count}d${d.sides}`;
 }
 
 export function parseManaCost(notation: string): ManaCost {

@@ -1,11 +1,9 @@
 import { RuleViolationError } from '../../../shared/domain/domain-error';
-import { GameAction } from '../domain/game-state';
+import { BOARD_SIZE, GameAction } from '../domain/game-state';
 
 const isId = (v: unknown): v is string => typeof v === 'string' && /^[a-f0-9-]{1,36}$/.test(v);
-const idList = (v: unknown, max = 40): string[] => {
-  if (!Array.isArray(v) || v.length > max || !v.every(isId)) throw new RuleViolationError('Invalid id list');
-  return v;
-};
+
+const isCoord = (v: unknown): v is number => Number.isInteger(v) && (v as number) >= 0 && (v as number) < BOARD_SIZE;
 
 /** Validates untrusted socket payloads into a typed GameAction. */
 export function parseAction(raw: unknown): GameAction {
@@ -14,20 +12,16 @@ export function parseAction(raw: unknown): GameAction {
   switch (a.type) {
     case 'play_land':
     case 'tap_land':
-    case 'cast':
+    case 'ability':
       if (!isId(a.iid)) throw new RuleViolationError('Invalid card id');
       return { type: a.type, iid: a.iid };
-    case 'declare_attackers':
-      return { type: 'declare_attackers', attackers: idList(a.attackers) };
-    case 'declare_blockers': {
-      if (!Array.isArray(a.blocks) || a.blocks.length > 40) throw new RuleViolationError('Invalid blocks');
-      const blocks = a.blocks.map((b: { blocker?: unknown; attacker?: unknown }) => {
-        if (!isId(b?.blocker) || !isId(b?.attacker)) throw new RuleViolationError('Invalid block');
-        return { blocker: b.blocker, attacker: b.attacker };
-      });
-      return { type: 'declare_blockers', blocks };
-    }
-    case 'next_phase':
+    case 'cast':
+    case 'move':
+    case 'attack':
+      if (!isId(a.iid)) throw new RuleViolationError('Invalid card id');
+      if (!isCoord(a.x) || !isCoord(a.y)) throw new RuleViolationError('Invalid square');
+      return { type: a.type, iid: a.iid, x: a.x, y: a.y };
+    case 'end_turn':
     case 'concede':
       return { type: a.type };
     default:

@@ -1,25 +1,31 @@
 import { AnimatePresence, animate, motion } from 'motion/react';
-import { useEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent, type ReactNode, type RefObject } from 'react';
+import { useEffect, useRef, useState, type ReactNode, type RefObject } from 'react';
 import { useNavigate, useParams } from 'react-router';
-import type { Card, CardInstance, GameAction } from '../../shared/api/types';
-import { canAfford } from '../../shared/game/mana';
+import type { Card, CardInstance, Square } from '../../shared/api/types';
+import { ABILITY_LABEL, DEPLOY_SORT, formatDice, isDeploySquare, key } from '../../shared/game/board';
+import { canAfford, canAffordCost } from '../../shared/game/mana';
 import { useAuth } from '../../shared/store/auth';
 import { useCatalog } from '../../shared/store/catalog';
 import { useSettings } from '../../shared/store/settings';
 import { useWallet } from '../../shared/store/wallet';
 import { openPreview, type PreviewAction } from '../../shared/ui/CardPreview';
 import { CardView, type Highlight } from '../../shared/ui/CardView';
-import { Button, Spinner } from '../../shared/ui/primitives';
 import { shake, useHit } from '../../shared/ui/fx';
+import { Button, Spinner } from '../../shared/ui/primitives';
 import { toast } from '../../shared/ui/toast';
-import { ArrowsLayer, type ArrowSpec } from './ArrowsLayer';
-import { GameLog, OpponentHand, PhaseTracker, PlayerBox, Zone } from './board';
+import { GameLog, OpponentHand, PlayerBox, TurnTracker, Zone } from './board';
+import { DiceTray, TacticsBoard } from './TacticsBoard';
 import { useGame } from './useGame';
 
-const sel = (iid: string) => `[data-iid="${iid}"]`;
-const RED = '#ef4444';
-const BLUE = '#38bdf8';
-const GOLD = '#fbbf24';
+/** Square under a viewport point (board cells and tokens carry data-cell="x,y"). */
+const cellAt = (x: number, y: number): Square | null => {
+  // elementsFromPoint looks through the dragged card and any hand card overlapping the board edge.
+  const hit = document.elementsFromPoint(x, y).find((el) => el.closest('[data-cell]') && !el.closest('[data-hand-iid]'));
+  const k = (hit?.closest('[data-cell]') as HTMLElement | null)?.dataset.cell;
+  if (!k) return null;
+  const [cx, cy] = k.split(',').map(Number);
+  return { x: cx, y: cy };
+};
 
 export function GamePage() {
   const code = useParams().code!.toUpperCase();
@@ -29,64 +35,9 @@ export function GamePage() {
   const { tableView, toggleTableView } = useSettings();
   const is3d = tableView === '3d';
   const { room, game, error, pending, send } = useGame(code);
-
-  const [attackers, setAttackers] = useState<Set<string>>(new Set());
-  const [blocks, setBlocks] = useState<Record<string, string>>({}); // blocker -> attacker
-  const [selectedBlocker, setSelectedBlocker] = useState<string | null>(null);
-  const [showLog, setShowLog] = useState(() => window.innerWidth >= 1280);
-  const [dragging, setDragging] = useState<string | null>(null);
-  const dropZone = useRef<HTMLDivElement>(null);
-
-  // Press-and-drag combat targeting: hold on your creature, drag the arrow to the target, release to assign.
-  const [aim, setAim] = useState<{ iid: string; mode: 'attack' | 'block'; x: number; y: number } | null>(null);
-  const [aimVisible, setAimVisible] = useState(false);
-  const suppressClick = useRef(false);
-  const enemyAttackers = useRef<Set<string>>(new Set());
+  const [showLog, setShowLog] = useState(() => window.innerWidth >= 1440);
+  const [dragging, setDragging] = useState<CardInstance | null>(null);
   const mainRef = useRef<HTMLElement>(null);
-  useEffect(() => {
-    if (!aim) return;
-    const onMove = (e: PointerEvent) => {
-      if (Math.hypot(e.clientX - aim.x, e.clientY - aim.y) > 6) setAimVisible(true);
-    };
-    const onUp = (e: PointerEvent) => {
-      const dragged = Math.hypot(e.clientX - aim.x, e.clientY - aim.y) > 6;
-      setAim(null);
-      setAimVisible(false);
-      if (!dragged) return; // a plain click: handled by the card's onClick
-      suppressClick.current = true;
-      setTimeout(() => (suppressClick.current = false), 0);
-      const el = document.elementFromPoint(e.clientX, e.clientY);
-      if (aim.mode === 'attack') {
-        if (el?.closest('[data-drop="opponent"]')) setAttackers((s) => new Set(s).add(aim.iid));
-        return;
-      }
-      const target = el?.closest('[data-iid]')?.getAttribute('data-iid');
-      if (target && enemyAttackers.current.has(target)) {
-        setBlocks((b) => ({ ...b, [aim.iid]: target }));
-        setSelectedBlocker(null);
-      }
-    };
-    window.addEventListener('pointermove', onMove);
-    window.addEventListener('pointerup', onUp);
-    return () => {
-      window.removeEventListener('pointermove', onMove);
-      window.removeEventListener('pointerup', onUp);
-    };
-  }, [aim]);
-
-  // Reset local combat selections whenever the phase or turn changes.
-  useEffect(() => {
-    setAttackers(new Set());
-    setBlocks({});
-    setSelectedBlocker(null);
-  }, [game?.phase, game?.turn]);
-
-  const split = (list: CardInstance[]) => ({
-    lands: list.filter((c) => cards[c.code]?.type === 'land'),
-    creatures: list.filter((c) => cards[c.code]?.type === 'creature'),
-  });
-  const mine = useMemo(() => split(game?.you.battlefield ?? []), [game, cards]); // eslint-disable-line react-hooks/exhaustive-deps
-  const theirs = useMemo(() => split(game?.opponent.battlefield ?? []), [game, cards]); // eslint-disable-line react-hooks/exhaustive-deps
 
   if (error)
     return (
@@ -103,135 +54,88 @@ export function GamePage() {
       </Centered>
     );
 
-  enemyAttackers.current = new Set(theirs.creatures.filter((c) => c.attacking).map((c) => c.iid));
   const myTurn = game.activePlayerId === me.id;
   const myAction = game.awaitingPlayerId === me.id && !pending;
-  const inMain = myTurn && (game.phase === 'main1' || game.phase === 'main2');
+  const lands = (list: CardInstance[]) => list.filter((c) => cards[c.code]?.type === 'land');
+  const occupied = new Set([key(game.you.nexus), key(game.opponent.nexus), ...[...game.you.battlefield, ...game.opponent.battlefield].filter((c) => c.pos).map((c) => key(c.pos!))]);
+
+  /** Free deploy square closest to the front, center columns first. */
+  const bestDeploySquare = (): Square | null => {
+    const forward = game.you.homeRow === 0 ? 1 : -1;
+    for (const depth of [1, 0]) {
+      const y = game.you.homeRow + forward * depth;
+      for (const x of DEPLOY_SORT) if (!occupied.has(key({ x, y }))) return { x, y };
+    }
+    return null;
+  };
 
   // ---------------------------------------------------------------- hand
-  const playAction = (c: CardInstance): GameAction | null => {
-    const def = cards[c.code];
-    if (!myAction || !inMain) return null;
-    if (def.type === 'land') return game.you.landPlayed ? null : { type: 'play_land', iid: c.iid };
-    return { type: 'cast', iid: c.iid };
-  };
   const handHighlight = (c: CardInstance): Highlight => {
-    if (!myAction || !inMain) return null;
+    if (!myAction) return null;
     const def = cards[c.code];
     if (def.type === 'land') return game.you.landPlayed ? null : 'playable';
     return canAfford(def, game.you.manaPool, game.you.battlefield, cards) ? 'playable' : null;
   };
+  const deploy = (c: CardInstance, at: Square | null) => {
+    if (!at) return toast('Your first two rows are full', 'info');
+    send({ type: 'cast', iid: c.iid, ...at });
+  };
   const previewActions = (c: CardInstance): PreviewAction[] => {
-    const action = playAction(c);
-    if (!action) return [];
+    if (!myAction) return [];
     const def = cards[c.code];
-    return [{ label: def.type === 'land' ? 'Play land' : `Cast ${def.name}`, run: () => send(action), variant: 'success' }];
+    if (def.type === 'land') return game.you.landPlayed ? [] : [{ label: 'Play land', run: () => send({ type: 'play_land', iid: c.iid }), variant: 'success' }];
+    return [{ label: `Deploy ${def.name}`, run: () => deploy(c, bestDeploySquare()), variant: 'success' }];
   };
-  const dropOnBattlefield = (c: CardInstance) => {
-    const action = playAction(c);
-    if (action) send(action);
-    else toast(myAction ? 'You cannot play that card now' : 'Wait for your turn', 'info');
+  const dropFromHand = (c: CardInstance, point: { x: number; y: number }) => {
+    if (!myAction) return toast('Wait for your turn', 'info');
+    const def = cards[c.code];
+    const sq = cellAt(point.x, point.y);
+    if (def.type === 'land') {
+      if (game.you.landPlayed) return toast('You already played a land this turn', 'info');
+      if (sq || document.elementsFromPoint(point.x, point.y).some((el) => el.closest('[data-drop="lands"]'))) send({ type: 'play_land', iid: c.iid });
+      return;
+    }
+    if (!sq) return;
+    if (!isDeploySquare(game.you.homeRow, sq) || occupied.has(key(sq))) return toast('Deploy on a free square of your first two rows', 'info');
+    deploy(c, sq);
   };
 
-  // ---------------------------------------------------------------- battlefield
-  const canAttackWith = (c: CardInstance) => !c.tapped && !c.summoningSick;
-  const startAim = (c: CardInstance) => {
-    if (!myAction) return undefined;
-    const mode = game.phase === 'attack' && canAttackWith(c) ? 'attack' : game.phase === 'block' && !c.tapped ? 'block' : null;
-    if (!mode) return undefined;
-    return (e: ReactPointerEvent) => {
-      if (e.button !== 0) return;
-      setAim({ iid: c.iid, mode, x: e.clientX, y: e.clientY });
-    };
+  // ---------------------------------------------------------------- board
+  const inspect = (unit: CardInstance, mine: boolean) => {
+    const def = cards[unit.code];
+    const ability = def.unit?.ability;
+    const actions: PreviewAction[] = [];
+    if (mine && ability && myAction && !unit.summoningSick) {
+      const affordable = canAffordCost(ability.cost, game.you.manaPool, game.you.battlefield, cards);
+      if (!unit.abilityUsed && affordable)
+        actions.push({ label: `✦ ${ABILITY_LABEL[ability.kind]} ${formatDice(ability.dice)} (${ability.cost})`, run: () => send({ type: 'ability', iid: unit.iid }), variant: 'success' });
+    }
+    openPreview(def, actions);
   };
-  const myCreatureClick = (c: CardInstance) => {
-    if (!myAction) return undefined;
-    const handler = myCreatureClickInner(c);
-    return handler && (() => !suppressClick.current && handler());
-  };
-  const myCreatureClickInner = (c: CardInstance) => {
-    if (game.phase === 'attack' && canAttackWith(c))
-      return () =>
-        setAttackers((s) => {
-          const n = new Set(s);
-          if (n.has(c.iid)) n.delete(c.iid);
-          else n.add(c.iid);
-          return n;
-        });
-    if (game.phase === 'block' && !c.tapped)
-      return () => {
-        if (blocks[c.iid]) return setBlocks(({ [c.iid]: _removed, ...rest }) => rest);
-        setSelectedBlocker((s) => (s === c.iid ? null : c.iid));
-      };
-    return undefined;
-  };
-  const myCreatureHighlight = (c: CardInstance): Highlight => {
-    if (c.attacking || attackers.has(c.iid)) return 'attacking';
-    if (selectedBlocker === c.iid) return 'selected';
-    if (blocks[c.iid]) return 'blocking';
-    if (myAction && game.phase === 'attack' && canAttackWith(c)) return 'playable';
-    if (myAction && game.phase === 'block' && !c.tapped) return 'playable';
-    return null;
-  };
-  const theirCreatureClick = (c: CardInstance) =>
-    myAction && game.phase === 'block' && selectedBlocker && c.attacking
-      ? () => {
-          setBlocks((b) => ({ ...b, [selectedBlocker]: c.iid }));
-          setSelectedBlocker(null);
-        }
-      : undefined;
-  const landClick = (c: CardInstance) => (myAction && inMain && !c.tapped ? () => send({ type: 'tap_land', iid: c.iid }) : undefined);
-
-  // ---------------------------------------------------------------- combat arrows
-  const arrows: ArrowSpec[] = [];
-  if (game.phase === 'attack' && myTurn) for (const a of attackers) arrows.push({ from: sel(a), to: '[data-target="opponent"]', color: RED });
-  if (game.phase === 'block') {
-    const attacking = (myTurn ? mine : theirs).creatures.filter((c) => c.attacking);
-    const blocked = new Set(Object.values(blocks));
-    for (const a of attacking) if (!blocked.has(a.iid)) arrows.push({ from: sel(a.iid), to: `[data-target="${myTurn ? 'opponent' : 'me'}"]`, color: RED });
-    for (const [b, a] of Object.entries(blocks)) arrows.push({ from: sel(b), to: sel(a), color: BLUE });
-    if (selectedBlocker && !aimVisible) arrows.push({ from: sel(selectedBlocker), to: 'pointer', color: GOLD });
-  }
-  if (aim && aimVisible) arrows.push({ from: sel(aim.iid), to: 'pointer', color: aim.mode === 'attack' ? RED : GOLD });
-  const arrowsRevision = [game.version, game.phase, [...attackers].join(), JSON.stringify(blocks), selectedBlocker, tableView, showLog, aimVisible && aim?.iid].join('|');
+  const landClick = (c: CardInstance) => (myAction && !c.tapped ? () => send({ type: 'tap_land', iid: c.iid }) : undefined);
 
   // ---------------------------------------------------------------- status bar
   let prompt = '';
-  let actions: ReactNode = null;
   if (game.status === 'playing') {
-    if (!myAction && !pending) prompt = game.phase === 'block' && myTurn ? `${game.opponent.username} is choosing blockers…` : `${game.opponent.username} is playing…`;
-    else if (inMain) {
-      prompt = 'Drag a card onto the battlefield (or click it) to play it. Click lands to add mana.';
-      actions = <Button onClick={() => send({ type: 'next_phase' })}>{game.phase === 'main1' ? '⚔️ Go to combat' : 'End turn ⏭'}</Button>;
-    } else if (game.phase === 'attack') {
-      prompt = 'Click your creatures, or drag an arrow from each one to your opponent, to attack.';
-      actions = (
-        <>
-          <Button variant="danger" disabled={!attackers.size} onClick={() => send({ type: 'declare_attackers', attackers: [...attackers] })}>Attack with {attackers.size}</Button>
-          <Button variant="ghost" onClick={() => send({ type: 'declare_attackers', attackers: [] })}>Skip</Button>
-        </>
-      );
-    } else if (game.phase === 'block') {
-      prompt = selectedBlocker ? 'Now click the attacker to block.' : 'Drag an arrow from your creature to an attacker (or click one, then the other).';
-      actions = (
-        <Button variant="success" onClick={() => send({ type: 'declare_blockers', blocks: Object.entries(blocks).map(([blocker, attacker]) => ({ blocker, attacker })) })}>
-          {Object.keys(blocks).length ? `Confirm ${Object.keys(blocks).length} block(s)` : 'No blocks'}
-        </Button>
-      );
-    }
+    if (!myTurn) prompt = `${game.opponent.username} is playing…`;
+    else prompt = 'Drag a creature onto your first two rows to deploy it. Drag your units to move (green) or attack (red). Click a unit for its ability.';
   }
 
   return (
     <div className="flex h-dvh flex-col overflow-hidden bg-neutral-950 text-neutral-100">
       {/* Game status: always at the top */}
       <header className="flex shrink-0 flex-wrap items-center gap-3 border-b border-neutral-800 bg-neutral-900/90 px-3 py-2">
-        <PhaseTracker phase={game.phase} turn={game.turn} />
+        <TurnTracker turn={game.turn} mine={myTurn} name={game.opponent.username} />
         <AnimatePresence mode="wait">
           <motion.p key={prompt} initial={{ opacity: 0, y: -4 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0 }} className="min-w-0 flex-1 truncate text-sm text-neutral-300">
             {pending ? '…' : prompt}
           </motion.p>
         </AnimatePresence>
-        <div className="flex gap-2">{actions}</div>
+        {myTurn && game.status === 'playing' && (
+          <Button disabled={!myAction} onClick={() => send({ type: 'end_turn' })}>
+            End turn ⏭
+          </Button>
+        )}
         <div className="flex items-center gap-1 border-l border-neutral-800 pl-3">
           <IconButton label="Battle log" onClick={() => setShowLog((s) => !s)}>📜</IconButton>
           <IconButton label="Back to lobby" onClick={() => navigate('/')}>🏠</IconButton>
@@ -240,55 +144,46 @@ export function GamePage() {
       </header>
 
       <div className="flex min-h-0 flex-1">
-        <main ref={mainRef} className="flex min-w-0 flex-1 flex-col gap-1.5 p-2">
-          {/* Opponent: compact box to the left of their hand */}
-          <div className="flex shrink-0 items-start gap-2">
-            <div data-drop="opponent">
-              <PlayerBox player={game.opponent} active={!myTurn} awaiting={game.awaitingPlayerId === game.opponent.id} />
+        <main ref={mainRef} className="flex min-w-0 flex-1 gap-3 p-2 pl-16">
+          {/* Left column: each player's compact box sits level with their hand; lands in between */}
+          <aside className="flex w-44 shrink-0 flex-col gap-2 overflow-hidden">
+            <PlayerBox player={game.opponent} active={!myTurn} awaiting={game.awaitingPlayerId === game.opponent.id} />
+            <div className="min-h-0">
+              <p className="mb-1 text-[10px] uppercase tracking-wide text-neutral-600">{game.opponent.username}'s lands</p>
+              <Zone cards={lands(game.opponent.battlefield)} lookup={cards} size="land" empty="No lands" />
             </div>
-            <div className="min-w-0 flex-1 overflow-visible">
-              <OpponentHand count={game.opponent.handCount} />
-            </div>
-            <div className="hidden w-44 shrink-0 xl:block" />
-          </div>
-
-          {/* Table: flat in 2D, tilted in 3D */}
-          <div className="relative min-h-0 flex-1" style={{ perspective: is3d ? 1100 : undefined }}>
-            <motion.div
-              animate={is3d ? { rotateX: 24, scale: 0.93, y: -6 } : { rotateX: 0, scale: 1, y: 0 }}
-              transition={{ type: 'spring', stiffness: 120, damping: 20 }}
-              style={{ transformOrigin: '50% 65%', transformStyle: 'preserve-3d' }}
-              className={`flex h-full flex-col rounded-xl ${is3d ? 'border border-amber-900/40 bg-[radial-gradient(ellipse_at_center,#1d3b33_0%,#0f1f1b_55%,#070b0a_100%)] shadow-[0_30px_60px_-20px_rgb(0_0_0/0.9)]' : 'border border-neutral-800/80 bg-neutral-900/30'}`}
+            <div
+              data-drop="lands"
+              className={`mt-auto min-h-0 rounded-lg p-1 transition-colors ${dragging && cards[dragging.code].type === 'land' ? 'bg-emerald-500/10 outline-2 outline-dashed outline-emerald-500/50' : ''}`}
             >
-              <section
-                data-drop="opponent"
-                className={`flex min-h-0 flex-1 flex-col justify-end gap-1.5 rounded-lg p-1.5 transition-colors ${aimVisible && aim?.mode === 'attack' ? 'bg-red-500/5 outline-2 outline-dashed outline-red-500/50' : ''}`}
-              >
-                <Zone cards={theirs.lands} lookup={cards} size="land" />
-                <Zone
-                  cards={theirs.creatures}
-                  lookup={cards}
-                  size="field"
-                  lunge={10}
-                  onClick={theirCreatureClick}
-                  highlight={(c) => (c.attacking ? (selectedBlocker || (aimVisible && aim?.mode === 'block') ? 'target' : 'attacking') : null)}
-                />
-              </section>
-              <div className="mx-6 h-px shrink-0 bg-gradient-to-r from-transparent via-neutral-700 to-transparent" />
-              <section
-                ref={dropZone}
-                className={`flex min-h-0 flex-1 flex-col gap-1.5 rounded-lg p-1.5 transition-colors ${dragging ? 'bg-emerald-500/5 outline-2 outline-dashed outline-emerald-500/50' : ''}`}
-              >
-                <Zone cards={mine.creatures} lookup={cards} size="field" lunge={-10} onClick={myCreatureClick} onPointerDown={startAim} highlight={myCreatureHighlight} badge={(c) => (blocks[c.iid] ? '🛡' : undefined)} />
-                <Zone cards={mine.lands} lookup={cards} size="land" onClick={landClick} highlight={(c) => (myAction && inMain && !c.tapped ? 'playable' : null)} empty="Drag a land here" />
-              </section>
-            </motion.div>
-          </div>
-
-          {/* Me: compact box to the left of my hand */}
-          <div className="flex shrink-0 items-end gap-2">
+              <p className="mb-1 text-[10px] uppercase tracking-wide text-neutral-600">Your lands · click to tap</p>
+              <Zone cards={lands(game.you.battlefield)} lookup={cards} size="land" onClick={landClick} highlight={(c) => (myAction && !c.tapped ? 'playable' : null)} empty="Drag a land here" />
+            </div>
             <PlayerBox player={game.you} active={myTurn} awaiting={game.awaitingPlayerId === me.id} you />
-            <div className="flex min-w-0 flex-1 justify-center px-4 pt-1">
+          </aside>
+
+          {/* Center: opponent hand, board, your hand */}
+          <div className="flex min-w-0 flex-1 flex-col gap-1">
+            <OpponentHand count={game.opponent.handCount} />
+            <div className="relative grid min-h-0 flex-1 place-items-center" style={{ perspective: is3d ? 1200 : undefined }}>
+              <motion.div
+                className="grid h-full w-full place-items-center"
+                animate={is3d ? { rotateX: 28, scale: 0.92, y: -8 } : { rotateX: 0, scale: 1, y: 0 }}
+                transition={{ type: 'spring', stiffness: 120, damping: 20 }}
+                style={{ transformOrigin: '50% 60%', transformStyle: 'preserve-3d' }}
+              >
+                <TacticsBoard
+                  game={game}
+                  cards={cards}
+                  myAction={myAction}
+                  deployHint={!!dragging && cards[dragging.code].type === 'creature'}
+                  onMove={(u, to) => send({ type: 'move', iid: u.iid, ...to })}
+                  onAttack={(u, target) => send({ type: 'attack', iid: u.iid, ...target })}
+                  onInspect={inspect}
+                />
+              </motion.div>
+            </div>
+            <div className="flex shrink-0 justify-center px-4 pt-1">
               {game.you.hand.map((c, i) => (
                 <HandCard
                   key={c.iid}
@@ -297,14 +192,18 @@ export function GamePage() {
                   rotate={(i - (game.you.hand.length - 1) / 2) * 2}
                   highlight={handHighlight(c)}
                   previewActions={() => previewActions(c)}
-                  dropZone={dropZone}
-                  onDragChange={(d) => setDragging(d ? c.iid : null)}
-                  onDrop={() => dropOnBattlefield(c)}
+                  onDragChange={(d) => setDragging(d ? c : null)}
+                  onDrop={(point) => dropFromHand(c, point)}
                 />
               ))}
             </div>
-            <div className="hidden w-44 shrink-0 xl:block" />
           </div>
+
+          {/* Right column: dice tray */}
+          <aside className="hidden w-44 shrink-0 flex-col justify-center rounded-lg border border-neutral-800/70 bg-neutral-900/40 p-3 lg:flex">
+            <p className="mb-2 text-center text-[10px] uppercase tracking-wide text-neutral-600">Dice tray</p>
+            <DiceTray roll={game.lastRoll} mineId={me.id} cards={cards} game={game} />
+          </aside>
         </main>
 
         <AnimatePresence initial={false}>
@@ -338,7 +237,6 @@ export function GamePage() {
         ))}
       </button>
 
-      <ArrowsLayer arrows={arrows} revision={arrowsRevision} />
       <DamageVignette life={game.you.life} shakeRef={mainRef} />
       <GameOver won={game.winnerId === me.id} vsBot={!!room.vsBot} show={game.status === 'finished'} reason={game.endReason} onExit={() => navigate('/')} />
     </div>
@@ -351,13 +249,15 @@ interface HandCardProps {
   rotate: number;
   highlight: Highlight;
   previewActions: () => PreviewAction[];
-  dropZone: RefObject<HTMLDivElement | null>;
   onDragChange: (dragging: boolean) => void;
-  onDrop: () => void;
+  /** Viewport point where the card was released */
+  onDrop: (point: { x: number; y: number }) => void;
 }
 
-/** Press to lift, drag to carry the card with the cursor, release over the battlefield to play it. A simple click opens the large preview. */
-function HandCard({ instance, card, rotate, highlight, previewActions, dropZone, onDragChange, onDrop }: HandCardProps) {
+/** Press to lift, drag to carry the card with the cursor, release over a deploy square (creature) or your lands (land) to play it. A simple click opens the large preview. */
+function HandCard({ instance, card, rotate, highlight, previewActions, onDragChange, onDrop }: HandCardProps) {
+  // The card follows the cursor, so the release always lands on it: ignore the tap that ends a drag.
+  const dragged = useRef(false);
   return (
     <motion.div
       layout
@@ -369,13 +269,17 @@ function HandCard({ instance, card, rotate, highlight, previewActions, dropZone,
       dragElastic={1}
       whileTap={{ scale: 1.08, y: -14, zIndex: 50 }}
       whileDrag={{ scale: 1.12, rotate: 0, zIndex: 50, cursor: 'grabbing' }}
-      onDragStart={() => onDragChange(true)}
-      onDragEnd={(_, info) => {
-        onDragChange(false);
-        const r = dropZone.current?.getBoundingClientRect();
-        if (r && info.point.x >= r.left && info.point.x <= r.right && info.point.y >= r.top && info.point.y <= r.bottom) onDrop();
+      onTapStart={() => (dragged.current = false)}
+      onDragStart={() => {
+        dragged.current = true;
+        onDragChange(true);
       }}
-      onTap={() => openPreview(card, previewActions())}
+      onDragEnd={(e, info) => {
+        onDragChange(false);
+        const point = 'clientX' in e ? { x: e.clientX, y: e.clientY } : { x: info.point.x - window.scrollX, y: info.point.y - window.scrollY };
+        onDrop(point);
+      }}
+      onTap={() => !dragged.current && openPreview(card, previewActions())}
       className="relative -mx-[0.4rem] cursor-grab touch-none hover:z-20"
       style={{ rotate }}
       data-hand-iid={instance.iid}

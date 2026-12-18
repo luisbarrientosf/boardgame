@@ -1,6 +1,7 @@
 import { AnimatePresence, motion, useAnimate } from 'motion/react';
 import { memo, useEffect, type MouseEvent } from 'react';
 import type { Card } from '../api/types';
+import { ABILITY_LABEL, formatDice } from '../game/board';
 import { ImpactBurst, shake, useHit } from './fx';
 import { ManaCost } from './ManaCost';
 import { openPreview } from './CardPreview';
@@ -53,6 +54,7 @@ export const CardView = memo(function CardView({ card, size = 'md', tapped, dama
   const rarity = RARITY_META[card.rarity];
   const s = SIZES[size];
   const isLand = card.type === 'land';
+  const unit = card.unit;
   const click = onClick ?? (preview ? () => openPreview(card) : undefined);
   const contextMenu = (e: MouseEvent) => {
     e.preventDefault();
@@ -92,13 +94,31 @@ export const CardView = memo(function CardView({ card, size = 'md', tapped, dama
           </span>
         </div>
         <div className="mt-[3%] flex items-center justify-between text-neutral-400">
-          <span className="truncate">{isLand ? 'Basic Land' : 'Creature'}</span>
+          <span className="truncate">
+            {isLand ? 'Basic Land' : unit ? `👣${unit.speed}ft ${unit.range > 1 ? `🏹${unit.range}` : '⚔️1'}` : 'Creature'}
+          </span>
           <span className={`h-1.5 w-1.5 shrink-0 rounded-full ${rarity.gem}`} />
         </div>
-        {s.flavor && <p className="mr-8 mt-[2%] line-clamp-2 italic leading-snug text-neutral-500">{card.flavor}</p>}
+        {s.flavor &&
+          (unit?.ability ? (
+            <p className="mr-10 mt-[2%] line-clamp-2 leading-snug text-amber-200/90">
+              <b>{unit.ability.cost}:</b> {ABILITY_LABEL[unit.ability.kind]} {formatDice(unit.ability.dice)}
+            </p>
+          ) : (
+            <p className="mr-10 mt-[2%] line-clamp-2 italic leading-snug text-neutral-500">{card.flavor}</p>
+          ))}
         {!isLand && (
-          <span className="absolute bottom-[3%] right-[4%] rounded-md bg-neutral-800 px-[0.4em] py-[0.1em] font-bold ring-1 ring-white/15">
-            {card.power}/{damage ? <span className="text-red-400">{card.toughness - damage}</span> : card.toughness}
+          <span className="absolute bottom-[3%] right-[4%] flex gap-[0.4em] rounded-md bg-neutral-800 px-[0.4em] py-[0.1em] font-bold ring-1 ring-white/15">
+            {unit ? (
+              <>
+                <span className="text-red-300">{formatDice(unit.attack)}</span>
+                <span className="text-emerald-300">♥{unit.hp}</span>
+              </>
+            ) : (
+              <>
+                {card.power}/{card.toughness}
+              </>
+            )}
           </span>
         )}
       </div>

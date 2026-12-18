@@ -50,7 +50,8 @@ export class RoomService implements OnModuleInit {
   ) {}
 
   async onModuleInit() {
-    const unfinished = await this.store.loadUnfinished();
+    // Games saved before the tactics board (spec 007) have no Nexus and cannot be resumed.
+    const unfinished = (await this.store.loadUnfinished()).filter(({ state }) => state.players?.every((p) => p.nexus));
     for (const { room, state } of unfinished) {
       this.rooms.set(room.code, { room, engine: new GameEngine(state, (c) => this.catalog.get(c)), decks: new Map() });
     }
@@ -224,7 +225,7 @@ export class RoomService implements OnModuleInit {
       const failures = (this.botFailures.get(code) ?? 0) + 1;
       this.botFailures.set(code, failures);
       this.logger.warn(`Bot action ${action.type} rejected in ${code}: ${(error as Error).message}`);
-      const fallback = failures >= BOT_MAX_FAILURES ? { type: 'concede' as const } : { type: 'next_phase' as const };
+      const fallback = failures >= BOT_MAX_FAILURES ? { type: 'concede' as const } : { type: 'end_turn' as const };
       await this.act(botId, code, fallback).catch(() => undefined);
     }
   }

@@ -1,6 +1,6 @@
 import { AnimatePresence, motion } from 'motion/react';
-import { useEffect, useRef, useState, type PointerEvent as ReactPointerEvent } from 'react';
-import type { Card, CardInstance, Color, LogEntry, ManaPool, Phase, PlayerView } from '../../shared/api/types';
+import { useEffect, useRef, useState } from 'react';
+import type { Card, CardInstance, Color, LogEntry, ManaPool, PlayerView } from '../../shared/api/types';
 import { CardBack, CardView, type CardSize, type Highlight } from '../../shared/ui/CardView';
 import { ImpactBurst, shake, useCountTo, useHit } from '../../shared/ui/fx';
 import { ManaPip } from '../../shared/ui/ManaCost';
@@ -118,15 +118,11 @@ interface ZoneProps {
   size: CardSize;
   highlight?: (c: CardInstance) => Highlight;
   onClick?: (c: CardInstance) => (() => void) | undefined;
-  /** Press-and-drag targeting (combat arrows) */
-  onPointerDown?: (c: CardInstance) => ((e: ReactPointerEvent) => void) | undefined;
   badge?: (c: CardInstance) => string | undefined;
-  /** Attacking creatures lunge toward the opponent (px) */
-  lunge?: number;
   empty?: string;
 }
 
-export function Zone({ cards, lookup, size, highlight, onClick, onPointerDown, badge, lunge = 0, empty }: ZoneProps) {
+export function Zone({ cards, lookup, size, highlight, onClick, badge, empty }: ZoneProps) {
   return (
     <div className="flex min-h-0 flex-wrap items-center justify-center gap-2">
       <AnimatePresence mode="popLayout">
@@ -134,22 +130,20 @@ export function Zone({ cards, lookup, size, highlight, onClick, onPointerDown, b
           <motion.div
             key={c.iid}
             layout
-            initial={{ opacity: 0, scale: 0.6, y: lunge ? -lunge : 0 }}
-            animate={{ opacity: 1, scale: 1, y: c.attacking ? lunge : 0 }}
+            initial={{ opacity: 0, scale: 0.6 }}
+            animate={{ opacity: 1, scale: 1 }}
             exit={{ opacity: [1, 1, 0], scale: [1, 1.15, 0.3], rotate: [0, -8, 24], y: [0, -6, 18], transition: { duration: 0.5, times: [0, 0.3, 1] } }}
             transition={{ type: 'spring', stiffness: 380, damping: 30 }}
-            className={`${c.tapped ? 'mx-[2.5%]' : ''} ${onPointerDown?.(c) ? 'touch-none' : ''}`}
-            onPointerDown={onPointerDown?.(c)}
+            className={c.tapped ? 'mx-[2.5%]' : ''}
           >
             <CardView
               card={lookup[c.code]}
               size={size}
               iid={c.iid}
               tapped={c.tapped}
-              damage={c.damage}
               highlight={highlight?.(c) ?? null}
               onClick={onClick?.(c)}
-              badge={badge?.(c) ?? (c.summoningSick && lookup[c.code].type === 'creature' ? '💤' : undefined)}
+              badge={badge?.(c)}
             />
           </motion.div>
         ))}
@@ -171,28 +165,23 @@ export function OpponentHand({ count }: { count: number }) {
   );
 }
 
-const PHASES: { id: Phase; label: string }[] = [
-  { id: 'main1', label: 'Main 1' },
-  { id: 'attack', label: 'Attack' },
-  { id: 'block', label: 'Block' },
-  { id: 'main2', label: 'Main 2' },
-];
-
-export function PhaseTracker({ phase, turn }: { phase: Phase; turn: number }) {
+export function TurnTracker({ turn, mine, name }: { turn: number; mine: boolean; name: string }) {
   return (
-    <div className="flex shrink-0 items-center gap-0.5 rounded-full bg-neutral-900 p-0.5 ring-1 ring-neutral-800">
-      <span className="px-2 text-xs text-neutral-500">T{turn}</span>
-      {PHASES.map((p) => (
-        <span key={p.id} className="relative px-2.5 py-1 text-xs font-semibold">
-          {phase === p.id && <motion.span layoutId="phase-pill" className="absolute inset-0 rounded-full bg-amber-400" transition={{ type: 'spring', stiffness: 400, damping: 30 }} />}
-          <span className={`relative ${phase === p.id ? 'text-neutral-950' : 'text-neutral-500'}`}>{p.label}</span>
-        </span>
-      ))}
+    <div className="flex shrink-0 items-center gap-2 rounded-full bg-neutral-900 py-0.5 pl-3 pr-0.5 ring-1 ring-neutral-800">
+      <span className="text-xs text-neutral-500">Turn {turn}</span>
+      <motion.span
+        key={`${turn}`}
+        initial={{ scale: 0.6, opacity: 0 }}
+        animate={{ scale: 1, opacity: 1 }}
+        className={`rounded-full px-3 py-1 text-xs font-bold ${mine ? 'bg-amber-400 text-neutral-950' : 'bg-neutral-800 text-neutral-300'}`}
+      >
+        {mine ? 'Your turn' : `${name}'s turn`}
+      </motion.span>
     </div>
   );
 }
 
-const LOG_ICON: Record<string, string> = { turn: '⏳', land: '🌄', mana: '💧', cast: '✨', attack: '⚔️', block: '🛡️', damage: '💥', death: '💀', draw: '🂠', phase: '➡️', end: '🏆' };
+const LOG_ICON: Record<string, string> = { turn: '⏳', land: '🌄', mana: '💧', cast: '✨', move: '👣', ability: '🎲', attack: '⚔️', block: '🛡️', damage: '💥', death: '💀', draw: '🂠', phase: '➡️', end: '🏆' };
 
 export function GameLog({ log, youId }: { log: LogEntry[]; youId: string }) {
   const ref = useRef<HTMLUListElement>(null);

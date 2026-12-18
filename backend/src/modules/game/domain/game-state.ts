@@ -1,39 +1,56 @@
 import { Color } from '../../catalog/domain/card';
 
 /**
- * Turn structure (MVP): untap + draw happen automatically at turn start.
- *  main1 -> attack (declare attackers) -> block (defender declares blockers, damage resolves) -> main2 -> next turn
+ * Turn structure (spec 007): untap + draw happen automatically at turn start,
+ * then a single main phase where the active player deploys, moves, attacks and uses abilities.
  */
-export type Phase = 'main1' | 'attack' | 'block' | 'main2';
+export type Phase = 'main';
 export type ManaPool = Record<Color, number>;
+
+export interface Square {
+  x: number;
+  y: number;
+}
 
 export interface CardInstance {
   /** Unique instance id within a game */
   iid: string;
   code: string;
+  /** Lands only */
   tapped: boolean;
-  /** Creature came under control this turn: cannot attack */
+  /** Deployed this turn: cannot move or attack */
   summoningSick: boolean;
-  damage: number;
-  attacking: boolean;
-  /** iid of the attacker this creature blocks */
-  blocking: string | null;
+  /** Creatures on the board: position, null for lands / off-board cards */
+  pos: Square | null;
+  /** Creatures: current hit points */
+  hp: number;
+  /** Squares of movement left this turn */
+  movesLeft: number;
+  attacked: boolean;
+  abilityUsed: boolean;
+  /** Extra attack dice granted by empower_attack for the next attack this turn */
+  bonusDice: { count: number; sides: number }[];
 }
 
 export interface PlayerState {
   id: string;
   username: string;
   deckName: string;
+  /** Nexus hit points */
   life: number;
+  nexus: Square;
+  /** Row the player deploys from (0 or 8) */
+  homeRow: number;
   library: CardInstance[];
   hand: CardInstance[];
+  /** Lands (off board) and creatures (on board, with pos) */
   battlefield: CardInstance[];
   graveyard: CardInstance[];
   manaPool: ManaPool;
   landPlayed: boolean;
 }
 
-export type LogType = 'turn' | 'land' | 'mana' | 'cast' | 'attack' | 'block' | 'damage' | 'death' | 'draw' | 'phase' | 'end';
+export type LogType = 'turn' | 'land' | 'mana' | 'cast' | 'move' | 'attack' | 'ability' | 'damage' | 'death' | 'draw' | 'phase' | 'end';
 
 export interface LogEntry {
   seq: number;
@@ -41,6 +58,21 @@ export interface LogEntry {
   playerId: string | null;
   type: LogType;
   message: string;
+}
+
+/** Last dice roll, so clients can animate it. */
+export interface DiceRoll {
+  seq: number;
+  playerId: string;
+  /** Unit that rolled */
+  iid: string;
+  kind: 'attack' | 'heal' | 'empower_move';
+  formula: string;
+  rolls: number[];
+  base: number;
+  total: number;
+  /** Attack target */
+  target?: Square;
 }
 
 export interface GameState {
@@ -53,6 +85,7 @@ export interface GameState {
   winnerId: string | null;
   endReason: string | null;
   log: LogEntry[];
+  lastRoll: DiceRoll | null;
   /** Incremented after every applied action (optimistic concurrency / client sync). */
   version: number;
   startedAt: number;
@@ -61,12 +94,15 @@ export interface GameState {
 export type GameAction =
   | { type: 'play_land'; iid: string }
   | { type: 'tap_land'; iid: string }
-  | { type: 'cast'; iid: string }
-  | { type: 'declare_attackers'; attackers: string[] }
-  | { type: 'declare_blockers'; blocks: { blocker: string; attacker: string }[] }
-  | { type: 'next_phase' }
+  | { type: 'cast'; iid: string; x: number; y: number }
+  | { type: 'move'; iid: string; x: number; y: number }
+  | { type: 'attack'; iid: string; x: number; y: number }
+  | { type: 'ability'; iid: string }
+  | { type: 'end_turn' }
   | { type: 'concede' };
 
-export const STARTING_LIFE = 20;
+export const BOARD_SIZE = 9;
+export const NEXUS_HP = 25;
 export const STARTING_HAND = 7;
+export const DEPLOY_DEPTH = 2;
 export const emptyPool = (): ManaPool => ({ W: 0, U: 0, B: 0, R: 0, G: 0 });

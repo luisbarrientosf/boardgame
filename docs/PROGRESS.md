@@ -3,7 +3,7 @@
 > Resume protocol: read this file, then the spec of the next item. Update this file at the end of every
 > checkpoint (or run `/checkpoint` in Claude Code). Each checkpoint = one commit on `dev`.
 
-## Current status: MVP 1 ready to try ✅
+## Current status: tactics board (spec 007) ready to try on branch `feature/tactics-board` ✅
 
 ## Checkpoints
 
@@ -14,16 +14,16 @@
 | 3 | 2026-12-17 | Frontend: auth screens, lobby, my decks + deck editor, my cards, store, pack opening (3D flip), game table with animations | done — verified in headless Chrome with two players |
 | 4 | 2026-12-17 | Docs, specs, OpenAPI, `.claude` agents and commands | done |
 | 5 | 2026-12-18 | Docker Postgres moved to host port 5433 (clash with a local PostgreSQL on Windows) | done |
-| 6 | 2026-12-18 | Game table UI v2: fits the viewport, status bar on top, black cards, playable glow, rare/mythic shine, large card preview, drag & drop from hand, curved combat arrows, 2D/3D table toggle | done — checked in headless Chrome (1366×768, 1440×900); not committed yet (luis asked to hold commits) |
-| 7 | 2026-12-18 | Play vs bot (spec 006) + show/hide password toggle | done — full match vs bot verified; not committed yet |
-| 8 | 2026-12-18 | Table UI v3: press-and-drag combat arrows, compact player box left of each hand, damage juice (life counter ticks through every number, shake, impact burst, red vignette, creature hit flash, juicier deaths) | done — verified with a scripted vs-bot match in headless Chrome; not committed yet |
+| 6 | 2026-12-18 | Game table UI v2: fits the viewport, status bar on top, black cards, playable glow, rare/mythic shine, large card preview, drag & drop from hand, curved combat arrows, 2D/3D table toggle | done — checked in headless Chrome (1366×768, 1440×900); committed (65ee64b) |
+| 7 | 2026-12-18 | Play vs bot (spec 006) + show/hide password toggle | done — full match vs bot verified; committed (65ee64b) |
+| 8 | 2026-12-18 | Table UI v3: press-and-drag combat arrows, compact player box left of each hand, damage juice (life counter ticks through every number, shake, impact burst, red vignette, creature hit flash, juicier deaths) | done — verified with a scripted vs-bot match in headless Chrome; committed (65ee64b) |
+| 9 | 2026-12-18 | **Tactics board** (spec 007, branch `feature/tactics-board`): 9×9 board, Nexus (25 HP) per player, creatures deployed as tokens, D&D-style speed (5 ft squares, diagonals cost 1), melee/ranged reach, attack = base + dice, HP bars, hover tooltips, drag to move/attack, abilities (heal / empower attack / empower move) paid with mana, dice tray, bot v2 | done — 50 bot-vs-bot games without rejected actions (~12.5 turns); deploy/move/attack/ability verified by dragging in headless Chrome |
 
 ## Next steps (suggested order)
 
-0. **Commit checkpoints 6–7** when luis gives the go-ahead (he asked to hold commits for now).
-1. **Feedback round with luis** on the UI v2 and the bot.
-2. **Abilities v1** (spec first: `specs/006-abilities.md`): keywords such as flying, trample, haste, vigilance; then simple spells (instants/sorceries).
-3. **Priority & instant-speed responses** (needs abilities).
+1. **Feedback round with luis** on the tactics board (balance of speed/range/dice, Nexus HP, deploy rules), then merge `feature/tactics-board` into `dev`.
+2. **More abilities** (spec first): targeted heals, area attacks, line-of-sight for ranged units, terrain squares.
+3. **Retaliation / reactions** on the opponent's turn (needs a priority model).
 4. **Hardening** (see `security.md` backlog): refresh tokens in httpOnly cookies, rate limits on sockets, email verification.
 5. **Tests**: domain unit tests for `game-engine.ts` and `mana.ts` first (pure functions, highest value), then API e2e.
 6. **Scale-out**: Redis adapter for Socket.IO + Redis for live game state when running more than one backend instance.
@@ -31,8 +31,8 @@
 
 ## Known limitations (MVP by design)
 
-- No card abilities; creatures only (plus basic lands).
-- Simplified priority: only the active player acts, except the defender who declares blockers.
+- Abilities are simple self-targeted dice effects; creatures only (plus basic lands).
+- Only the active player acts; ranged attacks ignore line of sight; no retaliation.
 - No hand-size limit or mulligan.
 - One backend instance (live games are in memory, snapshotted to Mongo after every action and restored on restart).
 - JWT kept in localStorage (see `security.md`).

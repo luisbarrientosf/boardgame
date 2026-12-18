@@ -14,6 +14,25 @@ export interface Card {
   produces?: Color;
   flavor: string;
   art: string;
+  unit?: UnitStats;
+}
+
+export interface DiceFormula {
+  base: number;
+  count: number;
+  sides: number;
+}
+
+export type AbilityKind = 'heal' | 'empower_attack' | 'empower_move';
+
+export interface UnitStats {
+  hp: number;
+  /** Feet, 1 square = 5 ft */
+  speed: number;
+  /** 1 = melee, 2-3 = ranged */
+  range: number;
+  attack: DiceFormula;
+  ability?: { kind: AbilityKind; dice: DiceFormula; cost: string };
 }
 
 export interface User {
@@ -71,24 +90,35 @@ export interface Room {
   vsBot?: boolean;
 }
 
-export type Phase = 'main1' | 'attack' | 'block' | 'main2';
+export type Phase = 'main';
 export type ManaPool = Record<Color, number>;
+
+export interface Square {
+  x: number;
+  y: number;
+}
 
 export interface CardInstance {
   iid: string;
   code: string;
   tapped: boolean;
   summoningSick: boolean;
-  damage: number;
-  attacking: boolean;
-  blocking: string | null;
+  pos: Square | null;
+  hp: number;
+  movesLeft: number;
+  attacked: boolean;
+  abilityUsed: boolean;
+  bonusDice: { count: number; sides: number }[];
 }
 
 export interface PlayerView {
   id: string;
   username: string;
   deckName: string;
+  /** Nexus HP */
   life: number;
+  nexus: Square;
+  homeRow: number;
   libraryCount: number;
   handCount: number;
   battlefield: CardInstance[];
@@ -105,6 +135,18 @@ export interface LogEntry {
   message: string;
 }
 
+export interface DiceRoll {
+  seq: number;
+  playerId: string;
+  iid: string;
+  kind: 'attack' | 'heal' | 'empower_move';
+  formula: string;
+  rolls: number[];
+  base: number;
+  total: number;
+  target?: Square;
+}
+
 export interface GameView {
   id: string;
   turn: number;
@@ -118,13 +160,13 @@ export interface GameView {
   you: PlayerView & { hand: CardInstance[] };
   opponent: PlayerView;
   log: LogEntry[];
+  lastRoll: DiceRoll | null;
 }
 
 export type GameAction =
-  | { type: 'play_land' | 'tap_land' | 'cast'; iid: string }
-  | { type: 'declare_attackers'; attackers: string[] }
-  | { type: 'declare_blockers'; blocks: { blocker: string; attacker: string }[] }
-  | { type: 'next_phase' }
+  | { type: 'play_land' | 'tap_land' | 'ability'; iid: string }
+  | { type: 'cast' | 'move' | 'attack'; iid: string; x: number; y: number }
+  | { type: 'end_turn' }
   | { type: 'concede' };
 
 export interface MatchSummary {

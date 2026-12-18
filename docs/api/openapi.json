@@ -795,6 +795,77 @@
       }
     },
     "schemas": {
+      "DiceFormulaDto": {
+        "type": "object",
+        "properties": {
+          "base": {
+            "type": "number",
+            "description": "Flat damage/heal (0-8)"
+          },
+          "count": {
+            "type": "number",
+            "description": "Number of dice (1-2)"
+          },
+          "sides": {
+            "type": "number",
+            "description": "Dice sides: 4, 6 or 8"
+          }
+        },
+        "required": [
+          "base",
+          "count",
+          "sides"
+        ]
+      },
+      "UnitAbilityDto": {
+        "type": "object",
+        "properties": {
+          "kind": {
+            "type": "string",
+            "description": "heal | empower_attack | empower_move"
+          },
+          "dice": {
+            "$ref": "#/components/schemas/DiceFormulaDto"
+          },
+          "cost": {
+            "type": "string",
+            "description": "Mana cost notation, e.g. \"1W\""
+          }
+        },
+        "required": [
+          "kind",
+          "dice",
+          "cost"
+        ]
+      },
+      "UnitStatsDto": {
+        "type": "object",
+        "properties": {
+          "hp": {
+            "type": "number"
+          },
+          "speed": {
+            "type": "number",
+            "description": "Feet (D&D style), 1 square = 5 ft"
+          },
+          "range": {
+            "type": "number",
+            "description": "1 = melee, 2-3 = ranged (straight lines)"
+          },
+          "attack": {
+            "$ref": "#/components/schemas/DiceFormulaDto"
+          },
+          "ability": {
+            "$ref": "#/components/schemas/UnitAbilityDto"
+          }
+        },
+        "required": [
+          "hp",
+          "speed",
+          "range",
+          "attack"
+        ]
+      },
       "CardDto": {
         "type": "object",
         "properties": {
@@ -841,6 +912,14 @@
           },
           "art": {
             "type": "string"
+          },
+          "unit": {
+            "description": "Creatures only: tactics board stats (spec 007)",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/UnitStatsDto"
+              }
+            ]
           }
         },
         "required": [

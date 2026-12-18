@@ -11,7 +11,11 @@ export function parseCost(notation: string) {
 
 /** Client-side mirror of the server payment rules, used only to highlight castable cards. */
 export function canAfford(card: Card, pool: ManaPool, battlefield: CardInstance[], cards: Record<string, Card>): boolean {
-  const cost = parseCost(card.manaCost);
+  return canAffordCost(card.manaCost, pool, battlefield, cards);
+}
+
+export function canAffordCost(notation: string, pool: ManaPool, battlefield: CardInstance[], cards: Record<string, Card>): boolean {
+  const cost = parseCost(notation);
   const remaining = { ...pool };
   const lands = battlefield.filter((c) => !c.tapped && cards[c.code]?.type === 'land').map((c) => cards[c.code].produces!);
   for (const color of COLORS) {

@@ -1,10 +1,12 @@
-import { CardInstance, GameState, LogEntry, ManaPool, Phase } from './game-state';
+import { CardInstance, DiceRoll, GameState, LogEntry, ManaPool, Phase, Square } from './game-state';
 
 export interface PublicPlayerView {
   id: string;
   username: string;
   deckName: string;
   life: number;
+  nexus: Square;
+  homeRow: number;
   libraryCount: number;
   handCount: number;
   battlefield: CardInstance[];
@@ -26,6 +28,7 @@ export interface GameView {
   you: PublicPlayerView & { hand: CardInstance[] };
   opponent: PublicPlayerView;
   log: LogEntry[];
+  lastRoll: DiceRoll | null;
 }
 
 /** Projects the full game state into what one player is allowed to see (hides opponent hand & libraries). */
@@ -37,6 +40,8 @@ export function toPlayerView(state: GameState, viewerId: string, awaitingPlayerI
     username: p.username,
     deckName: p.deckName,
     life: p.life,
+    nexus: p.nexus,
+    homeRow: p.homeRow,
     libraryCount: p.library.length,
     handCount: p.hand.length,
     battlefield: p.battlefield,
@@ -57,5 +62,6 @@ export function toPlayerView(state: GameState, viewerId: string, awaitingPlayerI
     you: { ...pub(me), hand: me.hand },
     opponent: pub(opponent),
     log: state.log.slice(-60),
+    lastRoll: state.lastRoll,
   };
 }

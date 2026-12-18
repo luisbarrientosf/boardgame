@@ -1,0 +1,58 @@
+# 007 — Tactics board (9×9)
+
+Status: implemented on branch `feature/tactics-board` (replaces the attack/block combat of spec 004).
+
+## Goal
+Creatures are deployed as **tokens on a 9×9 chess-like board** and fight by moving and attacking.
+Lands stay off the board and still pay mana costs. Each player defends a **Nexus**; destroy the enemy Nexus to win.
+
+## Board
+- Coordinates `x` (column 0–8) and `y` (row 0–8). Player who goes first owns row 0, the other row 8.
+- Each player's **Nexus** sits on their first row, 5th column (`x = 4`). It blocks movement and has **25 HP** (`player.life`).
+- **Deploy zone**: your first two rows (rows 0–1 or 7–8). A cast creature is placed on an empty square there.
+- The client always draws its own side at the bottom.
+
+## Unit stats (per creature card, `card.unit`)
+| Field | Meaning |
+|---|---|
+| `hp` | Max hit points (`toughness × 2 + 2`). Shown as an HP bar on the token. Damage persists between turns. |
+| `speed` | D&D-style feet; **1 square = 5 ft** (15–40 ft → 3–8 squares per turn). |
+| `range` | `1` = melee (any adjacent square, diagonals included). `2`–`3` = ranged: same row or column, 1..range squares away. |
+| `attack` | `base` (0–8) + `count` dice of `sides` (d4/d6/d8), e.g. `2+1d6`. |
+| `ability` | Optional: `heal`, `empower_attack` or `empower_move`, with a dice formula and a mana cost. |
+
+`power`/`toughness` stay on the card (deck building, budget) and derive the unit stats in the seed.
+
+## Turn
+Single main phase. Turn start: untap lands, reset every unit's movement/attack/ability, draw a card.
+During your turn, in any order:
+- **Play a land** (one per turn), **tap a land** for mana (auto-paid otherwise).
+- **Cast** a creature onto an empty deploy square (`cast {iid, x, y}`). It cannot act this turn (deploy sickness).
+- **Move** (`move {iid, x, y}`): any number of times while it has movement left. Path cost = shortest 8-direction path
+  (D&D: diagonals cost 1). You may pass through allies, never through enemies or a Nexus; you must end on an empty square.
+- **Attack** (`attack {iid, x, y}`): once per turn per unit, target an enemy unit or the enemy Nexus in range.
+  Damage = base + dice (+ empower dice). No retaliation. A unit at 0 HP goes to the graveyard.
+  A unit may still move after attacking.
+- **Ability** (`ability {iid}`): once per turn, pay its mana cost (auto-pay). Targets the unit itself:
+  - `heal` — restore NdX HP (not above max).
+  - `empower_attack` — the next attack this turn adds NdX damage.
+  - `empower_move` — gain NdX extra squares of movement this turn.
+- **End turn** (`end_turn`). The mana pool empties at end of turn.
+
+Every roll is logged and exposed as `lastRoll` so the client can animate dice.
+
+## Win conditions
+Enemy Nexus reaches 0 HP, opponent cannot draw, or opponent concedes.
+
+## Client UX
+- Board in the center, lands in side strips, compact player box + hand at the top (opponent) and bottom (you).
+- Tokens always show an HP bar; hover shows a tooltip with attack (`2+1d6`, range of results), range, speed and HP.
+- Press and drag your token: reachable squares glow green, attackable targets glow red; drop to move or attack.
+  Repeat while movement remains.
+- Click a token: large card preview with its ability button (paid with mana).
+- Drag a creature from your hand onto a deploy square to cast it (or use "Deploy" in the preview for the best square).
+
+## Bot
+Plays a land, casts the most expensive affordable creature on the most forward deploy square, heals when hurt,
+empowers before attacking when mana allows, attacks (Nexus first, then the weakest unit in range),
+otherwise moves toward the enemy Nexus, then ends the turn.

@@ -1,5 +1,7 @@
 # Spec 004 — Game rules (MVP, no abilities)
 
+> Combat (attack/block phases) is superseded by [007-tactics-board](007-tactics-board.md) on branch `feature/tactics-board`. Mana payment rules still apply.
+
 ## Setup
 - 2 players, 20 life, decks shuffled server-side, 7-card opening hand. A random player starts and skips the first draw.
 

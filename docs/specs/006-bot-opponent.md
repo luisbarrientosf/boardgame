@@ -25,3 +25,5 @@ Lobby: "Play vs Bot" button in the room panel. Game over screen shows the vs-bot
 
 ## Out of scope
 Difficulty levels, bot deck selection, bot chat/emotes.
+
+> Strategy v2 for the tactics board is described in [007-tactics-board](007-tactics-board.md#bot).

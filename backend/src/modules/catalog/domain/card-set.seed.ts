@@ -1,4 +1,4 @@
-import { CardDefinition, Color, manaValueOf, Rarity } from './card';
+import { AbilityKind, CardDefinition, Color, DiceFormula, manaValueOf, Rarity, UnitStats } from './card';
 
 /**
  * "Genesis" set — 60 invented creatures (12 per color) + 5 basic lands.
@@ -87,6 +87,71 @@ const rows: Record<Color, Row[]> = {
 
 const PREFIX: Record<Color, string> = { W: 'DAW', U: 'TID', B: 'DSK', R: 'EMB', G: 'WLD' };
 
+// ------------------------------------------------------------------ board stats (spec 007)
+
+/** Attack by power: average ≈ 1.2 × power + 1.5 */
+const ATTACK_BY_POWER: DiceFormula[] = [
+  { base: 0, count: 1, sides: 4 },
+  { base: 0, count: 1, sides: 4 },
+  { base: 1, count: 1, sides: 4 },
+  { base: 1, count: 1, sides: 6 },
+  { base: 2, count: 1, sides: 6 },
+  { base: 2, count: 1, sides: 8 },
+  { base: 3, count: 1, sides: 8 },
+  { base: 3, count: 2, sides: 6 },
+  { base: 4, count: 2, sides: 6 },
+];
+
+/** Base speed (feet) per color: red is fast, green is sturdy and slow. */
+const SPEED_BY_COLOR: Record<Color, number> = { W: 25, U: 25, B: 25, R: 30, G: 20 };
+
+/** Flying or swift creatures move further. */
+const FAST = new Set(['W02', 'W08', 'W11', 'W12', 'U01', 'U05', 'U06', 'B04', 'B12', 'R01', 'R05', 'R11', 'R12', 'G02']);
+
+/** Ranged attackers and their range (squares). */
+const RANGED: Record<string, number> = {
+  W07: 3, W11: 3, U01: 2, U04: 2, U09: 3, U11: 3, B05: 2, B11: 3, R01: 2, R11: 3, R12: 2, G05: 2, B12: 2, U12: 2,
+};
+
+/** Simple activated abilities: [kind, dice count, dice sides, mana cost]. */
+const ABILITIES: Record<string, [AbilityKind, number, 4 | 6 | 8, string]> = {
+  W01: ['heal', 1, 4, 'W'],
+  W06: ['heal', 1, 6, '1W'],
+  W10: ['empower_attack', 1, 6, 'W'],
+  W12: ['heal', 1, 8, 'W'],
+  U02: ['heal', 1, 4, 'U'],
+  U05: ['empower_move', 1, 4, 'U'],
+  U10: ['heal', 1, 6, '1U'],
+  B03: ['heal', 1, 4, 'B'],
+  B05: ['empower_attack', 1, 4, 'B'],
+  B09: ['heal', 1, 6, 'B'],
+  R03: ['empower_attack', 1, 4, 'R'],
+  R06: ['empower_attack', 1, 4, 'R'],
+  R09: ['empower_attack', 1, 6, 'R'],
+  R04: ['empower_move', 1, 4, 'R'],
+  G02: ['empower_move', 1, 4, 'G'],
+  G04: ['empower_move', 1, 4, 'G'],
+  G07: ['heal', 1, 6, '1G'],
+  G09: ['empower_attack', 1, 6, 'G'],
+};
+
+function unitStats(key: string, color: Color, power: number, toughness: number): UnitStats {
+  const range = RANGED[key] ?? 1;
+  const atk = ATTACK_BY_POWER[Math.min(power, ATTACK_BY_POWER.length - 1)];
+  // Ranged units trade a point of base damage for safety.
+  const attack = range > 1 ? { ...atk, base: Math.max(0, atk.base - 1) } : atk;
+  let speed = SPEED_BY_COLOR[color] + (FAST.has(key) ? 10 : 0) - (toughness >= 6 ? 5 : 0);
+  speed = Math.max(15, Math.min(40, speed));
+  const ability = ABILITIES[key];
+  return {
+    hp: toughness * 2 + 2,
+    speed,
+    range,
+    attack,
+    ...(ability ? { ability: { kind: ability[0], dice: { base: 0, count: ability[1], sides: ability[2] }, cost: ability[3] } } : {}),
+  };
+}
+
 const creatures: CardDefinition[] = (Object.keys(rows) as Color[]).flatMap((color) =>
   rows[color].map(([code, name, cost, power, toughness, rarity, art, flavor]) => ({
     code: `${PREFIX[color]}-${code.slice(1)}`,
@@ -100,6 +165,7 @@ const creatures: CardDefinition[] = (Object.keys(rows) as Color[]).flatMap((colo
     rarity,
     art,
     flavor,
+    unit: unitStats(code, color, power, toughness),
   })),
 );
 
