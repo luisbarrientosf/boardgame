@@ -24,6 +24,14 @@ npm run dev                          # backend :3000 + frontend :5173
 
 Open http://localhost:5173. Password-recovery emails land in Mailpit: http://localhost:8025.
 
+### Troubleshooting
+
+- **`password authentication failed for user "boardgame"`**: the backend reached a different PostgreSQL (e.g. one installed on Windows) or an old Docker volume.
+  The Docker database listens on host port **5433**; make sure `backend/.env` has
+  `DATABASE_URL=postgresql://boardgame:boardgame@localhost:5433/boardgame?schema=public`.
+  If it still fails, reset the Docker volume: `docker compose down -v && docker compose up -d && npm --prefix backend run db:deploy`.
+- Port already in use: set `POSTGRES_HOST_PORT` before `docker compose up -d` and update `DATABASE_URL` to match.
+
 To play online against yourself, open a second browser profile (or an incognito window), create another account, and join the room code.
 
 ## Repository layout

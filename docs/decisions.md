@@ -13,3 +13,4 @@
 | 9 | Emoji placeholder art | No asset cost; swap for real art later via `art` field |
 | 10 | Tailwind v4 + Motion | Requested Tailwind; Motion gives layout/spring animations with GPU-friendly transforms |
 | 11 | No automated tests in MVP iterations (luis's request) | Smoke-tested manually/with scripts; tests planned once features settle |
+| 12 | Docker Postgres exposed on host port 5433 (configurable via `POSTGRES_HOST_PORT`) | Avoids clashing with a locally installed PostgreSQL on 5432 (hit on luis's Windows PC) |
