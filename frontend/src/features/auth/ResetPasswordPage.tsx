@@ -1,7 +1,7 @@
 import { useState, type FormEvent } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router';
 import { api } from '../../shared/api/http';
-import { Button, Field } from '../../shared/ui/primitives';
+import { Button, PasswordField } from '../../shared/ui/primitives';
 import { toast } from '../../shared/ui/toast';
 import { AuthShell } from './AuthShell';
 
@@ -30,8 +30,8 @@ export function ResetPasswordPage() {
         <p className="text-sm text-red-400">This link is missing its token. Request a new one.</p>
       ) : (
         <form onSubmit={submit} className="space-y-4">
-          <Field label="New password" type="password" autoComplete="new-password" required minLength={8} value={password} onChange={(e) => setPassword(e.target.value)} />
-          <Field label="Repeat password" type="password" autoComplete="new-password" required value={confirm} onChange={(e) => setConfirm(e.target.value)} />
+          <PasswordField label="New password" autoComplete="new-password" required minLength={8} value={password} onChange={(e) => setPassword(e.target.value)} />
+          <PasswordField label="Repeat password" autoComplete="new-password" required value={confirm} onChange={(e) => setConfirm(e.target.value)} />
           {error && <p className="text-sm text-red-400">{error}</p>}
           <Button className="w-full">Update password</Button>
         </form>

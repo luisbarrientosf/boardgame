@@ -68,6 +68,7 @@ export interface Room {
   players: RoomPlayer[];
   gameId: string | null;
   createdAt: number;
+  vsBot?: boolean;
 }
 
 export type Phase = 'main1' | 'attack' | 'block' | 'main2';

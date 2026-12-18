@@ -53,6 +53,15 @@ export function LobbyPage() {
     }
   }
 
+  async function playBot() {
+    try {
+      const room = await api.createBotRoom(deckId);
+      navigate(`/play/${room.code}`);
+    } catch (err) {
+      toast((err as Error).message, 'error');
+    }
+  }
+
   async function join(roomCode: string) {
     try {
       const room = await api.joinRoom(roomCode.trim().toUpperCase(), deckId);
@@ -110,7 +119,11 @@ export function LobbyPage() {
               <Button variant="ghost" onClick={() => cancel(waiting)}>Cancel</Button>
             </div>
           ) : (
-            <Button className="w-full" disabled={!deckId || !!playing} onClick={create}>Create room</Button>
+            <div className="space-y-2">
+              <Button className="w-full" disabled={!deckId || !!playing} onClick={create}>Create room</Button>
+              <Button variant="ghost" className="w-full" disabled={!deckId || !!playing} onClick={playBot}>🤖 Play vs Bot</Button>
+              <p className="text-center text-xs text-slate-500">Practice match · +50 coins if you win</p>
+            </div>
           )}
           <div className="border-t border-edge pt-4">
             <h3 className="mb-2 text-sm font-medium text-slate-300">Join with a code</h3>

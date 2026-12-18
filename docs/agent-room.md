@@ -28,6 +28,10 @@ Keep it cheap: one write per change, never polling loops.
 - `status`: `working` | `blocked` | `done` | `idle`
 - `order`: desk position (0–11). The room has 12 desks; extra agents appear only in the list.
 - `updatedAt`: epoch milliseconds.
+- `skin` (optional): `classic` | `wizard` | `robot` | `knight` | `cat` | `alien`. A skin or color
+  picked in the page wins and is stored in `settings/room` ({theme, looks:{<key>:{skin, shirt}}}).
+  Don't write `settings/room` from agents; it belongs to luis's choices in the page.
+- Room themes (picked in the page): office, tavern, ship, forest.
 - Keys in use: `coordinator`, `game-mvp`, `agent-room`. Suggested keys for sub-agents:
   `architect`, `backend`, `frontend`, `game-rules`, `realtime`, `qa`, `security`, `devops`, `docs`.
 
@@ -38,3 +42,18 @@ Keep it cheap: one write per change, never polling loops.
 ```
 
 A new handoff makes the `from` worker walk to the `to` desk carrying a paper.
+
+## Automatic reporting (status hook)
+
+Manual `db_write` reports were forgotten after the first round, so there are now two layers:
+
+1. **Automatic:** `.claude/hooks/agent-room-status.mjs` (source: `/mnt/project-files/agent-room/hook/`)
+   runs after every `update_progress_checklist` call and writes
+   `/mnt/project-files/agent-room/status/<session>.json` = {session, name (checklist header),
+   task (current ✱ step), status, progress "2/5", updatedAt}. The room reads that folder every
+   minute (artifact `files` capability) and shows each live thread as its own desk. On machines
+   without `/mnt/project-files` (luis's Windows PC) the hook does nothing.
+   Register it in `.claude/settings.json` with `settings.snippet.json` (merge, don't replace).
+2. **Manual, for roles and handoffs:** the coordinator writes a `handoffs/` doc each time it passes
+   work to a thread, and updates `agents/<key>` when a thread reports a result. Threads update their
+   own role docs at each `/checkpoint`.

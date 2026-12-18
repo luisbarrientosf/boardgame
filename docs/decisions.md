@@ -14,3 +14,4 @@
 | 10 | Tailwind v4 + Motion | Requested Tailwind; Motion gives layout/spring animations with GPU-friendly transforms |
 | 11 | No automated tests in MVP iterations (luis's request) | Smoke-tested manually/with scripts; tests planned once features settle |
 | 12 | Docker Postgres exposed on host port 5433 (configurable via `POSTGRES_HOST_PORT`) | Avoids clashing with a locally installed PostgreSQL on 5432 (hit on luis's Windows PC) |
+| 13 | Bot opponent runs server-side inside `RoomService` (pure `decideBotAction` + timer), bot ids `bot:<uuid>` with no account | Reuses the authoritative engine and realtime flow; no fake users in Postgres; lower rewards vs bot to avoid coin farming |

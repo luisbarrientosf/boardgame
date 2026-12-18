@@ -2,7 +2,7 @@ import { useState, type FormEvent } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router';
 import { api } from '../../shared/api/http';
 import { useAuth } from '../../shared/store/auth';
-import { Button, Field } from '../../shared/ui/primitives';
+import { Button, Field, PasswordField } from '../../shared/ui/primitives';
 import { AuthShell } from './AuthShell';
 
 export function LoginPage() {
@@ -33,7 +33,7 @@ export function LoginPage() {
     <AuthShell title="Welcome back" subtitle="Log in to continue your journey.">
       <form onSubmit={submit} className="space-y-4">
         <Field label="Email" type="email" autoComplete="email" required value={email} onChange={(e) => setEmail(e.target.value)} />
-        <Field label="Password" type="password" autoComplete="current-password" required value={password} onChange={(e) => setPassword(e.target.value)} />
+        <PasswordField label="Password" autoComplete="current-password" required value={password} onChange={(e) => setPassword(e.target.value)} />
         {error && <p className="text-sm text-red-400">{error}</p>}
         <Button className="w-full" disabled={busy}>{busy ? 'Logging in…' : 'Log in'}</Button>
       </form>

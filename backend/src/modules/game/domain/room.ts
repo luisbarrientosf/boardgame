@@ -15,6 +15,8 @@ export interface Room {
   status: RoomStatus;
   players: RoomPlayer[];
   createdAt: number;
+  /** Match against the built-in bot (spec 006) */
+  vsBot?: boolean;
 }
 
 export const ROOM_UPDATED = 'room.updated';

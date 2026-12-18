@@ -29,3 +29,4 @@ npm run typecheck               # both apps
 ## Agents and commands
 Agents in `.claude/agents`, slash commands in `.claude/commands` (`/checkpoint`, `/resume`, `/new-feature`).
 Token budget guidance per agent: `docs/ai-workflow.md`.
+Update the Agent Room: db_write agents/<role> status+task on artifact dcbbf726-afb2-4015-a512-32a2460d2d03 (see docs/agent-room.md). A PostToolUse hook (`.claude/hooks/agent-room-status.mjs`) also reports checklist updates automatically.

@@ -20,6 +20,8 @@ export class RoomDto {
   players: RoomPlayerDto[];
   gameId: string | null;
   createdAt: number;
+  /** True for matches against the built-in bot */
+  vsBot?: boolean;
 }
 export class MatchSummaryDto {
   gameId: string;

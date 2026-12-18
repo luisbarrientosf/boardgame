@@ -1,18 +1,22 @@
 import { Injectable, Logger, OnModuleInit } from '@nestjs/common';
 import { EventEmitter2 } from '@nestjs/event-emitter';
-import { randomInt } from 'crypto';
+import { randomInt, randomUUID } from 'crypto';
 import { AuthUser } from '../../../shared/auth/auth-user';
 import { ConflictError, NotFoundError, RuleViolationError } from '../../../shared/domain/domain-error';
 import { CatalogService } from '../../catalog/application/catalog.service';
 import { CollectionService } from '../../collection/application/collection.service';
-import { COINS_PER_LOSS, COINS_PER_WIN } from '../../collection/domain/ports';
+import { STARTER_DECKS } from '../../catalog/domain/starter-decks';
+import { COINS_PER_BOT_LOSS, COINS_PER_BOT_WIN, COINS_PER_LOSS, COINS_PER_WIN } from '../../collection/domain/ports';
 import { DeckService } from '../../decks/application/deck.service';
+import { BOT_ID_PREFIX, decideBotAction, isBotId } from '../domain/bot-player';
 import { GameEngine } from '../domain/game-engine';
 import { GameAction } from '../domain/game-state';
 import { GameView, toPlayerView } from '../domain/player-view';
 import { LOBBY_UPDATED, MatchStore, Room, ROOM_UPDATED, RoomUpdatedEvent } from '../domain/room';
 
 const CODE_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+const BOT_THINK_MS = 800;
+const BOT_MAX_FAILURES = 3;
 
 interface ActiveRoom {
   room: Room;
@@ -34,6 +38,8 @@ export interface RoomSummary extends Room {
 export class RoomService implements OnModuleInit {
   private readonly logger = new Logger(RoomService.name);
   private readonly rooms = new Map<string, ActiveRoom>();
+  private readonly botTimers = new Map<string, NodeJS.Timeout>();
+  private readonly botFailures = new Map<string, number>();
 
   constructor(
     private readonly decks: DeckService,
@@ -49,6 +55,7 @@ export class RoomService implements OnModuleInit {
       this.rooms.set(room.code, { room, engine: new GameEngine(state, (c) => this.catalog.get(c)), decks: new Map() });
     }
     if (unfinished.length) this.logger.log(`Resumed ${unfinished.length} unfinished game(s)`);
+    for (const { room } of unfinished) this.scheduleBot(room.code);
   }
 
   openRooms(): RoomSummary[] {
@@ -105,6 +112,36 @@ export class RoomService implements OnModuleInit {
     return this.summary(active);
   }
 
+  /** Starts a match against the built-in bot right away (spec 006). */
+  async createVsBot(user: AuthUser, deckId: string): Promise<RoomSummary> {
+    if (this.myRooms(user.id).some((r) => r.status === 'playing')) throw new ConflictError('You already have a game in progress');
+    const deck = await this.decks.cardsForPlay(user.id, deckId);
+    for (const r of this.myRooms(user.id)) this.rooms.delete(r.code);
+
+    const botDeck = STARTER_DECKS[randomInt(STARTER_DECKS.length)];
+    const bot = { userId: `${BOT_ID_PREFIX}${randomUUID()}`, username: 'Arcane Bot', deckId: 'starter', deckName: botDeck.name };
+    const room: Room = {
+      code: this.newCode(),
+      hostId: user.id,
+      status: 'playing',
+      vsBot: true,
+      players: [{ userId: user.id, username: user.username, deckId, deckName: deck.name }, bot],
+      createdAt: Date.now(),
+    };
+    const engine = GameEngine.create(
+      [
+        { id: user.id, username: user.username, deckName: deck.name, cardCodes: deck.codes },
+        { id: bot.userId, username: bot.username, deckName: bot.deckName, cardCodes: botDeck.cards.flatMap((c) => Array<string>(c.quantity).fill(c.cardCode)) },
+      ],
+      (c) => this.catalog.get(c),
+    );
+    const active: ActiveRoom = { room, engine, decks: new Map() };
+    this.rooms.set(room.code, active);
+    await this.store.saveSnapshot(room, engine.state);
+    this.scheduleBot(room.code);
+    return this.summary(active);
+  }
+
   leave(user: AuthUser, code: string): void {
     const active = this.find(code);
     if (active.room.status !== 'waiting' || active.room.hostId !== user.id) throw new RuleViolationError('Only the host can close a waiting room');
@@ -122,6 +159,7 @@ export class RoomService implements OnModuleInit {
     this.emitUpdate(code); // push first: real-time feel; persistence below never blocks the broadcast
     void this.persist(active, userId, action);
     if (state.status === 'finished') await this.reward(active);
+    else this.scheduleBot(code);
   }
 
   view(userId: string, code: string): { room: RoomSummary; game: GameView | null } {
@@ -154,8 +192,40 @@ export class RoomService implements OnModuleInit {
 
   private async reward(active: ActiveRoom) {
     const winnerId = active.engine!.state.winnerId;
+    const [win, loss] = active.room.vsBot ? [COINS_PER_BOT_WIN, COINS_PER_BOT_LOSS] : [COINS_PER_WIN, COINS_PER_LOSS];
     for (const p of active.room.players) {
-      await this.collection.credit(p.userId, p.userId === winnerId ? COINS_PER_WIN : COINS_PER_LOSS);
+      if (isBotId(p.userId)) continue;
+      await this.collection.credit(p.userId, p.userId === winnerId ? win : loss);
+    }
+  }
+
+  /** If the game waits on a bot, let it act after a short "thinking" delay so humans can follow. */
+  private scheduleBot(code: string) {
+    const active = this.rooms.get(code);
+    const botId = active?.engine?.awaitingPlayerId;
+    if (!active?.engine || !botId || !isBotId(botId) || this.botTimers.has(code)) return;
+    const timer = setTimeout(() => {
+      this.botTimers.delete(code);
+      void this.runBot(code, botId);
+    }, BOT_THINK_MS);
+    timer.unref();
+    this.botTimers.set(code, timer);
+  }
+
+  private async runBot(code: string, botId: string) {
+    const engine = this.rooms.get(code)?.engine;
+    if (!engine) return;
+    const action = decideBotAction(engine, botId, (c) => this.catalog.get(c));
+    if (!action) return;
+    try {
+      await this.act(botId, code, action);
+      this.botFailures.delete(code);
+    } catch (error) {
+      const failures = (this.botFailures.get(code) ?? 0) + 1;
+      this.botFailures.set(code, failures);
+      this.logger.warn(`Bot action ${action.type} rejected in ${code}: ${(error as Error).message}`);
+      const fallback = failures >= BOT_MAX_FAILURES ? { type: 'concede' as const } : { type: 'next_phase' as const };
+      await this.act(botId, code, fallback).catch(() => undefined);
     }
   }
 

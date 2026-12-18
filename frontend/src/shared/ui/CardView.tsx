@@ -1,17 +1,34 @@
-import { motion } from 'motion/react';
-import { memo } from 'react';
+import { AnimatePresence, motion, useAnimate } from 'motion/react';
+import { memo, useEffect, type MouseEvent } from 'react';
 import type { Card } from '../api/types';
+import { ImpactBurst, shake, useHit } from './fx';
 import { ManaCost } from './ManaCost';
+import { openPreview } from './CardPreview';
 import { COLOR_META, RARITY_META } from './theme';
 
-export type CardSize = 'xs' | 'sm' | 'md' | 'lg';
-const SIZES: Record<CardSize, string> = {
-  xs: 'w-16 h-[5.6rem] text-[7px]',
-  sm: 'w-[5.5rem] h-[7.7rem] text-[8px]',
-  md: 'w-32 h-[11.2rem] text-[10px]',
-  lg: 'w-44 h-[15.4rem] text-xs',
+/**
+ * Fixed sizes for pages (sm/md/lg/xl) and viewport-relative sizes for the game table (land/field/hand),
+ * so the board always fits the screen. Width comes from the 5:7 aspect ratio.
+ */
+export type CardSize = 'xs' | 'sm' | 'md' | 'lg' | 'xl' | 'land' | 'field' | 'hand';
+const SIZES: Record<CardSize, { box: string; text: string; art: string; pips: boolean; flavor: boolean }> = {
+  xs: { box: 'h-[5.6rem]', text: 'text-[7px]', art: 'text-2xl', pips: false, flavor: false },
+  sm: { box: 'h-[7.7rem]', text: 'text-[8px]', art: 'text-3xl', pips: true, flavor: false },
+  md: { box: 'h-[11.2rem]', text: 'text-[10px]', art: 'text-5xl', pips: true, flavor: true },
+  lg: { box: 'h-[15.4rem]', text: 'text-xs', art: 'text-7xl', pips: true, flavor: true },
+  xl: { box: 'h-[min(30rem,72vh)]', text: 'text-[clamp(11px,1.9vh,16px)]', art: 'text-[clamp(4rem,14vh,8rem)]', pips: true, flavor: true },
+  land: { box: 'h-[clamp(2.9rem,8vh,5rem)]', text: 'text-[clamp(5px,0.8vh,7px)]', art: 'text-[clamp(0.9rem,2.6vh,1.6rem)]', pips: false, flavor: false },
+  field: { box: 'h-[clamp(4.2rem,12.5vh,8rem)]', text: 'text-[clamp(6px,1vh,8px)]', art: 'text-[clamp(1.3rem,4vh,2.4rem)]', pips: true, flavor: false },
+  hand: { box: 'h-[clamp(5.4rem,17vh,10.5rem)]', text: 'text-[clamp(6px,1.15vh,9px)]', art: 'text-[clamp(1.6rem,5.4vh,3.2rem)]', pips: true, flavor: false },
 };
-const ART: Record<CardSize, string> = { xs: 'text-2xl', sm: 'text-3xl', md: 'text-5xl', lg: 'text-7xl' };
+
+export type Highlight = 'playable' | 'selected' | 'attacking' | 'blocking' | 'target' | null;
+const RING: Record<Exclude<Highlight, null | 'playable'>, string> = {
+  selected: 'ring-2 ring-amber-300',
+  attacking: 'ring-2 ring-red-500',
+  blocking: 'ring-2 ring-sky-400',
+  target: 'ring-2 ring-fuchsia-400',
+};
 
 interface Props {
   card: Card;
@@ -19,70 +36,106 @@ interface Props {
   tapped?: boolean;
   damage?: number;
   dimmed?: boolean;
-  highlight?: 'playable' | 'selected' | 'attacking' | 'blocking' | 'target' | null;
+  highlight?: Highlight;
   badge?: string;
-  layoutId?: string;
+  /** Game instance id, used by the combat arrows overlay to find the element */
+  iid?: string;
+  /** Click handler; when absent the click opens the large preview (unless preview=false) */
   onClick?: () => void;
+  preview?: boolean;
+  hover?: boolean;
   title?: string;
 }
 
-const RING = {
-  playable: 'ring-2 ring-emerald-400 shadow-[0_0_16px_rgb(52_211_153/0.6)]',
-  selected: 'ring-2 ring-gold shadow-[0_0_18px_rgb(245_196_81/0.7)]',
-  attacking: 'ring-2 ring-red-500 shadow-[0_0_18px_rgb(239_68_68/0.7)]',
-  blocking: 'ring-2 ring-sky-400 shadow-[0_0_18px_rgb(56_189_248/0.7)]',
-  target: 'ring-2 ring-fuchsia-400 animate-pulse',
-};
-
-/** Visual card. Animations use transform/opacity only (GPU-composited) for smooth 60fps. */
-export const CardView = memo(function CardView({ card, size = 'md', tapped, damage, dimmed, highlight, badge, layoutId, onClick, title }: Props) {
-  const color = card.colors[0] ?? 'W';
-  const meta = COLOR_META[color];
+/** Card with black body and color accents. Effects (glow, shine) are CSS pseudo elements animating opacity/transform only. */
+export const CardView = memo(function CardView({ card, size = 'md', tapped, damage, dimmed, highlight, badge, iid, onClick, preview = true, hover = true, title }: Props) {
+  const color = COLOR_META[card.colors[0] ?? 'W'];
   const rarity = RARITY_META[card.rarity];
+  const s = SIZES[size];
   const isLand = card.type === 'land';
+  const click = onClick ?? (preview ? () => openPreview(card) : undefined);
+  const contextMenu = (e: MouseEvent) => {
+    e.preventDefault();
+    openPreview(card);
+  };
+  // Damage juice: shake + red flash + floating number whenever marked damage grows
+  const hit = useHit(-(damage ?? 0));
+  const [scope, animate] = useAnimate<HTMLDivElement>();
+  useEffect(() => {
+    if (hit.id && scope.current) animate(scope.current, shake(hit.amount, 4), { duration: 0.4 });
+  }, [hit, animate, scope]);
+
   return (
-    <motion.button
-      type="button"
-      layout={layoutId ? 'position' : false}
-      layoutId={layoutId}
-      onClick={onClick}
-      disabled={!onClick}
+    <motion.div
+      role={click ? 'button' : undefined}
+      tabIndex={click ? 0 : undefined}
+      data-iid={iid}
+      onClick={click}
+      onContextMenu={contextMenu}
       title={title ?? `${card.name}${isLand ? '' : ` — ${card.power}/${card.toughness}`}`}
-      animate={{ rotate: tapped ? 90 : 0, opacity: dimmed ? 0.45 : 1 }}
-      whileHover={onClick ? { y: -6, scale: 1.04 } : undefined}
+      animate={{ rotate: tapped ? 90 : 0, opacity: dimmed ? 0.4 : 1 }}
+      whileHover={click && hover ? { y: -5, scale: 1.04 } : undefined}
       transition={{ type: 'spring', stiffness: 420, damping: 32 }}
-      className={`relative shrink-0 select-none overflow-hidden rounded-lg bg-gradient-to-br p-[3px] text-left shadow-lg shadow-black/40 will-change-transform disabled:cursor-default ${SIZES[size]} ${meta.frame} ${highlight ? RING[highlight] : ''} ${!isLand && card.rarity !== 'common' ? rarity.glow : ''} ${card.rarity === 'mythic' ? 'foil' : ''}`}
+      className={`relative aspect-[5/7] min-w-0 shrink-0 select-none rounded-[0.6rem] will-change-transform ${s.box} ${s.text} ${click ? 'cursor-pointer' : ''} ${highlight === 'playable' ? 'glow-playable' : isLand ? '' : rarity.glow}`}
     >
-      <div className={`flex h-full flex-col rounded-md bg-gradient-to-b from-white/50 to-white/10 ${meta.text}`}>
-        <div className="flex items-center justify-between gap-1 px-1 pt-0.5">
-          <span className="truncate font-display font-semibold leading-tight">{card.name}</span>
-          {size !== 'xs' && <ManaCost cost={card.manaCost} s="sm" />}
+      <div
+        ref={scope}
+        className={`relative flex h-full flex-col overflow-hidden rounded-[0.6rem] border bg-neutral-950 p-[4%] text-neutral-100 shadow-lg shadow-black/60 ${color.border} ${highlight && highlight !== 'playable' ? RING[highlight] : ''} ${isLand ? '' : rarity.shine}`}
+      >
+        <div className="flex items-center justify-between gap-1">
+          <span className={`truncate font-display font-semibold leading-tight ${color.accent}`}>{card.name}</span>
+          {s.pips && <ManaCost cost={card.manaCost} s={size === 'xl' || size === 'lg' ? 'md' : 'xs'} />}
         </div>
-        <div className="mx-1 mt-0.5 grid flex-1 place-items-center rounded bg-black/15 ring-1 ring-black/20">
-          <span className={`${ART[size]} drop-shadow-md`} aria-hidden>
+        <div className={`mt-[4%] grid flex-1 place-items-center rounded-[0.35rem] bg-gradient-to-b to-neutral-900 ring-1 ring-white/5 ${color.art}`}>
+          <span className={`${s.art} drop-shadow-[0_4px_8px_rgb(0_0_0/0.6)]`} aria-hidden>
             {card.art}
           </span>
         </div>
-        <div className="flex items-center justify-between px-1 py-0.5">
-          <span className="truncate opacity-80">{isLand ? 'Basic Land' : 'Creature'}</span>
+        <div className="mt-[3%] flex items-center justify-between text-neutral-400">
+          <span className="truncate">{isLand ? 'Basic Land' : 'Creature'}</span>
           <span className={`h-1.5 w-1.5 shrink-0 rounded-full ${rarity.gem}`} />
         </div>
-        {(size === 'md' || size === 'lg') && <p className="mx-1 mb-1 mr-7 line-clamp-2 italic leading-snug opacity-75">{card.flavor}</p>}
+        {s.flavor && <p className="mr-8 mt-[2%] line-clamp-2 italic leading-snug text-neutral-500">{card.flavor}</p>}
         {!isLand && (
-          <span className="absolute bottom-1 right-1 rounded-md bg-slate-900/90 px-1.5 py-0.5 font-bold text-white ring-1 ring-white/20">
+          <span className="absolute bottom-[3%] right-[4%] rounded-md bg-neutral-800 px-[0.4em] py-[0.1em] font-bold ring-1 ring-white/15">
             {card.power}/{damage ? <span className="text-red-400">{card.toughness - damage}</span> : card.toughness}
           </span>
         )}
       </div>
-      {badge && <span className="absolute left-1 top-1/2 -translate-y-1/2 rounded bg-slate-950/85 px-1 py-0.5 font-bold text-white">{badge}</span>}
-    </motion.button>
+      {hit.id > 0 && (
+        <motion.span
+          key={`flash-${hit.id}`}
+          className="pointer-events-none absolute inset-0 z-20 rounded-[0.6rem] bg-red-500 mix-blend-screen"
+          initial={{ opacity: 0.7 }}
+          animate={{ opacity: 0 }}
+          transition={{ duration: 0.5 }}
+        />
+      )}
+      {hit.id > 0 && <ImpactBurst key={`burst-${hit.id}`} scale={0.8} />}
+      <AnimatePresence>
+        {hit.id > 0 && (
+          <motion.span
+            key={`dmg-${hit.id}`}
+            className="pointer-events-none absolute left-1/2 top-1/3 z-40 -ml-5 w-10 text-center font-display text-[clamp(1rem,3vh,1.6rem)] font-extrabold text-red-400 drop-shadow-[0_2px_4px_rgb(0_0_0/0.95)]"
+            initial={{ opacity: 0, scale: 0.4, y: 0 }}
+            animate={{ opacity: [0, 1, 1, 0], scale: [0.4, 1.6, 1.2, 1], y: [0, -10, -22, -34] }}
+            transition={{ duration: 1.2, times: [0, 0.15, 0.6, 1] }}
+          >
+            -{hit.amount}
+          </motion.span>
+        )}
+      </AnimatePresence>
+      {badge && <span className="absolute left-1 top-1/2 -translate-y-1/2 rounded bg-black/85 px-1 py-0.5 font-bold text-white">{badge}</span>}
+    </motion.div>
   );
 });
 
-export function CardBack({ size = 'sm' }: { size?: CardSize }) {
+export function CardBack({ size = 'sm', className = '' }: { size?: CardSize; className?: string }) {
   return (
-    <div className={`grid shrink-0 place-items-center rounded-lg bg-gradient-to-br from-violet-800 via-indigo-950 to-violet-900 shadow-lg ring-2 ring-amber-500/50 ${SIZES[size]}`}>
-      <span className="font-display text-lg text-amber-300/80">✦</span>
+    <div className={`grid aspect-[5/7] min-w-0 shrink-0 place-items-center rounded-[0.6rem] border border-amber-500/40 bg-neutral-950 shadow-lg shadow-black/60 ${SIZES[size].box} ${className}`}>
+      <div className="grid h-[86%] w-[82%] place-items-center rounded-[0.4rem] border border-amber-500/20 bg-[radial-gradient(circle,rgb(120_53_15/0.35),transparent_70%)]">
+        <span className="font-display text-amber-400/70">✦</span>
+      </div>
     </div>
   );
 }

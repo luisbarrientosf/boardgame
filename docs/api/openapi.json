@@ -635,6 +635,43 @@
         ]
       }
     },
+    "/api/rooms/bot": {
+      "post": {
+        "operationId": "RoomController_vsBot",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateRoomDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RoomDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Start a match against the built-in bot (starts immediately).",
+        "tags": [
+          "rooms"
+        ]
+      }
+    },
     "/api/rooms/{code}/join": {
       "post": {
         "operationId": "RoomController_join",
@@ -1095,6 +1132,10 @@
           },
           "createdAt": {
             "type": "number"
+          },
+          "vsBot": {
+            "type": "boolean",
+            "description": "True for matches against the built-in bot"
           }
         },
         "required": [

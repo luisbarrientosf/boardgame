@@ -13,10 +13,15 @@
 | 2 | 2026-12-17 | Backend: identity (register/login/forgot/reset), catalog (65 invented cards), collection + wallet, store + pack opening, decks, game engine, rooms over Socket.IO, match persistence in Mongo | done — verified with a bot-vs-bot match played to the end |
 | 3 | 2026-12-17 | Frontend: auth screens, lobby, my decks + deck editor, my cards, store, pack opening (3D flip), game table with animations | done — verified in headless Chrome with two players |
 | 4 | 2026-12-17 | Docs, specs, OpenAPI, `.claude` agents and commands | done |
+| 5 | 2026-12-18 | Docker Postgres moved to host port 5433 (clash with a local PostgreSQL on Windows) | done |
+| 6 | 2026-12-18 | Game table UI v2: fits the viewport, status bar on top, black cards, playable glow, rare/mythic shine, large card preview, drag & drop from hand, curved combat arrows, 2D/3D table toggle | done — checked in headless Chrome (1366×768, 1440×900); not committed yet (luis asked to hold commits) |
+| 7 | 2026-12-18 | Play vs bot (spec 006) + show/hide password toggle | done — full match vs bot verified; not committed yet |
+| 8 | 2026-12-18 | Table UI v3: press-and-drag combat arrows, compact player box left of each hand, damage juice (life counter ticks through every number, shake, impact burst, red vignette, creature hit flash, juicier deaths) | done — verified with a scripted vs-bot match in headless Chrome; not committed yet |
 
 ## Next steps (suggested order)
 
-1. **Feedback round with luis** on MVP 1 (gameplay feel, design).
+0. **Commit checkpoints 6–7** when luis gives the go-ahead (he asked to hold commits for now).
+1. **Feedback round with luis** on the UI v2 and the bot.
 2. **Abilities v1** (spec first: `specs/006-abilities.md`): keywords such as flying, trample, haste, vigilance; then simple spells (instants/sorceries).
 3. **Priority & instant-speed responses** (needs abilities).
 4. **Hardening** (see `security.md` backlog): refresh tokens in httpOnly cookies, rate limits on sockets, email verification.

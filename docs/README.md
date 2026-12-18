@@ -13,4 +13,5 @@
 | [specs/003-decks.md](specs/003-decks.md) | Deck building rules and starter decks |
 | [specs/004-game-rules.md](specs/004-game-rules.md) | Turn structure, mana payment, combat, life |
 | [specs/005-online-rooms.md](specs/005-online-rooms.md) | Rooms, Socket.IO event contract |
+| [specs/006-bot-opponent.md](specs/006-bot-opponent.md) | Play against the built-in bot |
 | [api/openapi.json](api/openapi.json) | REST API (generated from code on every dev start) |

@@ -17,7 +17,7 @@ function FlipCard({ card, revealed, onReveal, delay }: { card: Card; revealed: b
     <motion.div initial={{ opacity: 0, y: -80, scale: 0.5 }} animate={{ opacity: 1, y: 0, scale: 1 }} transition={{ delay, type: 'spring', stiffness: 260, damping: 22 }} className="perspective">
       <motion.div className="preserve-3d relative" animate={{ rotateY: revealed ? 180 : 0 }} transition={{ duration: 0.55, ease: [0.2, 0.8, 0.2, 1] }} onClick={onReveal}>
         <div className="backface-hidden cursor-pointer">
-          <div className={`rounded-lg ${card.rarity !== 'common' ? RARITY_META[card.rarity].glow : ''}`}>
+          <div className={`relative rounded-[0.6rem] ${RARITY_META[card.rarity].glow}`}>
             <CardBack size="md" />
           </div>
         </div>

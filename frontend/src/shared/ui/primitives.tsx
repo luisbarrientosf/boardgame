@@ -1,4 +1,4 @@
-import type { ButtonHTMLAttributes, InputHTMLAttributes, ReactNode } from 'react';
+import { useState, type ButtonHTMLAttributes, type InputHTMLAttributes, type ReactNode } from 'react';
 
 type Variant = 'primary' | 'ghost' | 'danger' | 'success';
 const VARIANTS: Record<Variant, string> = {
@@ -29,6 +29,47 @@ export function Field({ label, error, ...props }: InputHTMLAttributes<HTMLInputE
     </label>
   );
 }
+
+/** Password input with a show/hide toggle. */
+export function PasswordField({ label, error, ...props }: Omit<InputHTMLAttributes<HTMLInputElement>, 'type'> & { label: string; error?: string }) {
+  const [visible, setVisible] = useState(false);
+  return (
+    <label className="block space-y-1.5">
+      <span className="text-xs font-medium uppercase tracking-wider text-slate-400">{label}</span>
+      <span className="relative block">
+        <input
+          {...props}
+          type={visible ? 'text' : 'password'}
+          className="w-full rounded-lg border border-edge bg-night/70 py-2.5 pl-3 pr-11 text-slate-100 outline-none transition placeholder:text-slate-600 focus:border-amber-400/70 focus:ring-2 focus:ring-amber-400/20"
+        />
+        <button
+          type="button"
+          onClick={() => setVisible((v) => !v)}
+          aria-label={visible ? 'Hide password' : 'Show password'}
+          title={visible ? 'Hide password' : 'Show password'}
+          className="absolute inset-y-0 right-0 grid w-10 place-items-center text-slate-500 transition hover:text-amber-300"
+        >
+          {visible ? <EyeOffIcon /> : <EyeIcon />}
+        </button>
+      </span>
+      {error && <span className="text-xs text-red-400">{error}</span>}
+    </label>
+  );
+}
+
+const EyeIcon = () => (
+  <svg viewBox="0 0 24 24" className="h-5 w-5" fill="none" stroke="currentColor" strokeWidth={1.8} strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+    <path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z" />
+    <circle cx="12" cy="12" r="3" />
+  </svg>
+);
+const EyeOffIcon = () => (
+  <svg viewBox="0 0 24 24" className="h-5 w-5" fill="none" stroke="currentColor" strokeWidth={1.8} strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+    <path d="M3 3l18 18" />
+    <path d="M10.6 5.1A10.4 10.4 0 0 1 12 5c6.5 0 10 7 10 7a17.6 17.6 0 0 1-3.2 4.2M6.6 6.6C3.8 8.4 2 12 2 12s3.5 7 10 7a9.7 9.7 0 0 0 5.4-1.6" />
+    <path d="M9.9 9.9a3 3 0 0 0 4.2 4.2" />
+  </svg>
+);
 
 export function Panel({ children, className = '' }: { children: ReactNode; className?: string }) {
   return <div className={`rounded-2xl border border-edge bg-panel/80 p-5 shadow-xl shadow-black/30 backdrop-blur ${className}`}>{children}</div>;

@@ -2,7 +2,7 @@ import { useState, type FormEvent } from 'react';
 import { Link, useNavigate } from 'react-router';
 import { api } from '../../shared/api/http';
 import { useAuth } from '../../shared/store/auth';
-import { Button, Field } from '../../shared/ui/primitives';
+import { Button, Field, PasswordField } from '../../shared/ui/primitives';
 import { toast } from '../../shared/ui/toast';
 import { AuthShell } from './AuthShell';
 
@@ -35,7 +35,7 @@ export function RegisterPage() {
       <form onSubmit={submit} className="space-y-4">
         <Field label="Email" type="email" autoComplete="email" required value={form.email} onChange={update('email')} />
         <Field label="Username" autoComplete="username" required pattern="[A-Za-z0-9_]{3,24}" title="3-24 letters, numbers or underscores" value={form.username} onChange={update('username')} />
-        <Field label="Password" type="password" autoComplete="new-password" required minLength={8} placeholder="8+ characters, a letter and a number" value={form.password} onChange={update('password')} />
+        <PasswordField label="Password" autoComplete="new-password" required minLength={8} placeholder="8+ characters, a letter and a number" value={form.password} onChange={update('password')} />
         {error && <p className="text-sm text-red-400">{error}</p>}
         <Button className="w-full" disabled={busy}>{busy ? 'Creating…' : 'Create account'}</Button>
       </form>

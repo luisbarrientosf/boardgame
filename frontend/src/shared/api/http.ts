@@ -54,6 +54,7 @@ export const api = {
   openRooms: () => request<Room[]>('/rooms'),
   myRooms: () => request<Room[]>('/rooms/mine'),
   createRoom: (deckId: string) => post<Room>('/rooms', { deckId }),
+  createBotRoom: (deckId: string) => post<Room>('/rooms/bot', { deckId }),
   joinRoom: (code: string, deckId: string) => post<Room>(`/rooms/${code}/join`, { deckId }),
   closeRoom: (code: string) => request<void>(`/rooms/${code}`, { method: 'DELETE' }),
   matches: () => request<MatchSummary[]>('/matches'),

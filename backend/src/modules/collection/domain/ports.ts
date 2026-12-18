@@ -19,3 +19,5 @@ export abstract class CardOwnershipRepository {
 export const STARTING_COINS = 1000;
 export const COINS_PER_WIN = 100;
 export const COINS_PER_LOSS = 25;
+export const COINS_PER_BOT_WIN = 50;
+export const COINS_PER_BOT_LOSS = 10;

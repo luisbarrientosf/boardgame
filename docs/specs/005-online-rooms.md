@@ -12,6 +12,7 @@
 | GET | `/api/rooms/mine` | my waiting / in-progress rooms (resume) |
 | POST | `/api/rooms` `{deckId}` | create |
 | POST | `/api/rooms/:code/join` `{deckId}` | join → game starts |
+| POST | `/api/rooms/bot` `{deckId}` | start a match vs the bot (spec 006) |
 | DELETE | `/api/rooms/:code` | host closes a waiting room |
 | GET | `/api/matches` | my last 20 finished matches |
 

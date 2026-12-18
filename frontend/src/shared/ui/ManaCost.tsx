@@ -2,7 +2,7 @@ import type { Color } from '../api/types';
 import { COLORS, parseCost } from '../game/mana';
 import { COLOR_META } from './theme';
 
-const size = { sm: 'h-3.5 w-3.5 text-[8px]', md: 'h-5 w-5 text-[10px]' };
+const size = { xs: 'h-[1.15em] w-[1.15em] text-[0.8em]', sm: 'h-3.5 w-3.5 text-[8px]', md: 'h-5 w-5 text-[10px]' };
 
 export function ManaPip({ color, s = 'md' }: { color: Color | 'C'; s?: keyof typeof size }) {
   const cls = color === 'C' ? 'bg-slate-300 text-slate-900' : COLOR_META[color].pip;
@@ -13,7 +13,7 @@ export function ManaCost({ cost, s = 'md' }: { cost: string; s?: keyof typeof si
   if (!cost) return null;
   const { generic, colored } = parseCost(cost);
   return (
-    <span className="inline-flex items-center gap-0.5">
+    <span className="inline-flex shrink-0 items-center gap-px">
       {generic > 0 && (
         <span className={`inline-grid place-items-center rounded-full bg-slate-300 font-bold text-slate-900 ring-1 ring-black/30 ${size[s]}`}>{generic}</span>
       )}
