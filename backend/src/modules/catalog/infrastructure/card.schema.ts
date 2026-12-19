@@ -1,6 +1,6 @@
 import { Prop, Schema, SchemaFactory } from '@nestjs/mongoose';
 import { HydratedDocument, SchemaTypes } from 'mongoose';
-import type { CardType, Color, Rarity, UnitStats } from '../domain/card';
+import type { CardType, Color, Rarity, SpellStats, UnitStats } from '../domain/card';
 
 @Schema({ collection: 'cards', versionKey: false })
 export class CardDocument {
@@ -17,6 +17,7 @@ export class CardDocument {
   @Prop({ default: '' }) flavor: string;
   @Prop({ default: '' }) art: string;
   @Prop({ type: SchemaTypes.Mixed }) unit?: UnitStats;
+  @Prop({ type: SchemaTypes.Mixed }) spell?: SpellStats;
 }
 
 export type CardDocumentHydrated = HydratedDocument<CardDocument>;

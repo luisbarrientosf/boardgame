@@ -3,9 +3,9 @@ import { Canvas, useFrame, useThree, type ThreeEvent } from '@react-three/fiber'
 import { motion } from 'motion/react';
 import { useEffect, useMemo, useRef, useState, type ComponentProps } from 'react';
 import * as THREE from 'three';
-import type { Card, CardInstance, DiceRoll, GameView, Square } from '../../shared/api/types';
-import { attackLabel, inAttackRange, isDeploySquare, key, reachable, SIZE, type BoardPiece, type UnitActions, type UnitOrder } from '../../shared/game/board';
-import { ALL_SQUARES, boardPicker, UnitTooltip, type FoeArrow } from './TacticsBoard';
+import type { Card, CardInstance, DiceRoll, GameView, Square, TerrainPerk } from '../../shared/api/types';
+import { attackLabel, inAttackRange, isDeploySquare, key, perkOf, rangeOf, reachable, SIZE, TERRAIN_META, terrainAt, type BoardPiece, type TerrainMap, type UnitActions, type UnitOrder } from '../../shared/game/board';
+import { ALL_SQUARES, boardPicker, UnitTooltip, type FoeArrow, type SpellAim } from './TacticsBoard';
 import type { FoeGrab } from './useGame';
 
 /**
@@ -41,6 +41,7 @@ interface Props {
   onGrab?: (iid: string | null, over?: Square | null) => void;
   foeGrab?: FoeGrab | null;
   unitActions?: Record<string, UnitActions>;
+  spellAim?: SpellAim | null;
 }
 
 const HALF = (SIZE - 1) / 2;
@@ -55,7 +56,7 @@ interface Picker {
 }
 
 export default function Board3D(props: Props) {
-  const { game, cards, myAction, deployHint, deployPreview, onMove, onAttack, onInspect, order, onOrderEnd, foeArrow, onGrab, foeGrab, unitActions } = props;
+  const { game, cards, myAction, deployHint, deployPreview, onMove, onAttack, onInspect, order, onOrderEnd, foeArrow, onGrab, foeGrab, unitActions, spellAim } = props;
   const me = game.you;
   const foe = game.opponent;
   const flip = me.homeRow === 0;
@@ -105,10 +106,16 @@ export default function Board3D(props: Props) {
   const [drag, setDrag] = useState<{ iid: string; x0: number; y0: number; moved: boolean; over: string | null; order?: UnitOrder['kind']; aim?: THREE.Vector3 | null } | null>(null);
   const [hover, setHover] = useState<string | null>(null);
   const dragUnit = drag ? myUnits.find((u) => u.iid === drag.iid) : undefined;
-  const reach = useMemo(() => (dragUnit && !dragUnit.summoningSick && drag?.order !== 'attack' ? reachable(dragUnit.pos!, me.id, dragUnit.movesLeft, pieces) : new Map<string, number>()), [dragUnit, pieces, me.id, drag?.order]);
+  const reach = useMemo(
+    () =>
+      dragUnit && !dragUnit.summoningSick && drag?.order !== 'attack'
+        ? reachable(dragUnit.pos!, me.id, dragUnit.movesLeft, pieces, game.terrain, cards[dragUnit.code].unit?.terrain?.type)
+        : new Map<string, number>(),
+    [dragUnit, pieces, me.id, drag?.order, game.terrain, cards],
+  );
   const targets = useMemo(() => {
     if (!dragUnit || dragUnit.attacked || dragUnit.summoningSick || drag?.order === 'move') return new Set<string>();
-    const range = cards[dragUnit.code].unit!.range;
+    const range = rangeOf(game, cards[dragUnit.code], dragUnit);
     return new Set([foe.nexus, ...foeUnits.map((u) => u.pos!)].filter((s) => inAttackRange(dragUnit.pos!, s, range)).map(key));
   }, [dragUnit, cards, foe.nexus, foeUnits, drag?.order]);
 
@@ -201,14 +208,19 @@ export default function Board3D(props: Props) {
   const occupied = new Set(pieces.map((p) => key(p.pos)));
   const cellColor = (s: Square, dark: boolean): { color: string; glow: number } => {
     const k = key(s);
+    if (spellAim?.keys.has(k)) {
+      const over = spellAim.over === k;
+      return spellAim.hostile ? { color: over ? '#f87171' : '#7f1d1d', glow: over ? 0.9 : 0.45 } : { color: over ? '#6ee7b7' : '#065f46', glow: over ? 0.8 : 0.35 };
+    }
     if (drag?.moved) {
       if (targets.has(k)) return { color: drag.over === k ? '#f87171' : '#7f1d1d', glow: drag.over === k ? 0.9 : 0.45 };
       if (reach.has(k)) return { color: drag.over === k ? '#6ee7b7' : '#065f46', glow: drag.over === k ? 0.8 : 0.35 };
     }
     if (deployHint && isDeploySquare(me.homeRow, s) && !occupied.has(k)) return { color: deployPreview?.key === k ? '#6ee7b7' : '#065f46', glow: deployPreview?.key === k ? 0.8 : 0.35 };
     if (foeGrab?.over && key(foeGrab.over) === k && foeUnits.some((u) => u.iid === foeGrab.iid)) return { color: '#9a3412', glow: 0.7 };
-    if (hoverUnit && inAttackRange(hoverUnit.pos!, s, cards[hoverUnit.code].unit!.range)) return { color: '#450a0a', glow: 0.25 };
-    return { color: dark ? '#141414' : '#1f1f1f', glow: 0 };
+    if (!spellAim && hoverUnit && inAttackRange(hoverUnit.pos!, s, rangeOf(game, cards[hoverUnit.code], hoverUnit))) return { color: '#450a0a', glow: 0.25 };
+    const hex = TERRAIN_META[terrainAt(game.terrain, s)].hex;
+    return { color: dark ? hex[0] : hex[1], glow: 0 };
   };
 
   // ---------------------------------------------------------------- deaths (units that just left the board)
@@ -228,7 +240,7 @@ export default function Board3D(props: Props) {
           id: `${g.unit.iid}-${game.version}`,
           card: cards[g.unit.code],
           at: toWorld(g.unit.pos!),
-          lethal: roll?.kind === 'attack' && roll.target && roll.target.x === g.unit.pos!.x && roll.target.y === g.unit.pos!.y ? roll.total : null,
+          lethal: (roll?.kind === 'attack' || roll?.kind === 'spell') && roll.target && roll.target.x === g.unit.pos!.x && roll.target.y === g.unit.pos!.y ? roll.total : null,
         })),
       ]);
     }
@@ -274,6 +286,8 @@ export default function Board3D(props: Props) {
           );
         })}
 
+        <TerrainProps terrain={game.terrain} flip={flip} />
+
         <Nexus3D at={toWorld(me.nexus)} hp={me.life} mine destroyed={game.status === 'finished' && me.life <= 0} />
         <Nexus3D at={toWorld(foe.nexus)} hp={foe.life} mine={false} destroyed={game.status === 'finished' && foe.life <= 0} />
 
@@ -291,6 +305,7 @@ export default function Board3D(props: Props) {
               mine={mine}
               ready={ready}
               spent={spent}
+              perk={perkOf(game, cards[u.code], u)}
               at={toWorld(u.pos!)}
               dimmed={drag?.iid === u.iid && drag.moved}
               lunge={lunge(u)}
@@ -344,6 +359,102 @@ export default function Board3D(props: Props) {
         ))}
       </Canvas>
     </div>
+  );
+}
+
+// ------------------------------------------------------------------------------------------- terrain
+
+/** Simple props on terrain squares: small trees in forests, rocks on mountains, ripples on rivers, dunes on sand. */
+function TerrainProps({ terrain, flip }: { terrain: TerrainMap; flip: boolean }) {
+  const items = useMemo(() => {
+    const out: { kind: string; x: number; z: number; i: number }[] = [];
+    if (!terrain) return out;
+    for (let y = 0; y < SIZE; y++)
+      for (let x = 0; x < SIZE; x++) {
+        const t = terrainAt(terrain, { x, y });
+        if (t === 'plains') continue;
+        const col = flip ? SIZE - 1 - x : x;
+        const row = flip ? SIZE - 1 - y : y;
+        out.push({ kind: t, x: col - HALF, z: row - HALF, i: x * 31 + y * 17 });
+      }
+    return out;
+  }, [terrain, flip]);
+  return (
+    <group>
+      {items.map(({ kind, x, z, i }) => {
+        if (kind === 'forest')
+          return (
+            <group key={`${x},${z}`}>
+              {[
+                [-0.34, -0.32, 0.3],
+                [0.34, -0.3, 0.24],
+                [0.32, 0.33, 0.2],
+              ].map(([dx, dz, h], j) => (
+                <group key={j} position={[x + dx, 0, z + dz]}>
+                  <mesh position={[0, 0.03, 0]}>
+                    <cylinderGeometry args={[0.025, 0.03, 0.06, 6]} />
+                    <meshStandardMaterial color="#3f2a14" />
+                  </mesh>
+                  <mesh position={[0, 0.06 + h / 2, 0]} castShadow>
+                    <coneGeometry args={[0.1, h, 7]} />
+                    <meshStandardMaterial color={j % 2 ? '#166534' : '#15803d'} roughness={0.8} />
+                  </mesh>
+                </group>
+              ))}
+            </group>
+          );
+        if (kind === 'mountain')
+          return (
+            <group key={`${x},${z}`}>
+              {[
+                [-0.3, -0.3, 0.34, 0.17],
+                [0.3, -0.32, 0.24, 0.13],
+                [0.33, 0.3, 0.2, 0.11],
+              ].map(([dx, dz, h, r], j) => (
+                <mesh key={j} position={[x + dx, h / 2 - 0.04, z + dz]} castShadow>
+                  <coneGeometry args={[r, h, 5]} />
+                  <meshStandardMaterial color={j === 0 ? '#78716c' : '#57534e'} roughness={0.95} flatShading />
+                </mesh>
+              ))}
+            </group>
+          );
+        if (kind === 'river')
+          return (
+            <mesh key={`${x},${z}`} position={[x, -0.03, z]} rotation={[-Math.PI / 2, 0, 0]}>
+              <planeGeometry args={[0.96, 0.5]} />
+              <meshStandardMaterial color="#38bdf8" emissive="#0ea5e9" emissiveIntensity={0.25} transparent opacity={0.35} roughness={0.2} metalness={0.3} />
+            </mesh>
+          );
+        // sand: a couple of low dunes
+        return (
+          <group key={`${x},${z}`}>
+            {[
+              [-0.3, 0.3],
+              [0.3, -0.28],
+            ].map(([dx, dz], j) => (
+              <mesh key={j} position={[x + dx, -0.04, z + dz]} scale={[1, 0.35, 0.7]}>
+                <sphereGeometry args={[0.14 + ((i + j) % 3) * 0.02, 10, 6, 0, Math.PI * 2, 0, Math.PI / 2]} />
+                <meshStandardMaterial color="#b08a4a" roughness={1} />
+              </mesh>
+            ))}
+          </group>
+        );
+      })}
+    </group>
+  );
+}
+
+/** Translucent pulsing bubble around a shielded token. */
+function ShieldBubble() {
+  const ref = useRef<THREE.Mesh>(null);
+  useFrame(({ clock }) => {
+    if (ref.current) ref.current.scale.setScalar(1 + Math.sin(clock.elapsedTime * 3) * 0.03);
+  });
+  return (
+    <mesh ref={ref} position={[0, 0.18, 0]}>
+      <sphereGeometry args={[0.52, 24, 16, 0, Math.PI * 2, 0, Math.PI / 2]} />
+      <meshStandardMaterial color="#67e8f9" emissive="#22d3ee" emissiveIntensity={0.6} transparent opacity={0.22} depthWrite={false} side={THREE.DoubleSide} />
+    </mesh>
   );
 }
 
@@ -448,12 +559,14 @@ interface Token3DProps {
   lifted?: boolean;
   /** Your unit has nothing left to do this turn: drawn dull */
   spent?: boolean;
+  /** Terrain perk active on its square */
+  perk?: TerrainPerk | null;
   onHover: (h: boolean) => void;
   onPress?: (e: ThreeEvent<PointerEvent>) => void;
   onClick?: () => void;
 }
 
-function Token3D({ unit, card, mine, ready, at, dimmed, hovered, lunge, lifted, spent, onHover, onPress, onClick }: Token3DProps) {
+function Token3D({ unit, card, mine, ready, at, dimmed, hovered, lunge, lifted, spent, perk, onHover, onPress, onClick }: Token3DProps) {
   const group = useRef<THREE.Group>(null);
   const body = useRef<THREE.Group>(null);
   const flash = useRef<THREE.MeshBasicMaterial>(null);
@@ -558,9 +671,16 @@ function Token3D({ unit, card, mine, ready, at, dimmed, hovered, lunge, lifted, 
         <HpBar3D hp={unit.hp} max={stats.hp} y={0.08} z={0.5} />
         {stats.range > 1 && (
           <Html position={[-0.6, 0.2, 0.2]} center zIndexRange={[10, 0]} style={{ pointerEvents: 'none' }}>
-            <span className="rounded bg-sky-900/90 px-1 text-[10px] font-bold text-sky-100">🏹{stats.range}</span>
+            <span className="rounded bg-sky-900/90 px-1 text-[10px] font-bold text-sky-100">🏹{stats.range + (perk === 'range' ? 1 : 0)}</span>
           </Html>
         )}
+        {perk && stats.terrain && (
+          <Html position={[-0.62, 0.3, -0.25]} center zIndexRange={[10, 0]} style={{ pointerEvents: 'none' }}>
+            <span className="rounded bg-black/80 px-0.5 text-[10px] ring-1 ring-lime-400/60">{TERRAIN_META[stats.terrain.type].icon}</span>
+          </Html>
+        )}
+        {/* Shield bubble */}
+        {unit.shielded && <ShieldBubble />}
         {unit.summoningSick && (
           <Html position={[0.6, 0.2, 0.2]} center zIndexRange={[10, 0]} style={{ pointerEvents: 'none' }}>
             <span className="text-xs">💤</span>
@@ -595,7 +715,7 @@ function Token3D({ unit, card, mine, ready, at, dimmed, hovered, lunge, lifted, 
         <Html position={[0.55, 0.3, 0]} zIndexRange={[70, 60]} style={{ pointerEvents: 'none' }}>
           {/* Beside the token (vertically centred) so it never runs off the top of the canvas */}
           <div className="-translate-y-1/2 pl-2">
-            <UnitTooltip unit={unit} card={card} mine={mine} below={false} position="relative" />
+            <UnitTooltip unit={unit} card={card} mine={mine} below={false} position="relative" perk={perk} />
           </div>
         </Html>
       )}

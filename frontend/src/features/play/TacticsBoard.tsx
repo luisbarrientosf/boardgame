@@ -1,8 +1,8 @@
 import { AnimatePresence, motion, useAnimate, useIsPresent } from 'motion/react';
 import { createContext, useContext, useEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent, type RefObject } from 'react';
 import { createPortal } from 'react-dom';
-import type { Card, CardInstance, DiceRoll, GameView, Square } from '../../shared/api/types';
-import { ABILITY_LABEL, attackLabel, diceRange, FEET_PER_SQUARE, formatDice, inAttackRange, isDeploySquare, key, reachable, SIZE, type BoardPiece, type UnitActions, type UnitOrder } from '../../shared/game/board';
+import type { Card, CardInstance, DiceRoll, GameView, Square, TerrainPerk } from '../../shared/api/types';
+import { ABILITY_LABEL, attackLabel, diceRange, FEET_PER_SQUARE, formatDice, inAttackRange, isDeploySquare, key, PERK_LABEL, perkOf, rangeOf, reachable, SIZE, TERRAIN_COST, TERRAIN_META, terrainAt, type BoardPiece, type UnitActions, type UnitOrder } from '../../shared/game/board';
 import { ImpactBurst, shake, useHit } from '../../shared/ui/fx';
 import { COLOR_META } from '../../shared/ui/theme';
 import type { FoeGrab } from './useGame';
@@ -31,7 +31,11 @@ interface Props {
   foeGrab?: FoeGrab | null;
   /** What each of your units can still do this turn */
   unitActions?: Record<string, UnitActions>;
+  /** A spell from your hand is being aimed: valid target squares and the one under the pointer */
+  spellAim?: SpellAim | null;
 }
+
+export type SpellAim = { keys: Set<string>; hostile: boolean; over: string | null };
 
 export type FoeArrow = { iid: string; target: Square; seq: number };
 export type { FoeGrab } from './useGame';
@@ -120,7 +124,7 @@ const previewInstance = (card: Card): CardInstance => ({
  * 9×9 tactics board (spec 007). Your side is always drawn at the bottom (the view is rotated 180° for the player on row 0).
  * Tokens live in an absolutely positioned layer and move with transforms, so movement animates smoothly.
  */
-export function TacticsBoard({ game, cards, myAction, deployHint, deployPreview, onMove, onAttack, onInspect, order, onOrderEnd, foeArrow, onGrab, foeGrab, unitActions }: Props) {
+export function TacticsBoard({ game, cards, myAction, deployHint, deployPreview, onMove, onAttack, onInspect, order, onOrderEnd, foeArrow, onGrab, foeGrab, unitActions, spellAim }: Props) {
   const me = game.you;
   const foe = game.opponent;
   const flip = me.homeRow === 0;
@@ -144,10 +148,16 @@ export function TacticsBoard({ game, cards, myAction, deployHint, deployPreview,
   const boardRef = useRef<HTMLDivElement>(null);
   const dragUnit = drag ? myUnits.find((u) => u.iid === drag.iid) : undefined;
 
-  const reach = useMemo(() => (dragUnit && !dragUnit.summoningSick && drag?.order !== 'attack' ? reachable(dragUnit.pos!, me.id, dragUnit.movesLeft, pieces) : new Map<string, number>()), [dragUnit, pieces, me.id, drag?.order]);
+  const reach = useMemo(
+    () =>
+      dragUnit && !dragUnit.summoningSick && drag?.order !== 'attack'
+        ? reachable(dragUnit.pos!, me.id, dragUnit.movesLeft, pieces, game.terrain, cards[dragUnit.code].unit?.terrain?.type)
+        : new Map<string, number>(),
+    [dragUnit, pieces, me.id, drag?.order, game.terrain, cards],
+  );
   const targets = useMemo(() => {
     if (!dragUnit || dragUnit.attacked || dragUnit.summoningSick || drag?.order === 'move') return new Set<string>();
-    const range = cards[dragUnit.code].unit!.range;
+    const range = rangeOf(game, cards[dragUnit.code], dragUnit);
     return new Set([foe.nexus, ...foeUnits.map((u) => u.pos!)].filter((s) => inAttackRange(dragUnit.pos!, s, range)).map(key));
   }, [dragUnit, cards, foe.nexus, foeUnits, drag?.order]);
 
@@ -155,7 +165,7 @@ export function TacticsBoard({ game, cards, myAction, deployHint, deployPreview,
   const hoverUnit = !drag && hover ? [...myUnits, ...foeUnits].find((u) => u.iid === hover) : undefined;
   const hoverRange = useMemo(() => {
     if (!hoverUnit) return new Set<string>();
-    const range = cards[hoverUnit.code].unit!.range;
+    const range = rangeOf(game, cards[hoverUnit.code], hoverUnit);
     const out = new Set<string>();
     for (let x = 0; x < SIZE; x++) for (let y = 0; y < SIZE; y++) if (inAttackRange(hoverUnit.pos!, { x, y }, range)) out.add(key({ x, y }));
     return out;
@@ -283,8 +293,15 @@ export function TacticsBoard({ game, cards, myAction, deployHint, deployPreview,
   const foeAttacker = foeArrow ? foeUnits.find((u) => u.iid === foeArrow.iid) : undefined;
   if (foeAttacker) arrows.push({ from: `[data-unit="${foeAttacker.iid}"]`, to: `[data-board-cell="${key(foeArrow!.target)}"]`, color: '#f43f5e' });
 
-  const cellClass = (s: Square, light: boolean) => {
+  /** Highlight drawn over the terrain tile (empty string = just the terrain) */
+  const cellClass = (s: Square) => {
     const k = key(s);
+    if (spellAim?.keys.has(k)) {
+      const over = spellAim.over === k;
+      return spellAim.hostile
+        ? over ? 'bg-red-500/45 ring-2 ring-inset ring-red-400' : 'bg-red-500/20 ring-1 ring-inset ring-red-500/60'
+        : over ? 'bg-emerald-400/45 ring-2 ring-inset ring-emerald-300' : 'bg-emerald-500/20 ring-1 ring-inset ring-emerald-500/50';
+    }
     if (drag?.moved) {
       if (targets.has(k)) return drag.over === k ? 'bg-red-500/45 ring-2 ring-inset ring-red-400' : 'bg-red-500/25 ring-1 ring-inset ring-red-500/60';
       if (reach.has(k)) return drag.over === k ? 'bg-emerald-400/45 ring-2 ring-inset ring-emerald-300' : 'bg-emerald-500/20';
@@ -293,8 +310,8 @@ export function TacticsBoard({ game, cards, myAction, deployHint, deployPreview,
       return deployPreview?.key === k ? 'bg-emerald-400/40 ring-2 ring-inset ring-emerald-300' : 'bg-emerald-500/20 ring-1 ring-inset ring-emerald-500/40';
     if (foeHeld && foeGrab?.over && key(foeGrab.over) === k) return 'bg-orange-500/25 ring-2 ring-inset ring-orange-400/80';
     if (foeAttacker && key(foeArrow!.target) === k) return 'bg-rose-500/35 ring-2 ring-inset ring-rose-400';
-    if (hoverRange.has(k)) return 'bg-red-500/10';
-    return light ? 'bg-neutral-800/40' : 'bg-neutral-900/40';
+    if (!spellAim && hoverRange.has(k)) return 'bg-red-500/15';
+    return '';
   };
 
   const rollRef = useRef<DiceRoll | null>(null);
@@ -311,13 +328,25 @@ export function TacticsBoard({ game, cards, myAction, deployHint, deployPreview,
           const s = toSquare(col, row);
           const mineSide = isDeploySquare(me.homeRow, s);
           const foeSide = isDeploySquare(foe.homeRow, s);
+          const t = terrainAt(game.terrain, s);
+          const meta = TERRAIN_META[t];
           return (
             <div
               key={i}
               data-cell={key(s)}
               data-board-cell={key(s)}
-              className={`relative transition-colors duration-150 ${cellClass(s, (col + row) % 2 === 0)} ${mineSide ? 'shadow-[inset_0_0_0_1px_rgb(16_185_129/0.08)]' : foeSide ? 'shadow-[inset_0_0_0_1px_rgb(239_68_68/0.08)]' : ''}`}
-            />
+              data-terrain={t}
+              title={`${meta.label} · costs ${TERRAIN_COST[t]} to enter`}
+              className={`relative ${meta.tile[(col + row) % 2 === 0 ? 1 : 0]} ${mineSide ? 'shadow-[inset_0_0_0_1px_rgb(16_185_129/0.08)]' : foeSide ? 'shadow-[inset_0_0_0_1px_rgb(239_68_68/0.08)]' : ''}`}
+            >
+              {t !== 'plains' && (
+                <>
+                  <span className="pointer-events-none absolute inset-0 grid place-items-center text-[clamp(1rem,4vh,2.4rem)] opacity-20 grayscale-[30%]">{meta.icon}</span>
+                  <span className="pointer-events-none absolute bottom-[3%] right-[5%] text-[clamp(7px,1.2vh,11px)] opacity-70">{meta.icon}</span>
+                </>
+              )}
+              <div className={`absolute inset-0 transition-colors duration-150 ${cellClass(s)}`} />
+            </div>
           );
         })}
       </div>
@@ -352,14 +381,14 @@ export function TacticsBoard({ game, cards, myAction, deployHint, deployPreview,
                 onClick={canAct ? undefined : () => onInspect(u, mine)}
               >
                 <div className={`absolute inset-[5%] ${foeHeld?.iid === u.iid ? 'rounded-lg shadow-[0_10px_18px_rgb(0_0_0/0.7),0_0_0_2px_rgb(251_146_60/0.9)]' : ''}`}>
-                  <Token unit={u} card={def} mine={mine} ready={ready} spent={spent} lunge={lunge(u)} />
+                  <Token unit={u} card={def} mine={mine} ready={ready} spent={spent} lunge={lunge(u)} perk={perkOf(game, def, u)} />
                 </div>
                 {foeHeld?.iid === u.iid && (
                   <span className="pointer-events-none absolute -top-3 left-1/2 z-20 -translate-x-1/2 whitespace-nowrap rounded bg-orange-500 px-1 text-[9px] font-bold uppercase text-black">
                     ✋ held
                   </span>
                 )}
-                {hover === u.iid && !drag && <UnitTooltip unit={u} card={def} mine={mine} below={v.row < 2} />}
+                {hover === u.iid && !drag && <UnitTooltip unit={u} card={def} mine={mine} below={v.row < 2} perk={perkOf(game, def, u)} />}
               </motion.div>
             );
           })}
@@ -434,9 +463,11 @@ interface TokenProps {
   spent?: boolean;
   lifted?: boolean;
   lunge?: { seq: number; dx: number; dy: number };
+  /** Terrain perk active on its current square */
+  perk?: TerrainPerk | null;
 }
 
-function Token({ unit, card, mine, ready, spent, lifted, lunge }: TokenProps) {
+function Token({ unit, card, mine, ready, spent, lifted, lunge, perk }: TokenProps) {
   const stats = card.unit!;
   const present = useIsPresent();
   const color = COLOR_META[card.colors[0] ?? 'W'];
@@ -492,7 +523,27 @@ function Token({ unit, card, mine, ready, spent, lifted, lunge }: TokenProps) {
       >
         ♥{unit.hp}
       </span>
-      {stats.range > 1 && <span className="absolute -bottom-[8%] -left-[6%] z-10 rounded bg-sky-900/90 px-[3px] text-[clamp(7px,1.1vh,10px)] font-bold text-sky-100 ring-1 ring-sky-400/50">🏹{stats.range}</span>}
+      {stats.range > 1 && (
+        <span className="absolute -bottom-[8%] -left-[6%] z-10 rounded bg-sky-900/90 px-[3px] text-[clamp(7px,1.1vh,10px)] font-bold text-sky-100 ring-1 ring-sky-400/50">
+          🏹{stats.range + (perk === 'range' ? 1 : 0)}
+        </span>
+      )}
+      {/* Shield: a bubble around the token */}
+      {unit.shielded && (
+        <motion.span
+          className="pointer-events-none absolute -inset-[6%] z-10 rounded-[22%] border-2 border-cyan-300/80 bg-cyan-300/10 shadow-[0_0_14px_2px_rgb(103_232_249/0.5)]"
+          initial={{ scale: 1.4, opacity: 0 }}
+          animate={{ scale: [1, 1.04, 1], opacity: 1 }}
+          transition={{ scale: { duration: 1.6, repeat: Infinity }, opacity: { duration: 0.3 } }}
+          title="Shielded: immune until its next turn"
+        />
+      )}
+      {unit.shielded && <span className="absolute left-1/2 top-[28%] z-10 -translate-x-1/2 text-[clamp(8px,1.4vh,12px)]">🛡️</span>}
+      {perk && card.unit?.terrain && (
+        <span className="absolute -left-[8%] top-[34%] z-10 rounded bg-black/80 px-[2px] text-[clamp(7px,1.1vh,10px)] ring-1 ring-lime-400/60" title={`On its terrain: ${PERK_LABEL[perk]}`}>
+          {TERRAIN_META[card.unit.terrain.type].icon}
+        </span>
+      )}
       {unit.summoningSick ? (
         <span className="absolute -bottom-[8%] -right-[6%] z-10 text-[clamp(8px,1.4vh,12px)]">💤</span>
       ) : (
@@ -530,7 +581,7 @@ const SHARDS = Array.from({ length: 9 }, (_, i) => {
 /** Played while the token unmounts: lethal damage number, the token shatters into shards, and a "DESTROYED" stamp. */
 function DestroyedToken({ card, unit }: { card: Card; unit: CardInstance }) {
   const roll = useContext(RollContext)?.current;
-  const lethal = roll?.kind === 'attack' && roll.target && unit.pos && roll.target.x === unit.pos.x && roll.target.y === unit.pos.y ? roll.total : null;
+  const lethal = (roll?.kind === 'attack' || roll?.kind === 'spell') && roll.target && unit.pos && roll.target.x === unit.pos.x && roll.target.y === unit.pos.y ? roll.total : null;
   return (
     <div className="relative h-full w-full">
       <motion.div
@@ -575,7 +626,7 @@ function DestroyedToken({ card, unit }: { card: Card; unit: CardInstance }) {
 }
 
 /** `position` replaces the default above/below placement classes (used by the 3D board). */
-export function UnitTooltip({ unit, card, mine, below, position }: { unit: CardInstance; card: Card; mine: boolean; below: boolean; position?: string }) {
+export function UnitTooltip({ unit, card, mine, below, position, perk }: { unit: CardInstance; card: Card; mine: boolean; below: boolean; position?: string; perk?: TerrainPerk | null }) {
   const s = card.unit!;
   const [min, max] = diceRange(s.attack);
   const bonus = unit.bonusDice.map((d) => `+${d.count}d${d.sides}`).join('');
@@ -600,6 +651,13 @@ export function UnitTooltip({ unit, card, mine, below, position }: { unit: CardI
           ✦ {ABILITY_LABEL[s.ability.kind]} {formatDice(s.ability.dice)} <span className="text-neutral-500">({s.ability.cost}){unit.abilityUsed ? ' · used' : ''}</span>
         </p>
       )}
+      {s.terrain && (
+        <p className={perk ? 'text-lime-300' : 'text-neutral-500'}>
+          {TERRAIN_META[s.terrain.type].icon} {TERRAIN_META[s.terrain.type].label}: {PERK_LABEL[s.terrain.perk]}
+          {perk ? ' (active)' : ''}
+        </p>
+      )}
+      {unit.shielded && <p className="text-cyan-300">🛡️ Shielded until its next turn</p>}
       {unit.summoningSick && <p className="mt-1 text-neutral-500">Just deployed: acts next turn</p>}
       {!unit.summoningSick && unit.attacked && <p className="mt-1 text-neutral-500">Already attacked this turn</p>}
     </motion.div>
@@ -697,9 +755,16 @@ export function DiceTray({ roll, mineId, cards, game }: { roll: DiceRoll | null;
   const first = useRef(roll?.seq ?? 0);
   if (!roll || roll.seq === first.current) return <p className="text-center text-xs text-neutral-600">Dice rolls show up here</p>;
   const unit = [...game.you.battlefield, ...game.opponent.battlefield, ...game.you.graveyard, ...game.opponent.graveyard].find((c) => c.iid === roll.iid);
-  const name = unit ? cards[unit.code]?.name : 'Unit';
-  const label = roll.kind === 'attack' ? 'damage' : roll.kind === 'heal' ? 'healed' : 'squares';
+  const spell = roll.spell ? cards[roll.spell] : undefined;
+  const name = spell ? spell.name : unit ? cards[unit.code]?.name : 'Unit';
+  const label = rollLabel(roll, spell);
   return <DiceResult key={roll.seq} roll={roll} name={name} mine={roll.playerId === mineId} label={label} />;
+}
+
+/** What a roll's total means: damage, healed or squares. */
+export function rollLabel(roll: DiceRoll, spell?: Card): string {
+  if (roll.kind === 'spell') return spell?.spell?.effect === 'heal' ? 'healed' : spell?.spell?.effect === 'haste' ? 'squares' : 'damage';
+  return roll.kind === 'attack' ? 'damage' : roll.kind === 'heal' ? 'healed' : 'squares';
 }
 
 function DiceResult({ roll, name, mine, label }: { roll: DiceRoll; name: string; mine: boolean; label: string }) {

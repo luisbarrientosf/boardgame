@@ -118,7 +118,7 @@ export function useDelayedGame(live: GameView | null) {
     const next = queue.current.shift();
     if (!next) return setLagging(false);
     const prev = current.current;
-    const newAttack = !!prev && !!next.lastRoll && next.lastRoll.kind === 'attack' && next.lastRoll.seq !== prev.lastRoll?.seq;
+    const newAttack = !!prev && !!next.lastRoll && (next.lastRoll.kind === 'attack' || next.lastRoll.kind === 'spell') && next.lastRoll.seq !== prev.lastRoll?.seq;
     if (!newAttack) {
       current.current = next;
       setShown(next);

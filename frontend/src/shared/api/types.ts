@@ -4,7 +4,7 @@ export type Rarity = 'common' | 'uncommon' | 'rare' | 'mythic';
 export interface Card {
   code: string;
   name: string;
-  type: 'creature' | 'land';
+  type: 'creature' | 'land' | 'spell';
   colors: Color[];
   manaCost: string;
   manaValue: number;
@@ -15,6 +15,19 @@ export interface Card {
   flavor: string;
   art: string;
   unit?: UnitStats;
+  /** Spells only (spec 008) */
+  spell?: SpellStats;
+}
+
+export type Terrain = 'plains' | 'forest' | 'sand' | 'river' | 'mountain';
+export type TerrainPerk = 'attack' | 'guard' | 'range';
+export type SpellEffect = 'damage' | 'destroy' | 'heal' | 'empower' | 'haste' | 'shield';
+
+export interface SpellStats {
+  effect: SpellEffect;
+  dice?: DiceFormula;
+  /** damage only: may also hit the enemy Nexus */
+  nexus?: boolean;
 }
 
 export interface DiceFormula {
@@ -33,6 +46,8 @@ export interface UnitStats {
   range: number;
   attack: DiceFormula;
   ability?: { kind: AbilityKind; dice: DiceFormula; cost: string };
+  /** Home terrain: pays 1 to enter it, perk while standing on it (spec 008) */
+  terrain?: { type: Terrain; perk: TerrainPerk };
 }
 
 export interface User {
@@ -109,6 +124,8 @@ export interface CardInstance {
   attacked: boolean;
   abilityUsed: boolean;
   bonusDice: { count: number; sides: number }[];
+  /** Immune until its owner's next turn (spec 008) */
+  shielded?: boolean;
 }
 
 export interface PlayerView {
@@ -139,7 +156,9 @@ export interface DiceRoll {
   seq: number;
   playerId: string;
   iid: string;
-  kind: 'attack' | 'heal' | 'empower_move';
+  kind: 'attack' | 'heal' | 'empower_move' | 'spell';
+  /** Spell rolls: card code of the spell */
+  spell?: string;
   formula: string;
   rolls: number[];
   base: number;
@@ -161,6 +180,8 @@ export interface GameView {
   opponent: PlayerView;
   log: LogEntry[];
   lastRoll: DiceRoll | null;
+  /** terrain[y][x]; null on games started before terrain existed (all plains) */
+  terrain: Terrain[][] | null;
 }
 
 export type GameAction =

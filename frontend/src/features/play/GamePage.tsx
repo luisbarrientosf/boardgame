@@ -2,7 +2,7 @@ import { AnimatePresence, animate, motion } from 'motion/react';
 import { lazy, Suspense, useEffect, useRef, useState, type ReactNode, type RefObject } from 'react';
 import { useNavigate, useParams } from 'react-router';
 import type { Card, CardInstance, Square } from '../../shared/api/types';
-import { ABILITY_LABEL, formatDice, isDeploySquare, key, unitOptions, type UnitActions, type UnitOrder } from '../../shared/game/board';
+import { ABILITY_LABEL, formatDice, isDeploySquare, isHostileSpell, key, spellTargets, unitOptions, type UnitActions, type UnitOrder } from '../../shared/game/board';
 import { canAfford, canAffordCost } from '../../shared/game/mana';
 import { useAuth } from '../../shared/store/auth';
 import { useCatalog } from '../../shared/store/catalog';
@@ -63,7 +63,7 @@ export function GamePage() {
   /** A card flying across the screen: back to the hand (cancelled placement) or into the lands zone */
   const [returning, setReturning] = useState<{ card: Card; from: { x: number; y: number }; to: { x: number; y: number }; id: number; iid?: string; land?: boolean } | null>(null);
   const lastPointer = useRef({ x: 0, y: 0 });
-  const placingApi = useRef<{ snap: (p: { x: number; y: number }) => string | null; commit: (c: CardInstance, k: string) => void } | null>(null);
+  const placingApi = useRef<{ snap: (c: CardInstance, p: { x: number; y: number }) => string | null; commit: (c: CardInstance, k: string) => void } | null>(null);
   useEffect(() => {
     const track = (e: PointerEvent) => (lastPointer.current = { x: e.clientX, y: e.clientY });
     window.addEventListener('pointermove', track, { passive: true });
@@ -78,14 +78,14 @@ export function GamePage() {
       setDeploySnap(null);
     };
     const move = (e: PointerEvent) => {
-      const k = placingApi.current?.snap({ x: e.clientX, y: e.clientY }) ?? null;
+      const k = placingApi.current?.snap(placing, { x: e.clientX, y: e.clientY }) ?? null;
       setDeploySnap((cur) => (cur === k ? cur : k));
     };
     const down = (e: PointerEvent) => {
       e.preventDefault();
       e.stopPropagation();
       // Right click (or any non-primary button) cancels, like Esc
-      finish(e.button === 0 ? (placingApi.current?.snap({ x: e.clientX, y: e.clientY }) ?? null) : null);
+      finish(e.button === 0 ? (placingApi.current?.snap(placing, { x: e.clientX, y: e.clientY }) ?? null) : null);
     };
     const keydown = (e: KeyboardEvent) => e.key === 'Escape' && finish(null);
     window.addEventListener('pointermove', move);
@@ -113,6 +113,15 @@ export function GamePage() {
     const t = setTimeout(() => setFoeArrow((a) => (a?.seq === liveRoll.seq ? null : a)), 2800);
     return () => clearTimeout(t);
   }, [liveRoll?.seq]); // eslint-disable-line react-hooks/exhaustive-deps
+  // The opponent's spells: a short notice (the log has the details)
+  const seenLog = useRef<number | null>(null);
+  useEffect(() => {
+    if (!liveGame) return;
+    const last = liveGame.log.at(-1)?.seq ?? 0;
+    if (seenLog.current !== null)
+      for (const l of liveGame.log) if (l.seq > seenLog.current && l.type === 'spell' && l.playerId !== me.id) toast(`✦ ${l.message}`, 'info');
+    seenLog.current = last;
+  }, [liveGame?.version]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {
     if (!returning) return;
     const t = setTimeout(() => setReturning(null), returning.land ? 700 : 450);
@@ -146,6 +155,7 @@ export function GamePage() {
     if (!myAction) return null;
     const def = cards[c.code];
     if (def.type === 'land') return game.you.landPlayed ? null : 'playable';
+    if (def.spell && !spellTargets(game, cards, def.spell).length) return null;
     return canAfford(def, game.you.manaPool, game.you.battlefield, cards) ? 'playable' : null;
   };
   const deploy = (c: CardInstance, at: Square | null) => {
@@ -174,6 +184,10 @@ export function GamePage() {
       };
     }
     if (!canAfford(def, game.you.manaPool, game.you.battlefield, cards)) return { actions: [], note: `Not enough mana to play it (${def.manaCost}).` };
+    if (def.spell) {
+      if (!spellTargets(game, cards, def.spell).length) return { actions: [], note: 'No valid target for it right now.' };
+      return { actions: [{ label: '✦ Cast', run: () => setPlacing(c), variant: isHostileSpell(def.spell) ? 'danger' : 'success' }], note: null };
+    }
     if (!freeDeploySquares().length) return { actions: [], note: 'Your first two rows are full.' };
     return { actions: [{ label: 'Play', run: () => setPlacing(c), variant: 'success' }], note: null };
   };
@@ -182,11 +196,18 @@ export function GamePage() {
     for (let x = 0; x < 9; x++) for (let y = 0; y < 9; y++) if (isDeploySquare(game.you.homeRow, { x, y }) && !occupied.has(key({ x, y }))) out.push(key({ x, y }));
     return out;
   };
+  /** Squares a hand card can go to: free deploy squares for creatures, targets for spells */
+  const validFor = (c: CardInstance): string[] => {
+    const def = cards[c.code];
+    if (def.spell) return spellTargets(game, cards, def.spell);
+    return def.type === 'creature' ? freeDeploySquares() : [];
+  };
   placingApi.current = {
-    // Click-to-place is strict: the pointer must be on (or right next to) a free deploy square.
-    snap: (p) => cellUnderPointer(p.x, p.y, freeDeploySquares())?.key ?? null,
+    // Click-to-place is strict: the pointer must be on (or right next to) a valid square.
+    snap: (c, p) => cellUnderPointer(p.x, p.y, validFor(c))?.key ?? null,
     commit: (c, k) => {
       const [x, y] = k.split(',').map(Number);
+      suppressInspect();
       deploy(c, { x, y });
     },
   };
@@ -198,8 +219,8 @@ export function GamePage() {
       setLandTarget((cur) => (cur === t ? cur : t));
       return;
     }
-    if (!myAction || cards[c.code].type !== 'creature') return;
-    const snap = cellUnderPointer(point.x, point.y, freeDeploySquares())?.key ?? null;
+    if (!myAction || cards[c.code].type === 'land') return;
+    const snap = cellUnderPointer(point.x, point.y, validFor(c))?.key ?? null;
     setDeploySnap((cur) => (cur === snap ? cur : snap));
   };
   /** Play a land: the card flies from `from` into your lands zone (it never occupies a square). */
@@ -213,10 +234,11 @@ export function GamePage() {
     setLandTarget(false);
     if (!myAction) return toast('Wait for your turn', 'info');
     const def = cards[c.code];
-    if (def.type === 'creature') {
-      const snap = cellUnderPointer(point.x, point.y, freeDeploySquares())?.key;
+    if (def.type === 'creature' || def.type === 'spell') {
+      const snap = cellUnderPointer(point.x, point.y, validFor(c))?.key;
       if (!snap) return;
       const [x, y] = snap.split(',').map(Number);
+      suppressInspect();
       return deploy(c, { x, y });
     }
     const sq = cellAt(point.x, point.y);
@@ -273,8 +295,10 @@ export function GamePage() {
     unitActions[u.iid] = { drag, any: drag || abilityReady };
   }
 
+  const carriedSpell = carried ? cards[carried.code].spell : undefined;
   const boardProps = {
     unitActions,
+    spellAim: carriedSpell && myAction ? { keys: new Set(spellTargets(game, cards, carriedSpell)), hostile: isHostileSpell(carriedSpell), over: deploySnap } : null,
     game,
     cards,
     myAction,
@@ -303,7 +327,8 @@ export function GamePage() {
   let prompt = '';
   if (game.status === 'playing') {
     if (!myTurn) prompt = `${game.opponent.username} is playing…`;
-    else prompt = 'Drag a creature onto your first two rows to deploy it. Drag your units to move (green) or attack (red). Click a unit for its ability.';
+    else if (carriedSpell) prompt = isHostileSpell(carriedSpell) ? 'Drop the spell on a red target. Right click or Esc cancels.' : 'Drop the spell on one of your units (green). Right click or Esc cancels.';
+    else prompt = 'Drag a creature onto your first two rows, or a spell onto its target. Drag your units to move (green) or attack (red). Click a unit for its ability.';
   }
 
   return (
@@ -424,7 +449,7 @@ export function GamePage() {
             {
               from: `[data-hand-iid="${carried.iid}"]`,
               to: deploySnap && !is3d ? `[data-board-cell="${deploySnap}"]` : 'pointer',
-              color: deploySnap || (dragging && landTarget) ? '#34d399' : '#fbbf24',
+              color: deploySnap && carriedSpell && isHostileSpell(carriedSpell) ? '#ef4444' : deploySnap || (dragging && landTarget) ? '#34d399' : '#fbbf24',
             },
           ]}
           revision={`${carried.iid}|${deploySnap}|${landTarget}`}

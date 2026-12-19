@@ -15,7 +15,7 @@ export function CollectionPage() {
     api.collection().then((c) => setOwned(Object.fromEntries(c.cards.map((x) => [x.cardCode, x.quantity]))));
   }, []);
 
-  const creatures = useMemo(() => catalog.filter((c) => c.type === 'creature').sort((a, b) => a.code.localeCompare(b.code)), [catalog]);
+  const creatures = useMemo(() => catalog.filter((c) => c.type !== 'land').sort((a, b) => a.code.localeCompare(b.code)), [catalog]);
   const visible = applyFilters(creatures, filters).filter((c) => showMissing || owned?.[c.code]);
   const uniqueOwned = owned ? creatures.filter((c) => owned[c.code]).length : 0;
 

@@ -1,0 +1,72 @@
+# 008 — Spells, diamond movement and terrain
+
+Status: implemented on branch `feature/tactics-board`. Extends spec 007.
+
+## 1. Diamond movement
+- Units move in **4 directions** (up, down, left, right). No diagonal steps, so the reach of a unit is a
+  **diamond** (Manhattan distance), not a square.
+- Melee attacks still hit any of the 8 adjacent squares; ranged attacks are unchanged (straight row/column).
+- Passing through allies / blocked by enemies and Nexuses: unchanged.
+
+## 2. Terrain
+Every match gets a random **terrain map** (`state.terrain[y][x]`), point-symmetric (square `(x, y)` mirrors
+`(8-x, 8-y)`) so both sides get the same board. Home rows (0 and 8) are always plains.
+
+| Terrain | Icon | Cost to enter | Notes |
+|---|---|---|---|
+| `plains` | 🌾 | 1 | Default. |
+| `forest` | 🌲 | 2 | Clusters. |
+| `sand` | 🏜️ | 2 | Small patches. |
+| `river` | 🌊 | 2 | Flows across the middle row (80% of maps), with a pair of fords (plains gaps). |
+| `mountain` | ⛰️ | 3 | Rare, never in the deploy zone. |
+
+- Path cost is the cheapest 4-direction path where each step costs the terrain of the square entered
+  (shortest-path, not BFS).
+- **First step rule:** a unit with any movement left can always step into one adjacent square, even if
+  its terrain costs more than what is left; that step spends all its remaining movement. This keeps 1-square
+  units from being stuck behind a forest or a river.
+
+### Terrain affinity (`card.unit.terrain`)
+Some creatures are at home in one terrain: `{ type, perk }`.
+- They always pay **1** to enter their terrain (stride).
+- While **standing** on it they get their perk:
+  - `attack` — +1d4 to their attacks.
+  - `guard` — take 2 less damage from attacks and spells (min 0).
+  - `range` — ranged units hit 1 square further.
+
+## 3. Spells
+New card type `spell` (`card.spell`). Cast from the hand during your main phase by paying its cost and choosing
+a target square: `cast {iid, x, y}` (same action as deploying). The card goes to the graveyard.
+
+| Effect | Target | What it does |
+|---|---|---|
+| `damage` | enemy unit (or enemy Nexus when `nexus: true`) | Deals the dice as direct damage. |
+| `destroy` | enemy unit | Destroys it outright. |
+| `heal` | your unit | Restores the dice in HP (not above max). |
+| `empower` | your unit | Its next attack this turn adds the dice ("sumar daño"). |
+| `haste` | your unit | Gains the dice in squares of movement this turn. |
+| `shield` | your unit | **Immune** to all damage and enemy spells until the start of your next turn (🛡️ on the token). |
+
+- Spells have no range limit: any valid target on the board.
+- A shielded unit cannot be targeted by enemy spells; attacks against it deal 0.
+- Spell rolls use `lastRoll` with `kind: 'spell'` (damage / heal / haste totals), `iid` = the target unit
+  (or the spell card for a Nexus hit), plus `spell` = card code, so clients can show the dice and the effect.
+
+## 4. Cards
+- ~20 spells across the five colors (commons to rares), and terrain affinity on ~20 creatures (5 new ones
+  built for it). Card UI: spells show their effect line instead of attack/HP; creatures with affinity show a
+  terrain chip (e.g. `🌲 +1d4 atk`).
+- Starter decks swap a few creatures for spells. Packs include spells automatically.
+
+## 5. Bot
+- Casts spells when useful: kill shots with `damage`/`destroy` (highest value first), `damage` to the Nexus
+  when nothing else, `heal` a unit missing ≥ 3 HP, `empower` a unit that has a target, `shield` its most valuable
+  unit that is in enemy reach, `haste` a unit that cannot reach a target otherwise.
+- Pathing uses the terrain costs.
+
+## 6. Client
+- Squares are tinted and marked by terrain (2D: colored squares + small icon; 3D: tinted tiles with simple props:
+  trees, rocks, water, dunes). Hover a square to see its name and cost.
+- Spells in hand: drag onto a valid target (the arrow turns red/green) or press **Cast** in the large card and
+  click a target. Valid targets glow; invalid squares do nothing.
+- Shielded tokens show a bubble/🛡️; affinity perks active on a token show the terrain icon.

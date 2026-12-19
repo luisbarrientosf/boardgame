@@ -1,8 +1,8 @@
 /**
- * Pure board geometry for the 9×9 tactics board (spec 007).
+ * Pure board geometry for the 9×9 tactics board (specs 007, 008).
  * Mirror of backend/src/modules/game/domain/board-geometry.ts — keep both in sync.
  */
-import type { Card, CardInstance, DiceFormula, GameView } from '../api/types';
+import type { Card, CardInstance, DiceFormula, GameView, SpellStats, Terrain, TerrainPerk } from '../api/types';
 
 export interface Sq {
   x: number;
@@ -22,34 +22,129 @@ export const inBounds = (s: Sq) => s.x >= 0 && s.y >= 0 && s.x < SIZE && s.y < S
 export const chebyshev = (a: Sq, b: Sq) => Math.max(Math.abs(a.x - b.x), Math.abs(a.y - b.y));
 export const sameSq = (a: Sq, b: Sq) => a.x === b.x && a.y === b.y;
 
-const DIRS: Sq[] = [-1, 0, 1].flatMap((dx) => [-1, 0, 1].map((dy) => ({ x: dx, y: dy }))).filter((d) => d.x || d.y);
+export const manhattan = (a: Sq, b: Sq) => Math.abs(a.x - b.x) + Math.abs(a.y - b.y);
+
+/** Movement is orthogonal only (spec 008): reach is a diamond. */
+const DIRS: Sq[] = [
+  { x: 1, y: 0 },
+  { x: -1, y: 0 },
+  { x: 0, y: 1 },
+  { x: 0, y: -1 },
+];
 
 export function isDeploySquare(homeRow: number, s: Sq, depth = 2): boolean {
   return inBounds(s) && Math.abs(s.y - homeRow) < depth;
 }
 
-export function reachable(from: Sq, owner: string, moves: number, pieces: BoardPiece[]): Map<string, number> {
+// ---------------------------------------------------------------- terrain (spec 008)
+
+export type TerrainMap = Terrain[][] | null | undefined;
+export const TERRAIN_COST: Record<Terrain, number> = { plains: 1, forest: 2, sand: 2, river: 2, mountain: 3 };
+export const terrainAt = (map: TerrainMap, s: Sq): Terrain => map?.[s.y]?.[s.x] ?? 'plains';
+export const stepCost = (map: TerrainMap, s: Sq, home?: Terrain) => {
+  const t = terrainAt(map, s);
+  return t === home ? 1 : TERRAIN_COST[t];
+};
+
+export const TERRAIN_META: Record<Terrain, { label: string; icon: string; /** 2D tile classes (dark / light checker) */ tile: [string, string]; /** 3D tile colors */ hex: [string, string] }> = {
+  plains: { label: 'Plains', icon: '🌾', tile: ['bg-neutral-900/40', 'bg-neutral-800/40'], hex: ['#1b1d1a', '#232620'] },
+  forest: { label: 'Forest', icon: '🌲', tile: ['bg-emerald-950/80', 'bg-emerald-900/50'], hex: ['#0f2a19', '#14341f'] },
+  sand: { label: 'Sand', icon: '🏜️', tile: ['bg-amber-900/45', 'bg-amber-800/40'], hex: ['#4a3518', '#56401e'] },
+  river: { label: 'River', icon: '🌊', tile: ['bg-sky-900/70', 'bg-sky-800/55'], hex: ['#123a5c', '#164468'] },
+  mountain: { label: 'Mountain', icon: '⛰️', tile: ['bg-stone-700/70', 'bg-stone-600/60'], hex: ['#47423d', '#524c46'] },
+};
+
+export const PERK_LABEL: Record<TerrainPerk, string> = { attack: '+1d4 attack', guard: '−2 damage taken', range: '+1 range' };
+
+/**
+ * Squares a unit can reach and their movement cost (mirror of the engine): 4 directions, each step costs the terrain
+ * entered (1 for its home terrain); allies can be passed through; first step always allowed while it has movement.
+ */
+export function reachable(from: Sq, owner: string, moves: number, pieces: BoardPiece[], terrain?: TerrainMap, home?: Terrain): Map<string, number> {
   const occupied = new Map(pieces.map((p) => [key(p.pos), p]));
-  const costs = new Map<string, number>([[key(from), 0]]);
+  const best = new Map<string, number>([[key(from), 0]]);
   const result = new Map<string, number>();
-  let frontier: Sq[] = [from];
-  for (let step = 1; step <= moves && frontier.length; step++) {
-    const next: Sq[] = [];
-    for (const s of frontier) {
-      for (const d of DIRS) {
-        const n = { x: s.x + d.x, y: s.y + d.y };
-        const k = key(n);
-        if (!inBounds(n) || costs.has(k)) continue;
-        const piece = occupied.get(k);
-        if (piece && (piece.nexus || piece.owner !== owner)) continue;
-        costs.set(k, step);
-        next.push(n);
-        if (!piece) result.set(k, step);
-      }
+  if (moves <= 0) return result;
+  const queue: { s: Sq; cost: number }[] = [{ s: from, cost: 0 }];
+  while (queue.length) {
+    queue.sort((a, b) => a.cost - b.cost);
+    const { s, cost } = queue.shift()!;
+    if (cost > (best.get(key(s)) ?? Infinity)) continue;
+    for (const d of DIRS) {
+      const n = { x: s.x + d.x, y: s.y + d.y };
+      if (!inBounds(n)) continue;
+      const k = key(n);
+      const piece = occupied.get(k);
+      if (piece && (piece.nexus || piece.owner !== owner)) continue;
+      const c = cost + stepCost(terrain, n, home);
+      if (c > moves || c >= (best.get(k) ?? Infinity)) continue;
+      best.set(k, c);
+      queue.push({ s: n, cost: c });
+      if (!piece) result.set(k, c);
     }
-    frontier = next;
+  }
+  for (const d of DIRS) {
+    const n = { x: from.x + d.x, y: from.y + d.y };
+    const k = key(n);
+    if (inBounds(n) && !occupied.has(k) && !result.has(k)) result.set(k, moves);
   }
   return result;
+}
+
+/** The unit's terrain perk when it stands on its home terrain. */
+export function perkOf(game: GameView, card: Card, unit: CardInstance): TerrainPerk | null {
+  const home = card.unit?.terrain;
+  if (!home || !unit.pos) return null;
+  return terrainAt(game.terrain, unit.pos) === home.type ? home.perk : null;
+}
+
+/** Attack range including the `range` terrain perk. */
+export function rangeOf(game: GameView, card: Card, unit: CardInstance): number {
+  const range = card.unit?.range ?? 1;
+  return range > 1 && perkOf(game, card, unit) === 'range' ? range + 1 : range;
+}
+
+/** Squares a spell from your hand can target right now (mirror of the engine). */
+export function spellTargets(game: GameView, cards: Record<string, Card>, spell: SpellStats): string[] {
+  const units = (list: CardInstance[]) => list.filter((c) => c.pos);
+  if (spell.effect === 'damage' || spell.effect === 'destroy') {
+    const foes = units(game.opponent.battlefield).filter((u) => !u.shielded).map((u) => key(u.pos!));
+    return spell.effect === 'damage' && spell.nexus ? [key(game.opponent.nexus), ...foes] : foes;
+  }
+  return units(game.you.battlefield)
+    .filter((u) => !(spell.effect === 'heal' && u.hp >= (cards[u.code].unit?.hp ?? 0)) && !(spell.effect === 'shield' && u.shielded))
+    .map((u) => key(u.pos!));
+}
+
+/** Spells that target the enemy (red aim) vs your own units (green aim). */
+export const isHostileSpell = (spell: SpellStats) => spell.effect === 'damage' || spell.effect === 'destroy';
+
+export const SPELL_LABEL: Record<SpellStats['effect'], string> = {
+  damage: 'Damage',
+  destroy: 'Destroy',
+  heal: 'Heal',
+  empower: 'Empower',
+  haste: 'Haste',
+  shield: 'Shield',
+};
+
+/** One line describing a spell, e.g. "Deal 1d6 damage to an enemy unit or Nexus". */
+export function spellText(spell: SpellStats): string {
+  const d = spell.dice ? formatDice(spell.dice) : '';
+  switch (spell.effect) {
+    case 'damage':
+      return `Deal ${d} damage to an enemy unit${spell.nexus ? ' or the enemy Nexus' : ''}.`;
+    case 'destroy':
+      return 'Destroy an enemy unit.';
+    case 'heal':
+      return `Heal one of your units for ${d} HP.`;
+    case 'empower':
+      return `Your unit's next attack this turn deals +${d}.`;
+    case 'haste':
+      return `Your unit gains ${d} squares of movement this turn.`;
+    case 'shield':
+      return 'Your unit is immune to damage and enemy spells until your next turn.';
+  }
 }
 
 export function inAttackRange(from: Sq, target: Sq, range: number): boolean {
@@ -83,9 +178,9 @@ export function unitOptions(game: GameView, cards: Record<string, Card>, unit: C
     ...me.battlefield.filter((c) => c.pos).map((c) => ({ pos: c.pos!, owner: me.id })),
     ...foe.battlefield.filter((c) => c.pos).map((c) => ({ pos: c.pos!, owner: foe.id })),
   ];
-  if (unit.movesLeft > 0) for (const [k, v] of reachable(unit.pos, me.id, unit.movesLeft, pieces)) reach.set(k, v);
+  if (unit.movesLeft > 0) for (const [k, v] of reachable(unit.pos, me.id, unit.movesLeft, pieces, game.terrain, cards[unit.code].unit?.terrain?.type)) reach.set(k, v);
   if (!unit.attacked) {
-    const range = cards[unit.code].unit!.range;
+    const range = rangeOf(game, cards[unit.code], unit);
     for (const s of [foe.nexus, ...foe.battlefield.filter((c) => c.pos).map((c) => c.pos!)]) if (inAttackRange(unit.pos, s, range)) targets.add(key(s));
   }
   return { reach, targets };

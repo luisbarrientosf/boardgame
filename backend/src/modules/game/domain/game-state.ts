@@ -1,4 +1,5 @@
 import { Color } from '../../catalog/domain/card';
+import { TerrainMap } from './board-geometry';
 
 /**
  * Turn structure (spec 007): untap + draw happen automatically at turn start,
@@ -30,6 +31,8 @@ export interface CardInstance {
   abilityUsed: boolean;
   /** Extra attack dice granted by empower_attack for the next attack this turn */
   bonusDice: { count: number; sides: number }[];
+  /** Immune to damage and enemy spells until the start of its owner's next turn (spec 008) */
+  shielded?: boolean;
 }
 
 export interface PlayerState {
@@ -50,7 +53,7 @@ export interface PlayerState {
   landPlayed: boolean;
 }
 
-export type LogType = 'turn' | 'land' | 'mana' | 'cast' | 'move' | 'attack' | 'ability' | 'damage' | 'death' | 'draw' | 'phase' | 'end';
+export type LogType = 'turn' | 'land' | 'mana' | 'cast' | 'spell' | 'move' | 'attack' | 'ability' | 'damage' | 'death' | 'draw' | 'phase' | 'end';
 
 export interface LogEntry {
   seq: number;
@@ -64,14 +67,16 @@ export interface LogEntry {
 export interface DiceRoll {
   seq: number;
   playerId: string;
-  /** Unit that rolled */
+  /** Unit that rolled (for spells: the target unit, or the spell card when it hits a Nexus) */
   iid: string;
-  kind: 'attack' | 'heal' | 'empower_move';
+  kind: 'attack' | 'heal' | 'empower_move' | 'spell';
+  /** Spell rolls: card code of the spell */
+  spell?: string;
   formula: string;
   rolls: number[];
   base: number;
   total: number;
-  /** Attack target */
+  /** Attack / spell target */
   target?: Square;
 }
 
@@ -86,6 +91,8 @@ export interface GameState {
   endReason: string | null;
   log: LogEntry[];
   lastRoll: DiceRoll | null;
+  /** terrain[y][x] (spec 008). Missing on games saved before terrain existed: all plains. */
+  terrain?: TerrainMap;
   /** Incremented after every applied action (optimistic concurrency / client sync). */
   version: number;
   startedAt: number;

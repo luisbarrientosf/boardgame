@@ -1,7 +1,7 @@
-import { AbilityKind, CardDefinition, Color, DiceFormula, DiceSides, manaValueOf, Rarity, UnitStats } from './card';
+import { AbilityKind, CardDefinition, Color, DiceFormula, DiceSides, manaValueOf, Rarity, SpellEffect, TerrainAffinity, UnitStats } from './card';
 
 /**
- * "Genesis" set — 60 invented creatures (12 per color) + 5 basic lands.
+ * "Genesis" set — 65 invented creatures (13 per color), 21 spells and 5 basic lands.
  * Stat budget guideline: power + toughness ≈ 2 × mana value + 1, rarer cards get +1/+2.
  * Row: [code, name, cost, power, toughness, rarity, art, flavor]
  */
@@ -26,6 +26,7 @@ const rows: Record<Color, Row[]> = {
     ['W10', 'Aurelian Paladin', '2WW', 4, 4, R, '⚔️', 'Faith forged into steel.'],
     ['W11', 'Seraph of Morning Bells', '3WW', 4, 5, R, '🔔', 'When she sings, the night retreats.'],
     ['W12', 'Archon of the First Light', '4WW', 6, 6, M, '👼', 'Older than the sun it guards.'],
+    ['W13', 'Dune Lancer', '1W', 2, 2, C, '🐪', 'The desert parts for her banner.'],
   ],
   U: [
     ['U01', 'Brine Sprite', 'U', 1, 2, C, '💧', 'A splash, a giggle, and it is gone.'],
@@ -40,6 +41,7 @@ const rows: Record<Color, Row[]> = {
     ['U10', 'Pearlback Turtle', '3UU', 2, 8, U, '🐢', 'Empires rose and fell on its shell.'],
     ['U11', 'Admiral of Currents', '3UU', 4, 5, R, '⚓', 'Every tide is under her command.'],
     ['U12', 'Abyssal Leviathan', '4UU', 6, 7, M, '🐋', 'The ocean floor is its shadow.'],
+    ['U13', 'River Naiad', '1U', 1, 3, U, '🧜', 'The current carries her voice, and her arrows.'],
   ],
   B: [
     ['B01', 'Gravecrawler Rat', 'B', 2, 1, C, '🐀', 'It knows every tunnel under the city.'],
@@ -54,6 +56,7 @@ const rows: Record<Color, Row[]> = {
     ['B10', 'Duskborn Reaper', '3BB', 5, 4, U, '💀', 'It harvests at the hour between hours.'],
     ['B11', 'Lich of the Sunken Crypt', '3BB', 5, 5, R, '🪦', 'Death was merely a career change.'],
     ['B12', 'Dread Wyrm of Ashes', '4BB', 7, 6, M, '🐉', 'Where it flies, the sky turns grey.'],
+    ['B13', 'Dune Stalker', '2B', 3, 2, C, '🦂', 'It waits beneath the sand for the careless.'],
   ],
   R: [
     ['R01', 'Spark Imp', 'R', 2, 1, C, '😈', 'Mischief with a short fuse.'],
@@ -68,6 +71,7 @@ const rows: Record<Color, Row[]> = {
     ['R10', 'Molten Behemoth', '3RR', 6, 4, U, '🦏', 'It does not walk; it flows.'],
     ['R11', 'Cindermaw Wyvern', '3RR', 5, 5, R, '🐲', 'Its breath writes its name on the hills.'],
     ['R12', 'Phoenix Sovereign', '4RR', 7, 5, M, '🐦‍🔥', 'Every ending is its coronation.'],
+    ['R13', 'Crag Slinger', '1R', 2, 1, U, '🪨', 'From the peaks, every target is close enough.'],
   ],
   G: [
     ['G01', 'Moss Beetle', 'G', 1, 2, C, '🪲', 'Slow, steady, and covered in moss.'],
@@ -82,6 +86,7 @@ const rows: Record<Color, Row[]> = {
     ['G10', 'Elder Treant', '3GG', 5, 6, U, '🌲', 'It has seen ten thousand winters.'],
     ['G11', 'Canopy Behemoth', '3GG', 6, 6, R, '🦍', 'King of everything under the leaves.'],
     ['G12', 'Worldroot Ancient', '4GG', 8, 8, M, '🌍', 'Its roots hold the world together.'],
+    ['G13', 'Thicket Ranger', '1G', 2, 2, C, '🏹', 'You will not see her. You will see the arrow.'],
   ],
 };
 
@@ -114,6 +119,7 @@ const FAST = new Set(['W02', 'W08', 'W11', 'W12', 'U01', 'U05', 'U06', 'B04', 'B
 /** Ranged attackers and their range (squares). */
 const RANGED: Record<string, number> = {
   W07: 3, W11: 3, U01: 2, U04: 2, U09: 3, U11: 3, B05: 2, B11: 3, R01: 2, R11: 3, R12: 2, G05: 2, B12: 2, U12: 2,
+  U13: 2, R13: 3, G13: 2,
 };
 
 /** Simple activated abilities: [kind, dice count, dice sides, mana cost]. */
@@ -138,6 +144,32 @@ const ABILITIES: Record<string, [AbilityKind, number, DiceSides, string]> = {
   G09: ['empower_attack', 1, 6, 'G'],
 };
 
+/** Terrain affinity (spec 008): stride through that terrain + a perk while standing on it. */
+const TERRAIN: Record<string, TerrainAffinity> = {
+  W02: { type: 'plains', perk: 'attack' },
+  W08: { type: 'mountain', perk: 'attack' },
+  W09: { type: 'plains', perk: 'guard' },
+  W13: { type: 'sand', perk: 'attack' },
+  U01: { type: 'river', perk: 'range' },
+  U07: { type: 'river', perk: 'attack' },
+  U08: { type: 'river', perk: 'guard' },
+  U12: { type: 'river', perk: 'attack' },
+  U13: { type: 'river', perk: 'range' },
+  B04: { type: 'mountain', perk: 'attack' },
+  B06: { type: 'river', perk: 'guard' },
+  B13: { type: 'sand', perk: 'attack' },
+  R05: { type: 'sand', perk: 'attack' },
+  R07: { type: 'mountain', perk: 'guard' },
+  R11: { type: 'mountain', perk: 'range' },
+  R13: { type: 'mountain', perk: 'range' },
+  G03: { type: 'forest', perk: 'attack' },
+  G05: { type: 'forest', perk: 'range' },
+  G06: { type: 'forest', perk: 'guard' },
+  G10: { type: 'forest', perk: 'guard' },
+  G11: { type: 'forest', perk: 'attack' },
+  G13: { type: 'forest', perk: 'attack' },
+};
+
 function unitStats(key: string, color: Color, power: number, toughness: number): UnitStats {
   const range = RANGED[key] ?? 1;
   const atk = ATTACK_BY_POWER[Math.min(power, ATTACK_BY_POWER.length - 1)];
@@ -146,12 +178,14 @@ function unitStats(key: string, color: Color, power: number, toughness: number):
   let speed = SPEED_BY_COLOR[color] + (FAST.has(key) ? 5 : 0) - (toughness >= 6 ? 5 : 0);
   speed = Math.max(5, Math.min(15, speed));
   const ability = ABILITIES[key];
+  const terrain = TERRAIN[key];
   return {
     hp: toughness * 2 + 2,
     speed,
     range,
     attack,
     ...(ability ? { ability: { kind: ability[0], dice: { base: 0, count: ability[1], sides: ability[2] }, cost: ability[3] } } : {}),
+    ...(terrain ? { terrain } : {}),
   };
 }
 
@@ -170,6 +204,70 @@ const creatures: CardDefinition[] = (Object.keys(rows) as Color[]).flatMap((colo
     flavor,
     unit: unitStats(code, color, power, toughness),
   })),
+);
+
+// ------------------------------------------------------------------ spells (spec 008)
+
+/** [code, name, cost, rarity, art, effect, dice "base+countdSides" or '', may hit the Nexus, flavor] */
+type SpellRow = [string, string, string, Rarity, string, SpellEffect, string, boolean, string];
+
+const spellRows: Record<Color, SpellRow[]> = {
+  W: [
+    ['S01', 'Mending Light', 'W', C, '✨', 'heal', '1+1d6', false, 'A touch of dawn closes any wound.'],
+    ['S02', 'Aegis of Dawn', '1W', U, '🛡️', 'shield', '', false, 'For one night, nothing can reach you.'],
+    ['S03', 'Holy Smite', '2W', C, '🌟', 'damage', '1+1d6', false, 'Judgment falls from a clear sky.'],
+    ['S04', 'Banishing Ray', '3WW', R, '🔆', 'destroy', '', false, 'The light does not burn. It erases.'],
+  ],
+  U: [
+    ['S01', 'Tidal Ward', '1U', C, '🫧', 'shield', '', false, 'Wrapped in the sea, untouchable.'],
+    ['S02', 'Riptide Surge', 'U', C, '🌊', 'haste', '1+1d2', false, 'Ride the current, arrive before the enemy.'],
+    ['S03', 'Frost Lance', '1U', C, '❄️', 'damage', '0+1d6', false, 'Cold, clean, and very sharp.'],
+    ['S04', 'Arcane Focus', '1U', U, '🔮', 'empower', '0+1d6', false, 'See the weak point. Strike it.'],
+  ],
+  B: [
+    ['S01', 'Dark Pact', 'B', C, '🩸', 'empower', '0+1d6', false, 'Power, for a small price. Paid later.'],
+    ['S02', 'Soul Siphon', '1B', C, '👻', 'damage', '1+1d4', false, 'It drinks what makes you stand.'],
+    ['S03', 'Shadow Step', 'B', U, '👤', 'haste', '1+1d2', false, 'Step into one shadow, out of another.'],
+    ['S04', 'Doom', '2BB', R, '⚰️', 'destroy', '', false, 'Some names are written in the ledger early.'],
+  ],
+  R: [
+    ['S01', 'Firebolt', 'R', C, '☄️', 'damage', '0+1d6', true, 'The simplest spell is also the most popular.'],
+    ['S02', 'Battle Rage', 'R', C, '💢', 'empower', '0+1d6', false, 'Think later. Hit now.'],
+    ['S03', 'Blazing Charge', '1R', C, '💨', 'haste', '1+1d2', false, 'Leave a trail of fire and confusion.'],
+    ['S04', 'Fireball', '2RR', U, '💥', 'damage', '0+2d6', true, 'Subtlety was never invited.'],
+  ],
+  G: [
+    ['S01', 'Wild Growth', 'G', C, '🌱', 'heal', '2+1d6', false, 'The forest mends its own.'],
+    ['S02', 'Giant Strength', '1G', C, '💪', 'empower', '0+1d8', false, 'For one blow, the size of a mountain.'],
+    ['S03', 'Barkskin', '1G', U, '🍂', 'shield', '', false, 'Skin like oak, patience like stone.'],
+    ['S04', 'Stampede', '1G', C, '🐾', 'haste', '1+1d2', false, 'The herd moves, and so do you.'],
+    ['S05', "Nature's Wrath", '3GG', R, '🌪️', 'damage', '1+2d6', false, 'The wild does not forgive.'],
+  ],
+};
+
+const parseDice = (notation: string): DiceFormula | undefined => {
+  const m = notation.match(/^(\d+)\+(\d+)d(\d+)$/);
+  return m ? { base: Number(m[1]), count: Number(m[2]), sides: Number(m[3]) as DiceSides } : undefined;
+};
+
+const spells: CardDefinition[] = (Object.keys(spellRows) as Color[]).flatMap((color) =>
+  spellRows[color].map(([code, name, cost, rarity, art, effect, dice, nexus, flavor]) => {
+    const formula = parseDice(dice);
+    return {
+      code: `${PREFIX[color]}-${code}`,
+      name,
+      type: 'spell' as const,
+      colors: [color],
+      manaCost: cost,
+      manaValue: manaValueOf(cost),
+      power: 0,
+      toughness: 0,
+      rarity,
+      art,
+      flavor,
+      spell: { effect, ...(formula ? { dice: formula } : {}), ...(nexus ? { nexus: true } : {}) },
+    };
+  }),
 );
 
 const land = (code: string, name: string, produces: Color, art: string, flavor: string): CardDefinition => ({
@@ -195,6 +293,6 @@ export const BASIC_LANDS: CardDefinition[] = [
   land('LND-G', 'Verdant Grove', 'G', '🍃', 'Life finds a way, then takes over.'),
 ];
 
-export const GENESIS_SET: CardDefinition[] = [...creatures, ...BASIC_LANDS];
+export const GENESIS_SET: CardDefinition[] = [...creatures, ...spells, ...BASIC_LANDS];
 
 export const landCodeFor = (color: Color) => `LND-${color}`;

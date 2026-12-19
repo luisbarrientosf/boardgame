@@ -2,7 +2,7 @@ export const COLORS = ['W', 'U', 'B', 'R', 'G'] as const;
 export type Color = (typeof COLORS)[number];
 
 export type Rarity = 'common' | 'uncommon' | 'rare' | 'mythic';
-export type CardType = 'creature' | 'land';
+export type CardType = 'creature' | 'land' | 'spell';
 
 /** Mana cost: generic amount plus colored requirements, e.g. "2RR" => { generic: 2, colored: { R: 2 } }. */
 export interface ManaCost {
@@ -29,6 +29,26 @@ export interface UnitAbility {
   cost: string;
 }
 
+/** Board terrain (spec 008). */
+export const TERRAINS = ['plains', 'forest', 'sand', 'river', 'mountain'] as const;
+export type TerrainType = (typeof TERRAINS)[number];
+
+/** A creature at home in a terrain: pays 1 to enter it and gets the perk while standing on it. */
+export interface TerrainAffinity {
+  type: TerrainType;
+  perk: 'attack' | 'guard' | 'range';
+}
+
+export type SpellEffect = 'damage' | 'destroy' | 'heal' | 'empower' | 'haste' | 'shield';
+
+/** Spell cards (spec 008). Target: enemy unit for damage/destroy (or the enemy Nexus when `nexus`), your unit otherwise. */
+export interface SpellStats {
+  effect: SpellEffect;
+  dice?: DiceFormula;
+  /** damage only: may also hit the enemy Nexus */
+  nexus?: boolean;
+}
+
 /** Board stats of a creature token (spec 007). */
 export interface UnitStats {
   hp: number;
@@ -38,6 +58,7 @@ export interface UnitStats {
   range: number;
   attack: DiceFormula;
   ability?: UnitAbility;
+  terrain?: TerrainAffinity;
 }
 
 export const FEET_PER_SQUARE = 5;
@@ -60,6 +81,8 @@ export interface CardDefinition {
   art: string;
   /** Creatures only: token stats on the tactics board. */
   unit?: UnitStats;
+  /** Spells only (spec 008) */
+  spell?: SpellStats;
 }
 
 export function formatDice(d: DiceFormula): string {

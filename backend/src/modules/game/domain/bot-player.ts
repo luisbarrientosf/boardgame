@@ -1,5 +1,5 @@
-import { parseManaCost } from '../../catalog/domain/card';
-import { chebyshev, inAttackRange, isDeploySquare, sameSq, SIZE } from './board-geometry';
+import { CardDefinition, parseManaCost, SpellStats } from '../../catalog/domain/card';
+import { inAttackRange, isDeploySquare, manhattan, sameSq, SIZE } from './board-geometry';
 import { CardLookup, GameEngine } from './game-engine';
 import { CardInstance, DEPLOY_DEPTH, GameAction, PlayerState, Square } from './game-state';
 
@@ -7,7 +7,7 @@ export const BOT_ID_PREFIX = 'bot:';
 export const isBotId = (id: string) => id.startsWith(BOT_ID_PREFIX);
 
 /**
- * Bot strategy v2 for the tactics board (spec 007). Pure: reads the engine state, returns the next intent.
+ * Bot strategy v3 for the tactics board (specs 007, 008: terrain + spells). Pure: reads the engine state, returns the next intent.
  * Every returned action consumes something (land drop, mana, movement, attack), so the loop always ends in end_turn.
  * Returns null when it is not the bot's turn.
  */
@@ -31,11 +31,15 @@ export function decideBotAction(engine: GameEngine, botId: string, card: CardLoo
   const spot = deploySquare(engine, me);
   if (castable.length && spot) return { type: 'cast', iid: castable[0].iid, ...spot };
 
+  // 2b) Removal, heals and shields
+  const spellPlay = pickSpell(engine, me, enemy, card);
+  if (spellPlay) return spellPlay;
+
   // 3) Units, closest to the enemy Nexus first
   const units = engine
     .units(me)
     .filter((u) => !u.summoningSick)
-    .sort((a, b) => chebyshev(a.pos!, enemy.nexus) - chebyshev(b.pos!, enemy.nexus));
+    .sort((a, b) => manhattan(a.pos!, enemy.nexus) - manhattan(b.pos!, enemy.nexus));
 
   for (const unit of units) {
     const stats = engine.unitStats(unit);
@@ -47,17 +51,83 @@ export function decideBotAction(engine: GameEngine, botId: string, card: CardLoo
     const targets = engine.targetsFor(me, unit);
     if (targets.length) {
       if (abilityReady && ability.kind === 'empower_attack') return { type: 'ability', iid: unit.iid };
+      const empower = spellFor(engine, me, card, 'empower', unit);
+      if (empower) return empower;
       return { type: 'attack', iid: unit.iid, ...pickTarget(engine, enemy, targets) };
     }
 
     const move = pickMove(engine, me, enemy, unit);
     if (move) return { type: 'move', iid: unit.iid, ...move };
-    if (abilityReady && ability.kind === 'empower_move' && !unit.attacked && chebyshev(unit.pos!, enemy.nexus) > stats.range) {
-      return { type: 'ability', iid: unit.iid };
+    if (!unit.attacked && manhattan(unit.pos!, enemy.nexus) > engine.rangeOf(unit)) {
+      if (abilityReady && ability.kind === 'empower_move') return { type: 'ability', iid: unit.iid };
+      if (unit.movesLeft <= 0 && manhattan(unit.pos!, enemy.nexus) <= engine.rangeOf(unit) + 3) {
+        const haste = spellFor(engine, me, card, 'haste', unit);
+        if (haste) return haste;
+      }
     }
   }
 
   return { type: 'end_turn' };
+}
+
+/** A castable spell of this effect from hand that can target `unit`. */
+function spellFor(engine: GameEngine, me: PlayerState, card: CardLookup, effect: SpellStats['effect'], unit: CardInstance): GameAction | null {
+  const c = me.hand.find((h) => card(h.code).spell?.effect === effect && engine.canPay(me, card(h.code).manaCost));
+  if (!c || !engine.spellTargets(me, card(c.code).spell!).some((s) => sameSq(s, unit.pos!))) return null;
+  return { type: 'cast', iid: c.iid, ...unit.pos! };
+}
+
+const avg = (d?: { base: number; count: number; sides: number }) => (d ? d.base + (d.count * (d.sides + 1)) / 2 : 0);
+
+/** Destroy / damage / heal / shield, when clearly useful. */
+function pickSpell(engine: GameEngine, me: PlayerState, enemy: PlayerState, card: CardLookup): GameAction | null {
+  const spells = me.hand
+    .map((c) => ({ c, def: card(c.code) as CardDefinition }))
+    .filter(({ def }) => def.spell && engine.canPay(me, def.manaCost));
+  const unitAt = (p: PlayerState, s: Square) => engine.units(p).find((u) => sameSq(u.pos!, s));
+  const value = (u?: CardInstance) => (u ? card(u.code).manaValue * 10 + u.hp : 0);
+  const threatened = (u: CardInstance) => engine.units(enemy).some((e) => manhattan(e.pos!, u.pos!) <= 4);
+
+  for (const { c, def } of spells) {
+    const spell = def.spell!;
+    const targets = engine.spellTargets(me, spell);
+    if (!targets.length) continue;
+    const cast = (s: Square): GameAction => ({ type: 'cast', iid: c.iid, ...s });
+    switch (spell.effect) {
+      case 'destroy':
+        return cast([...targets].sort((a, b) => value(unitAt(enemy, b)) - value(unitAt(enemy, a)))[0]);
+      case 'damage': {
+        const dmg = avg(spell.dice);
+        const kills = targets.filter((s) => (unitAt(enemy, s)?.hp ?? 99) <= dmg).sort((a, b) => value(unitAt(enemy, b)) - value(unitAt(enemy, a)));
+        if (kills.length) return cast(kills[0]);
+        const nexus = targets.find((s) => sameSq(s, enemy.nexus));
+        if (nexus && (enemy.life <= dmg * 2 || !engine.units(enemy).length)) return cast(nexus);
+        // A unit close to our Nexus
+        const danger = targets.filter((s) => !sameSq(s, enemy.nexus) && manhattan(s, me.nexus) <= 4);
+        if (danger.length) return cast(danger[0]);
+        break;
+      }
+      case 'heal': {
+        const hurt = targets
+          .map((s) => unitAt(me, s)!)
+          .filter((u) => engine.unitStats(u).hp - u.hp >= 3)
+          .sort((a, b) => engine.unitStats(b).hp - b.hp - (engine.unitStats(a).hp - a.hp));
+        if (hurt.length) return cast(hurt[0].pos!);
+        break;
+      }
+      case 'shield': {
+        const best = targets
+          .map((s) => unitAt(me, s)!)
+          .filter((u) => threatened(u) && card(u.code).manaValue >= 3)
+          .sort((a, b) => value(b) - value(a));
+        if (best.length) return cast(best[0].pos!);
+        break;
+      }
+      default:
+        break;
+    }
+  }
+  return null;
 }
 
 /** Nexus first, then the enemy unit with the lowest HP. */
@@ -70,12 +140,12 @@ function pickTarget(engine: GameEngine, enemy: PlayerState, targets: Square[]): 
 
 /** Score of standing on a square: 0 when the enemy Nexus is in range, otherwise the distance to it. */
 function nexusScore(s: Square, enemyNexus: Square, range: number): number {
-  return inAttackRange(s, enemyNexus, range) ? 0 : chebyshev(s, enemyNexus);
+  return inAttackRange(s, enemyNexus, range) ? 0 : manhattan(s, enemyNexus);
 }
 
 function pickMove(engine: GameEngine, me: PlayerState, enemy: PlayerState, unit: CardInstance): Square | null {
   if (unit.movesLeft <= 0) return null;
-  const range = engine.unitStats(unit).range;
+  const range = engine.rangeOf(unit);
   const options = [...engine.reachableFor(me, unit).entries()].map(([k, cost]) => {
     const [x, y] = k.split(',').map(Number);
     return { sq: { x, y }, cost };

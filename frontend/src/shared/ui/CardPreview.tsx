@@ -2,7 +2,7 @@ import { AnimatePresence, motion } from 'motion/react';
 import { useEffect } from 'react';
 import { create } from 'zustand';
 import type { Card } from '../api/types';
-import { ABILITY_LABEL, diceRange, FEET_PER_SQUARE, formatDice } from '../game/board';
+import { ABILITY_LABEL, diceRange, FEET_PER_SQUARE, formatDice, PERK_LABEL, SPELL_LABEL, spellText, TERRAIN_COST, TERRAIN_META } from '../game/board';
 import { CardView } from './CardView';
 import { Button } from './primitives';
 import { TiltGlare } from './TiltGlare';
@@ -77,7 +77,7 @@ export function CardPreview() {
             <div className="max-w-xs space-y-3 text-sm text-neutral-300">
               <h3 className={`font-display text-2xl ${COLOR_META[card.colors[0] ?? 'W'].accent}`}>{card.name}</h3>
               <p className="text-neutral-400">
-                {card.type === 'land' ? `Basic land · taps for {${card.produces}}` : `Creature · mana value ${card.manaValue}`}
+                {card.type === 'land' ? `Basic land · taps for {${card.produces}}` : `${card.type === 'spell' ? 'Spell' : 'Creature'} · mana value ${card.manaValue}`}
               </p>
               {card.unit && (
                 <ul className="space-y-1 rounded-lg border border-neutral-800 bg-neutral-900/70 p-3">
@@ -91,7 +91,22 @@ export function CardPreview() {
                       <span className="block text-xs text-neutral-500">{ABILITY_HELP[card.unit.ability.kind]} Once per turn.</span>
                     </li>
                   )}
+                  {card.unit.terrain && (
+                    <li className="text-lime-300">
+                      {TERRAIN_META[card.unit.terrain.type].icon} {TERRAIN_META[card.unit.terrain.type].label} native: {PERK_LABEL[card.unit.terrain.perk]}
+                      <span className="block text-xs text-neutral-500">
+                        While standing on {TERRAIN_META[card.unit.terrain.type].label.toLowerCase()}. Entering it costs 1 (others pay {TERRAIN_COST[card.unit.terrain.type]}).
+                      </span>
+                    </li>
+                  )}
                 </ul>
+              )}
+              {card.spell && (
+                <div className="space-y-1 rounded-lg border border-violet-900/70 bg-violet-950/40 p-3">
+                  <p className="font-semibold text-violet-200">✦ {SPELL_LABEL[card.spell.effect]}</p>
+                  <p>{spellText(card.spell)}</p>
+                  {card.spell.dice && <p className="text-xs text-neutral-500">Rolls {diceRange(card.spell.dice).join('–')}.</p>}
+                </div>
               )}
               <p className="text-neutral-400">{RARITY_META[card.rarity].label} · {COLOR_META[card.colors[0] ?? 'W'].name}</p>
               <p className="italic text-neutral-500">“{card.flavor}”</p>

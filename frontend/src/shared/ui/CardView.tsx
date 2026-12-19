@@ -1,7 +1,7 @@
 import { AnimatePresence, motion, useAnimate } from 'motion/react';
 import { memo, useEffect, type MouseEvent } from 'react';
 import type { Card } from '../api/types';
-import { ABILITY_LABEL, formatDice } from '../game/board';
+import { ABILITY_LABEL, formatDice, SPELL_LABEL, spellText, TERRAIN_META } from '../game/board';
 import { ImpactBurst, shake, useHit } from './fx';
 import { ManaCost } from './ManaCost';
 import { openPreview } from './CardPreview';
@@ -88,26 +88,28 @@ export const CardView = memo(function CardView({ card, size = 'md', tapped, dama
           <span className={`truncate font-display font-semibold leading-tight ${color.accent}`}>{card.name}</span>
           {s.pips && <ManaCost cost={card.manaCost} s={size === 'xl' || size === 'lg' ? 'md' : 'xs'} />}
         </div>
-        <div className={`mt-[4%] grid flex-1 place-items-center rounded-[0.35rem] bg-gradient-to-b to-neutral-900 ring-1 ring-white/5 ${color.art}`}>
+        <div className={`mt-[4%] grid flex-1 place-items-center rounded-[0.35rem] bg-gradient-to-b to-neutral-900 ring-1 ${card.spell ? 'ring-violet-400/40' : 'ring-white/5'} ${color.art}`}>
           <span className={`${s.art} drop-shadow-[0_4px_8px_rgb(0_0_0/0.6)]`} aria-hidden>
             {card.art}
           </span>
         </div>
         <div className="mt-[3%] flex items-center justify-between text-neutral-400">
           <span className="truncate">
-            {isLand ? 'Basic Land' : unit ? `👣${unit.speed}ft ${unit.range > 1 ? `🏹${unit.range}` : '⚔️1'}` : 'Creature'}
+            {isLand ? 'Basic Land' : unit ? `👣${unit.speed}ft ${unit.range > 1 ? `🏹${unit.range}` : '⚔️1'}${unit.terrain ? ` ${TERRAIN_META[unit.terrain.type].icon}` : ''}` : card.spell ? `✦ ${SPELL_LABEL[card.spell.effect]}${card.spell.dice ? ` ${formatDice(card.spell.dice)}` : ''}` : 'Creature'}
           </span>
           <span className={`h-1.5 w-1.5 shrink-0 rounded-full ${rarity.gem}`} />
         </div>
         {s.flavor &&
-          (unit?.ability ? (
+          (card.spell ? (
+            <p className="mt-[2%] line-clamp-3 leading-snug text-violet-200/90">{spellText(card.spell)}</p>
+          ) : unit?.ability ? (
             <p className="mr-10 mt-[2%] line-clamp-2 leading-snug text-amber-200/90">
               <b>{unit.ability.cost}:</b> {ABILITY_LABEL[unit.ability.kind]} {formatDice(unit.ability.dice)}
             </p>
           ) : (
             <p className="mr-10 mt-[2%] line-clamp-2 italic leading-snug text-neutral-500">{card.flavor}</p>
           ))}
-        {!isLand && (
+        {!isLand && !card.spell && (
           <span className="absolute bottom-[3%] right-[4%] flex gap-[0.4em] rounded-md bg-neutral-800 px-[0.4em] py-[0.1em] font-bold ring-1 ring-white/15">
             {unit ? (
               <>

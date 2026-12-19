@@ -838,6 +838,23 @@
           "cost"
         ]
       },
+      "TerrainAffinityDto": {
+        "type": "object",
+        "properties": {
+          "type": {
+            "type": "string",
+            "description": "plains | forest | sand | river | mountain"
+          },
+          "perk": {
+            "type": "string",
+            "description": "attack (+1d4 attacks) | guard (-2 damage taken) | range (+1 range) while standing on it"
+          }
+        },
+        "required": [
+          "type",
+          "perk"
+        ]
+      },
       "UnitStatsDto": {
         "type": "object",
         "properties": {
@@ -857,6 +874,9 @@
           },
           "ability": {
             "$ref": "#/components/schemas/UnitAbilityDto"
+          },
+          "terrain": {
+            "$ref": "#/components/schemas/TerrainAffinityDto"
           }
         },
         "required": [
@@ -864,6 +884,25 @@
           "speed",
           "range",
           "attack"
+        ]
+      },
+      "SpellStatsDto": {
+        "type": "object",
+        "properties": {
+          "effect": {
+            "type": "string",
+            "description": "damage | destroy | heal | empower | haste | shield"
+          },
+          "dice": {
+            "$ref": "#/components/schemas/DiceFormulaDto"
+          },
+          "nexus": {
+            "type": "boolean",
+            "description": "damage only: may also target the enemy Nexus"
+          }
+        },
+        "required": [
+          "effect"
         ]
       },
       "CardDto": {
@@ -877,7 +916,7 @@
           },
           "type": {
             "type": "string",
-            "description": "creature | land"
+            "description": "creature | land | spell"
           },
           "colors": {
             "description": "Color identity: W, U, B, R, G",
@@ -918,6 +957,14 @@
             "allOf": [
               {
                 "$ref": "#/components/schemas/UnitStatsDto"
+              }
+            ]
+          },
+          "spell": {
+            "description": "Spells only (spec 008)",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/SpellStatsDto"
               }
             ]
           }

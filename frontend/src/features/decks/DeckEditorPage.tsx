@@ -42,7 +42,7 @@ export function DeckEditorPage() {
 
   const pool = useMemo(() => {
     const lands = list.filter((c) => c.type === 'land');
-    const creatures = list.filter((c) => c.type === 'creature' && owned?.[c.code]).sort((a, b) => a.manaValue - b.manaValue || a.name.localeCompare(b.name));
+    const creatures = list.filter((c) => c.type !== 'land' && owned?.[c.code]).sort((a, b) => a.manaValue - b.manaValue || a.name.localeCompare(b.name));
     return [...lands, ...creatures];
   }, [list, owned]);
 
@@ -52,7 +52,7 @@ export function DeckEditorPage() {
     .sort((a, b) => Number(a.card.type === 'land') - Number(b.card.type === 'land') || a.card.manaValue - b.card.manaValue);
   const total = deckCards.reduce((s, x) => s + x.qty, 0);
   const lands = deckCards.filter((x) => x.card.type === 'land').reduce((s, x) => s + x.qty, 0);
-  const curve = [1, 2, 3, 4, 5, 6].map((mv) => deckCards.filter((x) => x.card.type === 'creature' && Math.min(x.card.manaValue, 6) === mv).reduce((s, x) => s + x.qty, 0));
+  const curve = [1, 2, 3, 4, 5, 6].map((mv) => deckCards.filter((x) => x.card.type !== 'land' && Math.min(x.card.manaValue, 6) === mv).reduce((s, x) => s + x.qty, 0));
   const maxCurve = Math.max(1, ...curve);
 
   async function save() {

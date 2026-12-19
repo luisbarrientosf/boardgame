@@ -23,12 +23,28 @@ export class UnitStatsDto {
   range: number;
   attack: DiceFormulaDto;
   ability?: UnitAbilityDto;
+  terrain?: TerrainAffinityDto;
+}
+
+export class TerrainAffinityDto {
+  /** plains | forest | sand | river | mountain */
+  type: string;
+  /** attack (+1d4 attacks) | guard (-2 damage taken) | range (+1 range) while standing on it */
+  perk: string;
+}
+
+export class SpellStatsDto {
+  /** damage | destroy | heal | empower | haste | shield */
+  effect: string;
+  dice?: DiceFormulaDto;
+  /** damage only: may also target the enemy Nexus */
+  nexus?: boolean;
 }
 
 export class CardDto {
   code: string;
   name: string;
-  /** creature | land */
+  /** creature | land | spell */
   type: string;
   /** Color identity: W, U, B, R, G */
   colors: string[];
@@ -45,4 +61,6 @@ export class CardDto {
   art: string;
   /** Creatures only: tactics board stats (spec 007) */
   unit?: UnitStatsDto;
+  /** Spells only (spec 008) */
+  spell?: SpellStatsDto;
 }

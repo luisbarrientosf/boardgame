@@ -1,3 +1,4 @@
+import { TerrainMap } from './board-geometry';
 import { CardInstance, DiceRoll, GameState, LogEntry, ManaPool, Phase, Square } from './game-state';
 
 export interface PublicPlayerView {
@@ -29,6 +30,7 @@ export interface GameView {
   opponent: PublicPlayerView;
   log: LogEntry[];
   lastRoll: DiceRoll | null;
+  terrain: TerrainMap | null;
 }
 
 /** Projects the full game state into what one player is allowed to see (hides opponent hand & libraries). */
@@ -63,5 +65,6 @@ export function toPlayerView(state: GameState, viewerId: string, awaitingPlayerI
     opponent: pub(opponent),
     log: state.log.slice(-60),
     lastRoll: state.lastRoll,
+    terrain: state.terrain ?? null,
   };
 }

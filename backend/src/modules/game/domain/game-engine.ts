@@ -1,8 +1,8 @@
 import { randomUUID } from 'crypto';
 import { RuleViolationError } from '../../../shared/domain/domain-error';
 import { shuffle } from '../../../shared/domain/random';
-import { CardDefinition, DiceFormula, FEET_PER_SQUARE, formatDice, parseManaCost, UnitStats } from '../../catalog/domain/card';
-import { BoardPiece, inAttackRange, inBounds, isDeploySquare, key, reachable, sameSq } from './board-geometry';
+import { CardDefinition, DiceFormula, FEET_PER_SQUARE, formatDice, parseManaCost, SpellStats, UnitStats } from '../../catalog/domain/card';
+import { BoardPiece, effectiveRange, generateTerrain, inAttackRange, inBounds, isDeploySquare, key, reachable, sameSq, terrainAt } from './board-geometry';
 import {
   BOARD_SIZE,
   CardInstance,
@@ -57,6 +57,7 @@ export class GameEngine {
         endReason: null,
         log: [],
         lastRoll: null,
+        terrain: generateTerrain(rng),
         version: 0,
         startedAt: Date.now(),
       },
@@ -148,14 +149,37 @@ export class GameEngine {
 
   reachableFor(player: PlayerState, unit: CardInstance): Map<string, number> {
     if (!unit.pos || unit.summoningSick) return new Map();
-    return reachable(unit.pos, player.id, unit.movesLeft, this.pieces());
+    return reachable(unit.pos, player.id, unit.movesLeft, this.pieces(), this.state.terrain, this.unitStats(unit).terrain?.type);
+  }
+
+  /** The unit's terrain perk if it stands on its home terrain (spec 008). */
+  perk(unit: CardInstance): 'attack' | 'guard' | 'range' | null {
+    const home = this.card(unit.code).unit?.terrain;
+    if (!home || !unit.pos) return null;
+    return terrainAt(this.state.terrain, unit.pos) === home.type ? home.perk : null;
+  }
+
+  rangeOf(unit: CardInstance): number {
+    return effectiveRange(this.unitStats(unit).range, this.perk(unit) === 'range');
+  }
+
+  /** Squares a spell in hand can target right now (spec 008). */
+  spellTargets(player: PlayerState, spell: SpellStats): Square[] {
+    const enemy = this.opponentOf(player);
+    if (spell.effect === 'damage' || spell.effect === 'destroy') {
+      const units = this.units(enemy).filter((u) => !u.shielded).map((u) => u.pos!);
+      return spell.effect === 'damage' && spell.nexus ? [enemy.nexus, ...units] : units;
+    }
+    return this.units(player)
+      .filter((u) => !(spell.effect === 'heal' && u.hp >= this.unitStats(u).hp) && !(spell.effect === 'shield' && u.shielded))
+      .map((u) => u.pos!);
   }
 
   /** Enemy squares (units or nexus) this unit can attack right now. */
   targetsFor(player: PlayerState, unit: CardInstance): Square[] {
     if (!unit.pos || unit.summoningSick || unit.attacked) return [];
     const enemy = this.opponentOf(player);
-    const range = this.unitStats(unit).range;
+    const range = this.rangeOf(unit);
     return [enemy.nexus, ...this.units(enemy).map((u) => u.pos!)].filter((s) => inAttackRange(unit.pos!, s, range));
   }
 
@@ -187,14 +211,93 @@ export class GameEngine {
     const inHand = player.hand.find((c) => c.iid === iid);
     if (!inHand) throw new RuleViolationError('Card is not in your hand');
     const def = this.card(inHand.code);
+    if (def.type === 'spell' && def.spell) return this.castSpell(player, inHand, def, def.spell, at);
     if (def.type !== 'creature' || !def.unit) throw new RuleViolationError('Only creatures can be deployed');
     if (!isDeploySquare(player.homeRow, at, DEPLOY_DEPTH)) throw new RuleViolationError('Deploy on your first two rows');
     if (this.occupied(at)) throw new RuleViolationError('That square is occupied');
     this.pay(player, def.manaCost, def.name);
     const card = this.takeFromHand(player, iid, 'creature');
-    Object.assign(card, { pos: at, hp: def.unit.hp, summoningSick: true, movesLeft: 0, attacked: false, abilityUsed: false, bonusDice: [] });
+    Object.assign(card, { pos: at, hp: def.unit.hp, summoningSick: true, movesLeft: 0, attacked: false, abilityUsed: false, bonusDice: [], shielded: false });
     player.battlefield.push(card);
     this.log(player.id, 'cast', `${player.username} deploys ${def.name} (${formatCost(parseManaCost(def.manaCost))})`);
+  }
+
+  private castSpell(player: PlayerState, inHand: CardInstance, def: CardDefinition, spell: SpellStats, at: Square) {
+    const enemy = this.opponentOf(player);
+    if (!this.spellTargets(player, spell).some((s) => sameSq(s, at))) {
+      const shielded = this.units(enemy).some((u) => u.shielded && sameSq(u.pos!, at));
+      throw new RuleViolationError(shielded ? 'That unit is shielded' : `${def.name} cannot target that square`);
+    }
+    this.pay(player, def.manaCost, def.name);
+    player.hand = player.hand.filter((c) => c.iid !== inHand.iid);
+    player.graveyard.push(inHand);
+    const foe = this.units(enemy).find((u) => sameSq(u.pos!, at));
+    const ally = this.units(player).find((u) => sameSq(u.pos!, at));
+    const name = (u: CardInstance) => this.card(u.code).name;
+    const dice = spell.dice ?? { base: 0, count: 0, sides: 4 };
+    const formula = spell.dice ? formatDice(spell.dice) : '';
+    const rollIt = (iid: string) => {
+      const roll = this.roll(dice, []);
+      this.setRoll(player.id, iid, 'spell', formula, roll, at, def.code);
+      return roll;
+    };
+
+    switch (spell.effect) {
+      case 'damage': {
+        if (!foe) {
+          const roll = rollIt(inHand.iid);
+          enemy.life = Math.max(0, enemy.life - roll.total);
+          this.log(player.id, 'spell', `${def.name} hits ${enemy.username}'s Nexus: ${formula} [${roll.rolls.join(', ')}] = ${roll.total} (${enemy.life} HP)`);
+          if (enemy.life <= 0) this.finish(player.id, `${enemy.username}'s Nexus was destroyed`);
+          return;
+        }
+        const roll = rollIt(foe.iid);
+        const dealt = this.damageUnit(enemy, foe, roll.total);
+        this.log(player.id, 'spell', `${def.name} hits ${name(foe)}: ${formula} [${roll.rolls.join(', ')}] = ${dealt} damage`);
+        return;
+      }
+      case 'destroy':
+        this.log(player.id, 'spell', `${def.name} destroys ${name(foe!)}`);
+        this.kill(enemy, foe!);
+        return;
+      case 'heal': {
+        const roll = rollIt(ally!.iid);
+        const before = ally!.hp;
+        ally!.hp = Math.min(this.unitStats(ally!).hp, ally!.hp + roll.total);
+        this.log(player.id, 'spell', `${def.name} heals ${name(ally!)}: ${formula} [${roll.rolls.join(', ')}] → +${ally!.hp - before} HP`);
+        return;
+      }
+      case 'empower':
+        ally!.bonusDice.push({ count: dice.count, sides: dice.sides });
+        this.log(player.id, 'spell', `${def.name}: ${name(ally!)}'s next attack +${formula}`);
+        return;
+      case 'haste': {
+        const roll = rollIt(ally!.iid);
+        ally!.movesLeft += roll.total;
+        this.log(player.id, 'spell', `${def.name}: ${name(ally!)} gains ${roll.total * FEET_PER_SQUARE} ft of movement`);
+        return;
+      }
+      case 'shield':
+        ally!.shielded = true;
+        this.log(player.id, 'spell', `${def.name}: ${name(ally!)} is immune until ${player.username}'s next turn`);
+        return;
+    }
+  }
+
+  /** Applies damage to a unit (shield and guard perk included); returns the damage actually dealt. */
+  private damageUnit(owner: PlayerState, victim: CardInstance, amount: number): number {
+    let dealt = amount;
+    if (victim.shielded) dealt = 0;
+    else if (this.perk(victim) === 'guard') dealt = Math.max(0, amount - 2);
+    victim.hp = Math.max(0, victim.hp - dealt);
+    if (victim.hp <= 0) this.kill(owner, victim);
+    return dealt;
+  }
+
+  private kill(owner: PlayerState, victim: CardInstance) {
+    owner.battlefield = owner.battlefield.filter((c) => c.iid !== victim.iid);
+    owner.graveyard.push({ ...victim, pos: null, hp: 0, bonusDice: [], shielded: false });
+    this.log(owner.id, 'death', `${this.card(victim.code).name} is destroyed`);
   }
 
   private move(player: PlayerState, iid: string, to: Square) {
@@ -214,13 +317,14 @@ export class GameEngine {
     const def = this.card(unit.code);
     if (unit.summoningSick) throw new RuleViolationError(`${def.name} was just deployed and cannot attack yet`);
     if (unit.attacked) throw new RuleViolationError(`${def.name} already attacked this turn`);
-    if (!inAttackRange(unit.pos!, target, def.unit!.range)) throw new RuleViolationError('Target is out of range');
+    if (!inAttackRange(unit.pos!, target, this.rangeOf(unit))) throw new RuleViolationError('Target is out of range');
     const enemy = this.opponentOf(player);
     const victim = this.units(enemy).find((u) => sameSq(u.pos!, target));
     const hitsNexus = sameSq(enemy.nexus, target);
     if (!victim && !hitsNexus) throw new RuleViolationError('There is no enemy there');
 
-    const extra = unit.bonusDice;
+    // Terrain perk: +1d4 while standing on its home terrain (spec 008)
+    const extra = this.perk(unit) === 'attack' ? [...unit.bonusDice, { count: 1, sides: 4 }] : unit.bonusDice;
     const roll = this.roll({ ...def.unit!.attack }, extra);
     unit.attacked = true;
     unit.bonusDice = [];
@@ -234,13 +338,10 @@ export class GameEngine {
       return;
     }
     const vDef = this.card(victim!.code);
-    victim!.hp = Math.max(0, victim!.hp - roll.total);
-    this.log(player.id, 'attack', `${def.name} attacks ${vDef.name}: ${formula} [${roll.rolls.join(', ')}] = ${roll.total} damage`);
-    if (victim!.hp <= 0) {
-      enemy.battlefield = enemy.battlefield.filter((c) => c.iid !== victim!.iid);
-      enemy.graveyard.push({ ...victim!, pos: null, hp: 0, bonusDice: [] });
-      this.log(enemy.id, 'death', `${vDef.name} is destroyed`);
-    }
+    const note = victim!.shielded ? ' (shielded)' : this.perk(victim!) === 'guard' ? ' (−2 terrain guard)' : '';
+    const dealt = roll.total - (victim!.shielded ? roll.total : this.perk(victim!) === 'guard' ? Math.min(2, roll.total) : 0);
+    this.log(player.id, 'attack', `${def.name} attacks ${vDef.name}: ${formula} [${roll.rolls.join(', ')}] = ${dealt} damage${note}`);
+    this.damageUnit(enemy, victim!, roll.total);
   }
 
   private useAbility(player: PlayerState, iid: string) {
@@ -286,6 +387,7 @@ export class GameEngine {
       c.attacked = false;
       c.abilityUsed = false;
       c.bonusDice = [];
+      c.shielded = false;
       c.movesLeft = Math.floor(this.unitStats(c).speed / FEET_PER_SQUARE);
     }
     this.log(next.id, 'turn', `Turn ${this.state.turn} — ${next.username}`);
@@ -315,8 +417,16 @@ export class GameEngine {
     return { rolls, base: dice.base, total: dice.base + rolls.reduce((a, b) => a + b, 0) };
   }
 
-  private setRoll(playerId: string, iid: string, kind: 'attack' | 'heal' | 'empower_move', formula: string, roll: { rolls: number[]; base: number; total: number }, target?: Square) {
-    this.state.lastRoll = { seq: (this.state.lastRoll?.seq ?? 0) + 1, playerId, iid, kind, formula, ...roll, ...(target ? { target } : {}) };
+  private setRoll(
+    playerId: string,
+    iid: string,
+    kind: 'attack' | 'heal' | 'empower_move' | 'spell',
+    formula: string,
+    roll: { rolls: number[]; base: number; total: number },
+    target?: Square,
+    spell?: string,
+  ) {
+    this.state.lastRoll = { seq: (this.state.lastRoll?.seq ?? 0) + 1, playerId, iid, kind, formula, ...roll, ...(target ? { target } : {}), ...(spell ? { spell } : {}) };
   }
 
   private untappedLands(player: PlayerState) {
@@ -339,7 +449,7 @@ export class GameEngine {
     return unit;
   }
 
-  private takeFromHand(player: PlayerState, iid: string, type: 'land' | 'creature'): CardInstance {
+  private takeFromHand(player: PlayerState, iid: string, type: 'land' | 'creature' | 'spell'): CardInstance {
     const index = player.hand.findIndex((c) => c.iid === iid);
     if (index < 0) throw new RuleViolationError('Card is not in your hand');
     if (this.card(player.hand[index].code).type !== type) throw new RuleViolationError(`That card is not a ${type}`);

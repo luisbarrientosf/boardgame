@@ -3,7 +3,7 @@
 > Resume protocol: read this file, then the spec of the next item. Update this file at the end of every
 > checkpoint (or run `/checkpoint` in Claude Code). Each checkpoint = one commit on `dev`.
 
-## Current status: tactics board (spec 007) ready to try on branch `feature/tactics-board` ✅
+## Current status: tactics board (specs 007 + 008: spells, terrain) ready to try on branch `feature/tactics-board` ✅
 
 ## Checkpoints
 
@@ -23,11 +23,13 @@
 | 12 | 2026-12-19 | Move/Attack buttons on a unit's large card (pick the square with an arrow), lands dropped on the board fly to the lands zone, opponent attack arrows, releasing a unit on its own square does nothing, live "grab" hint so the opponent sees which unit you hold and where you aim (`game:grab`) | done — vs-bot games in 2D and 3D plus a two-player browser check of the grab hint |
 | 13 | 2026-12-19 | Natural glare on the large card, hand cards stay in the hand with an arrow while played (others fade), no enemy card popping up after an attack, upright token art in 3D, slower bot pacing per action | done — vs-bot games in 2D and 3D in headless Chrome |
 | 14 | 2026-12-19 | Tokens show attack and HP numbers; speed rebalanced to 1–3 squares per turn (luis: 1–2 normal, up to 3), empower movement is a d2 coin (3D coin in the dice overlay) | done — 50 bot-vs-bot games, all end by Nexus, ~27.6 turns on average (was ~12.5) |
+| 15 | 2026-12-19 | Spent units look dull / units with actions keep the bright border; pack cards tilt + glare face down; NEW tag on cards you did not own | done — checked in headless Chrome |
+| 16 | 2026-12-19 | **Spells, diamond movement and terrain** (spec 008): 4-direction movement (diamond reach), random point-symmetric terrain (plains / forest / sand / river / mountain) with movement costs and a first-step rule, terrain affinity on 22 creatures (5 new), 21 spells (damage, destroy, heal, empower, haste, shield), starter decks with 5 spells, bot v3 casts spells, 2D/3D terrain tiles and props, cast by dragging a spell onto its target or with Cast | done — 50 bot-vs-bot games without rejected actions (~39 turns, 45/50 end by Nexus); spell drag-and-cast and diamond reach checked in 2D and 3D |
 
 ## Next steps (suggested order)
 
 1. **Feedback round with luis** on the tactics board (balance of speed/range/dice, Nexus HP, deploy rules), then merge `feature/tactics-board` into `dev`.
-2. **More abilities** (spec first): targeted heals, area attacks, line-of-sight for ranged units, terrain squares.
+2. **More abilities** (spec first): area attacks, line-of-sight for ranged units, terrain-shaping spells. Games got longer with terrain (~39 turns): consider faster units or a smaller Nexus if luis finds them slow.
 3. **Retaliation / reactions** on the opponent's turn (needs a priority model).
 4. **Hardening** (see `security.md` backlog): refresh tokens in httpOnly cookies, rate limits on sockets, email verification.
 5. **Tests**: domain unit tests for `game-engine.ts` and `mana.ts` first (pure functions, highest value), then API e2e.
@@ -36,7 +38,7 @@
 
 ## Known limitations (MVP by design)
 
-- Abilities are simple self-targeted dice effects; creatures only (plus basic lands).
+- Abilities are simple self-targeted dice effects; spells are single-target with no range limit.
 - Only the active player acts; ranged attacks ignore line of sight; no retaliation.
 - No hand-size limit or mulligan.
 - One backend instance (live games are in memory, snapshotted to Mongo after every action and restored on restart).

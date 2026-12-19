@@ -28,7 +28,7 @@ Single main phase. Turn start: untap lands, reset every unit's movement/attack/a
 During your turn, in any order:
 - **Play a land** (one per turn), **tap a land** for mana (auto-paid otherwise).
 - **Cast** a creature onto an empty deploy square (`cast {iid, x, y}`). It cannot act this turn (deploy sickness).
-- **Move** (`move {iid, x, y}`): any number of times while it has movement left. Path cost = shortest 8-direction path
+- **Move** (`move {iid, x, y}`): any number of times while it has movement left. (Spec 008: now 4 directions + terrain costs.) Path cost = shortest 8-direction path
   (D&D: diagonals cost 1). You may pass through allies, never through enemies or a Nexus; you must end on an empty square.
 - **Attack** (`attack {iid, x, y}`): once per turn per unit, target an enemy unit or the enemy Nexus in range.
   Damage = base + dice (+ empower dice). No retaliation. A unit at 0 HP goes to the graveyard.
