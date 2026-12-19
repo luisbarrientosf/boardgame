@@ -5,7 +5,7 @@ import { useEffect, useMemo, useRef, useState, type ComponentProps } from 'react
 import * as THREE from 'three';
 import type { Card, CardInstance, DiceRoll, GameView, Square } from '../../shared/api/types';
 import { attackLabel, inAttackRange, isDeploySquare, key, reachable, SIZE, type BoardPiece, type UnitOrder } from '../../shared/game/board';
-import { boardPicker, UnitTooltip, type FoeArrow } from './TacticsBoard';
+import { ALL_SQUARES, boardPicker, UnitTooltip, type FoeArrow } from './TacticsBoard';
 import type { FoeGrab } from './useGame';
 
 /**
@@ -13,6 +13,11 @@ import type { FoeGrab } from './useGame';
  * it reads from the event system, which changes once after mount and drops labels created in the first frame.
  */
 const htmlLayer: { current: HTMLDivElement | null } = { current: null };
+// Stable ref callback that never clears the layer: an inline callback is re-run (null, then the element) on every
+// render, and a label rendered in between would attach somewhere else and later fail to detach.
+const setHtmlLayer = (el: HTMLDivElement | null) => {
+  if (el) htmlLayer.current = el;
+};
 function Html(props: ComponentProps<typeof DreiHtml>) {
   return <DreiHtml portal={htmlLayer as React.RefObject<HTMLElement>} {...props} />;
 }
@@ -117,12 +122,11 @@ export default function Board3D(props: Props) {
   useEffect(() => {
     if (!drag) return;
     const valid = [...reach.keys(), ...targets];
-    const strict = drag.order ? 0.75 : undefined;
-    // The unit's own square competes too: hovering it means "put it back", never "nearest valid square".
-    const home = dragUnit?.pos ? key(dragUnit.pos) : null;
+    // Only the square under the pointer counts (its own square or an illegal one means "no target").
+    const validSet = new Set(valid);
     const pick = (x: number, y: number) => {
-      const k = snap(x, y, home ? [...valid, home] : valid, strict);
-      return k === home ? null : k;
+      const k = snap(x, y, ALL_SQUARES, 0.75);
+      return k && validSet.has(k) ? k : null;
     };
     const move = (e: PointerEvent) => {
       const over = pick(e.clientX, e.clientY);
@@ -241,7 +245,7 @@ export default function Board3D(props: Props) {
 
   return (
     <div className="relative h-full w-full">
-      <div ref={(el) => { htmlLayer.current = el; }} className="pointer-events-none absolute inset-0 z-10 overflow-visible" />
+      <div ref={setHtmlLayer} className="pointer-events-none absolute inset-0 z-10 overflow-visible" />
       <Canvas shadows dpr={[1, 2]} camera={{ fov: 38, position: [0, 11, 9.5] }} gl={{ antialias: true }} onPointerMissed={() => setHover(null)}>
         <CameraRig picker={picker} />
         <color attach="background" args={['#0a0a0a']} />

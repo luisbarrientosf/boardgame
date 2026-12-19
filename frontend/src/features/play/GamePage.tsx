@@ -14,7 +14,7 @@ import { shake, useHit } from '../../shared/ui/fx';
 import { Button, Spinner } from '../../shared/ui/primitives';
 import { toast } from '../../shared/ui/toast';
 import { GameLog, LandsPanel, OpponentHand, PlayerBox, TurnTracker } from './board';
-import { DiceTray, nearestCell, TacticsBoard, type FoeArrow } from './TacticsBoard';
+import { cellUnderPointer, DiceTray, TacticsBoard, type FoeArrow } from './TacticsBoard';
 import { ArrowsLayer } from './ArrowsLayer';
 import { useDelayedGame, useGame, useGrab } from './useGame';
 
@@ -184,7 +184,7 @@ export function GamePage() {
   };
   placingApi.current = {
     // Click-to-place is strict: the pointer must be on (or right next to) a free deploy square.
-    snap: (p) => nearestCell(p.x, p.y, freeDeploySquares(), 0.75)?.key ?? null,
+    snap: (p) => cellUnderPointer(p.x, p.y, freeDeploySquares())?.key ?? null,
     commit: (c, k) => {
       const [x, y] = k.split(',').map(Number);
       deploy(c, { x, y });
@@ -199,7 +199,7 @@ export function GamePage() {
       return;
     }
     if (!myAction || cards[c.code].type !== 'creature') return;
-    const snap = nearestCell(point.x, point.y, freeDeploySquares())?.key ?? null;
+    const snap = cellUnderPointer(point.x, point.y, freeDeploySquares())?.key ?? null;
     setDeploySnap((cur) => (cur === snap ? cur : snap));
   };
   /** Play a land: the card flies from `from` into your lands zone (it never occupies a square). */
@@ -214,7 +214,7 @@ export function GamePage() {
     if (!myAction) return toast('Wait for your turn', 'info');
     const def = cards[c.code];
     if (def.type === 'creature') {
-      const snap = nearestCell(point.x, point.y, freeDeploySquares())?.key;
+      const snap = cellUnderPointer(point.x, point.y, freeDeploySquares())?.key;
       if (!snap) return;
       const [x, y] = snap.split(',').map(Number);
       return deploy(c, { x, y });

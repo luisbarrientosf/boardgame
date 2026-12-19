@@ -67,6 +67,19 @@ export const boardPicker: { current: ((px: number, py: number, valid: Iterable<s
  * Valid square closest to the pointer while it is over the board (with a small margin),
  * so drag previews snap to the nearest legal destination.
  */
+/** Every square of the board, as keys */
+export const ALL_SQUARES: string[] = Array.from({ length: SIZE * SIZE }, (_, i) => `${i % SIZE},${Math.floor(i / SIZE)}`);
+
+/**
+ * The square under the pointer, only if it is one of `valid` (no snapping to another square).
+ * Used by every drag/aim so the arrow points at the square under the cursor, or at nothing.
+ */
+export function cellUnderPointer(px: number, py: number, valid: Iterable<string>): SnappedCell | null {
+  const set = valid instanceof Set ? (valid as Set<string>) : new Set(valid);
+  const hit = nearestCell(px, py, ALL_SQUARES, 0.75);
+  return hit && set.has(hit.key) ? hit : null;
+}
+
 export function nearestCell(px: number, py: number, valid: Iterable<string>, maxCells?: number): SnappedCell | null {
   if (boardPicker.current) {
     const k = boardPicker.current(px, py, valid, maxCells);
@@ -158,14 +171,9 @@ export function TacticsBoard({ game, cards, myAction, deployHint, deployPreview,
   useEffect(() => {
     if (!drag) return;
     const valid = [...reach.keys(), ...targets];
-    // Orders are strict: the pointer must be on a valid square; a drag snaps to the nearest one.
-    const strict = drag.order ? 0.75 : undefined;
-    // The unit's own square competes too: hovering it means "put it back", never "nearest valid square".
-    const home = dragUnit?.pos ? key(dragUnit.pos) : null;
-    const pick = (x: number, y: number) => {
-      const snap = nearestCell(x, y, home ? [...valid, home] : valid, strict);
-      return snap && snap.key !== home ? snap : null;
-    };
+    // Only the square under the pointer counts (its own square or an illegal one means "no target").
+    const validSet = new Set(valid);
+    const pick = (x: number, y: number) => cellUnderPointer(x, y, validSet);
     const onMoveEvt = (e: PointerEvent) => {
       const snap = pick(e.clientX, e.clientY);
       setDrag(

@@ -65,7 +65,8 @@ Enemy Nexus reaches 0 HP, opponent cannot draw, or opponent concedes.
   and shatters; a destroyed Nexus explodes before the game-over dialog.
 - Ending a drag or an order never opens the card of the token under the pointer.
 - The browser context menu is disabled in the game; right click cancels "Play" placement and Move/Attack orders (like Esc).
-- Releasing a dragged unit over its own square does nothing (no snapping to the nearest valid square).
+- Every drag/aim (hand cards, unit moves/attacks, Play, Move/Attack orders) targets only the square under the pointer:
+  if that square is not legal (or is the unit's own square) the arrow stays yellow/grey and releasing does nothing.
 - The large card of one of your units shows "Move" and "Attack" when they are possible. Picking one leaves an arrow
   from the unit to the pointer: click a highlighted square to move / a target to attack; any other click (or Esc) cancels.
 - Lands can also be dropped anywhere on the board: they fly into your lands zone (they never take a square).
