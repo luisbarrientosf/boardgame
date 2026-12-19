@@ -191,6 +191,12 @@ export function GamePage() {
     if (!freeDeploySquares().length) return { actions: [], note: 'Your first two rows are full.' };
     return { actions: [{ label: 'Play', run: () => setPlacing(c), variant: 'success' }], note: null };
   };
+  /** Large view of a hand card; the rest of the hand is shown below and ← / → browse it. */
+  const openHandPreview = (i: number) => {
+    const hand = game.you.hand;
+    const p = previewFor(hand[i]);
+    openPreview(cards[hand[i].code], p.actions, p.note, { cards: hand.map((c) => cards[c.code]), index: i, resolve: (j) => previewFor(hand[j]) });
+  };
   const freeDeploySquares = () => {
     const out: string[] = [];
     for (let x = 0; x < 9; x++) for (let y = 0; y < 9; y++) if (isDeploySquare(game.you.homeRow, { x, y }) && !occupied.has(key({ x, y }))) out.push(key({ x, y }));
@@ -392,7 +398,7 @@ export function GamePage() {
                   card={cards[c.code]}
                   rotate={(i - (game.you.hand.length - 1) / 2) * 2}
                   highlight={handHighlight(c)}
-                  preview={() => previewFor(c)}
+                  onOpen={() => openHandPreview(i)}
                   active={carried?.iid === c.iid}
                   dimmed={!!carried && carried.iid !== c.iid}
                   onDragChange={(d) => setDragging(d ? c : null)}
@@ -487,7 +493,8 @@ interface HandCardProps {
   card: Card;
   rotate: number;
   highlight: Highlight;
-  preview: () => { actions: PreviewAction[]; note: string | null };
+  /** Open the large preview (with the rest of the hand) */
+  onOpen: () => void;
   /** This card is being played (dragged or "Play" pressed): it stays lifted in the hand */
   active: boolean;
   /** Another card is being played: fade this one */
@@ -506,7 +513,7 @@ const HAND_DRAG_THRESHOLD = 6;
  * A card in your hand. Pressing and dragging does not move the card: it stays (lifted) in the hand while an
  * arrow points at where it will be played, like "Play" in the preview. A press without movement opens the preview.
  */
-function HandCard({ instance, card, rotate, highlight, preview, active, dimmed, onDragChange, onDragMove, hidden, onDrop }: HandCardProps) {
+function HandCard({ instance, card, rotate, highlight, onOpen, active, dimmed, onDragChange, onDragMove, hidden, onDrop }: HandCardProps) {
   const press = (e: React.PointerEvent) => {
     if (e.button !== 0) return;
     e.preventDefault();
@@ -526,10 +533,7 @@ function HandCard({ instance, card, rotate, highlight, preview, active, dimmed, 
       window.removeEventListener('pointerup', up);
       window.removeEventListener('pointercancel', cancel);
       document.body.style.cursor = '';
-      if (!dragging) {
-        const p = preview();
-        return openPreview(card, p.actions, p.note);
-      }
+      if (!dragging) return onOpen();
       onDragChange(false);
       onDrop({ x: ev.clientX, y: ev.clientY });
     };

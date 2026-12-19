@@ -13,23 +13,43 @@ export interface PreviewAction {
   run: () => void;
   variant?: 'primary' | 'ghost' | 'danger' | 'success';
 }
+/** Browse a set of cards (your hand) from the large view: thumbnails below, ← / → to switch. */
+export interface PreviewNav {
+  cards: Card[];
+  index: number;
+  /** Actions and note for the card at `i`, computed when it is shown */
+  resolve: (i: number) => { actions: PreviewAction[]; note: string | null };
+}
+
 interface PreviewState {
   card: Card | null;
   actions: PreviewAction[];
   /** Discreet note, e.g. why the card cannot be played right now */
   note: string | null;
-  open: (card: Card, actions?: PreviewAction[], note?: string | null) => void;
+  nav: PreviewNav | null;
+  open: (card: Card, actions?: PreviewAction[], note?: string | null, nav?: PreviewNav | null) => void;
+  /** Show another card of the nav set */
+  go: (i: number) => void;
   close: () => void;
 }
 
-export const usePreview = create<PreviewState>((set) => ({
+export const usePreview = create<PreviewState>((set, get) => ({
   card: null,
   actions: [],
   note: null,
-  open: (card, actions = [], note = null) => set({ card, actions, note }),
-  close: () => set({ card: null, actions: [], note: null }),
+  nav: null,
+  open: (card, actions = [], note = null, nav = null) => set({ card, actions, note, nav }),
+  go: (i) => {
+    const nav = get().nav;
+    if (!nav || !nav.cards.length) return;
+    const index = (i + nav.cards.length) % nav.cards.length;
+    const { actions, note } = nav.resolve(index);
+    set({ card: nav.cards[index], actions, note, nav: { ...nav, index } });
+  },
+  close: () => set({ card: null, actions: [], note: null, nav: null }),
 }));
-export const openPreview = (card: Card, actions?: PreviewAction[], note?: string | null) => usePreview.getState().open(card, actions, note);
+export const openPreview = (card: Card, actions?: PreviewAction[], note?: string | null, nav?: PreviewNav | null) =>
+  usePreview.getState().open(card, actions, note, nav);
 
 /** Large card that tilts toward the pointer, with a glare that follows it. */
 function TiltCard({ card }: { card: Card }) {
@@ -48,9 +68,20 @@ const ABILITY_HELP = {
 
 /** Large card view. Mounted once at the app root. */
 export function CardPreview() {
-  const { card, actions, note, close } = usePreview();
+  const { card, actions, note, nav, go, close } = usePreview();
   useEffect(() => {
-    const onKey = (e: KeyboardEvent) => e.key === 'Escape' && close();
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') close();
+      const n = usePreview.getState().nav;
+      if (!n || !usePreview.getState().card) return;
+      if (e.key === 'ArrowRight') {
+        e.preventDefault();
+        go(n.index + 1);
+      } else if (e.key === 'ArrowLeft') {
+        e.preventDefault();
+        go(n.index - 1);
+      }
+    };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
   }, [close]);
@@ -63,7 +94,7 @@ export function CardPreview() {
           animate={{ opacity: 1 }}
           exit={{ opacity: 0 }}
           onClick={close}
-          className="fixed inset-0 z-[60] grid place-items-center bg-black/75 p-4 backdrop-blur-sm"
+          className={`fixed inset-0 z-[60] grid place-items-center bg-black/75 p-4 backdrop-blur-sm ${nav && nav.cards.length > 1 ? 'pb-36' : ''}`}
         >
           <motion.div
             initial={{ scale: 0.6, y: 40 }}
@@ -73,7 +104,29 @@ export function CardPreview() {
             onClick={(e) => e.stopPropagation()}
             className="flex flex-col items-center gap-5 md:flex-row md:items-start"
           >
-            <TiltCard card={card} />
+            <div className="relative">
+              <motion.div key={nav ? nav.index : 'single'} initial={nav ? { opacity: 0, x: 24 } : false} animate={{ opacity: 1, x: 0 }} transition={{ duration: 0.18 }}>
+                <TiltCard card={card} />
+              </motion.div>
+              {nav && nav.cards.length > 1 && (
+                <>
+                  <button
+                    aria-label="Previous card"
+                    onClick={() => go(nav.index - 1)}
+                    className="absolute -left-12 top-1/2 grid h-10 w-10 -translate-y-1/2 place-items-center rounded-full bg-neutral-900/90 text-xl text-neutral-200 ring-1 ring-neutral-700 hover:bg-neutral-800"
+                  >
+                    ‹
+                  </button>
+                  <button
+                    aria-label="Next card"
+                    onClick={() => go(nav.index + 1)}
+                    className="absolute -right-12 top-1/2 grid h-10 w-10 -translate-y-1/2 place-items-center rounded-full bg-neutral-900/90 text-xl text-neutral-200 ring-1 ring-neutral-700 hover:bg-neutral-800"
+                  >
+                    ›
+                  </button>
+                </>
+              )}
+            </div>
             <div className="max-w-xs space-y-3 text-sm text-neutral-300">
               <h3 className={`font-display text-2xl ${COLOR_META[card.colors[0] ?? 'W'].accent}`}>{card.name}</h3>
               <p className="text-neutral-400">
@@ -121,6 +174,28 @@ export function CardPreview() {
               </div>
             </div>
           </motion.div>
+          {nav && nav.cards.length > 1 && (
+            <motion.div
+              initial={{ y: 40, opacity: 0 }}
+              animate={{ y: 0, opacity: 1 }}
+              onClick={(e) => e.stopPropagation()}
+              className="fixed inset-x-0 bottom-2 flex justify-center gap-1.5 px-4"
+              data-preview-hand
+            >
+              {nav.cards.map((c, i) => (
+                <motion.button
+                  key={i}
+                  onClick={() => go(i)}
+                  animate={{ y: i === nav.index ? -10 : 0, opacity: i === nav.index ? 1 : 0.55 }}
+                  whileHover={{ y: -8, opacity: 1 }}
+                  className={`rounded-[0.6rem] ${i === nav.index ? 'ring-2 ring-amber-200 shadow-[0_0_16px_rgb(253_230_138/0.5)]' : ''}`}
+                  aria-label={c.name}
+                >
+                  <CardView card={c} size="sm" preview={false} hover={false} />
+                </motion.button>
+              ))}
+            </motion.div>
+          )}
         </motion.div>
       )}
     </AnimatePresence>
