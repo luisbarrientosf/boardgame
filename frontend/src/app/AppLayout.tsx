@@ -14,6 +14,17 @@ export function RequireAuth() {
   useEffect(() => {
     if (token) load().catch(() => setError(true));
   }, [token, load]);
+  // Keep card data fresh after server updates (balance changes) without a hard reload
+  useEffect(() => {
+    if (token && useCatalog.getState().loaded) useCatalog.getState().refresh().catch(() => undefined);
+  }, [token, location.pathname]);
+  useEffect(() => {
+    const onFocus = () => {
+      if (useCatalog.getState().loaded) useCatalog.getState().refresh().catch(() => undefined);
+    };
+    window.addEventListener('focus', onFocus);
+    return () => window.removeEventListener('focus', onFocus);
+  }, []);
   if (!token) return <Navigate to="/login" replace state={{ from: location.pathname }} />;
   if (error) return <div className="grid min-h-screen place-items-center text-red-400">Cannot reach the server. Is the backend running?</div>;
   if (!loaded) return <div className="grid min-h-screen place-items-center"><Spinner label="Shuffling the cards…" /></div>;
