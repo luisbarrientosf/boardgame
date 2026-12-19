@@ -309,13 +309,10 @@ export default function Board3D(props: Props) {
         {dragUnit && ghostKey && (
           <>
             <GhostToken card={cards[dragUnit.code]} at={toWorld({ x: Number(ghostKey.split(',')[0]), y: Number(ghostKey.split(',')[1]) })} attack={targets.has(ghostKey)} />
-            <Line
-              points={[toWorld(dragUnit.pos!).setY(0.35), toWorld({ x: Number(ghostKey.split(',')[0]), y: Number(ghostKey.split(',')[1]) }).setY(0.35)]}
+            <ArcArrow3D
+              from={toWorld(dragUnit.pos!)}
+              to={toWorld({ x: Number(ghostKey.split(',')[0]), y: Number(ghostKey.split(',')[1]) })}
               color={targets.has(ghostKey) ? '#ef4444' : '#34d399'}
-              lineWidth={3}
-              dashed
-              dashSize={0.18}
-              gapSize={0.12}
             />
           </>
         )}
@@ -323,16 +320,16 @@ export default function Board3D(props: Props) {
         {(() => {
           const held = foeGrab ? foeUnits.find((u) => u.iid === foeGrab.iid) : undefined;
           if (!held || !foeGrab?.over) return null;
-          return <Line points={[toWorld(held.pos!).setY(0.6), toWorld(foeGrab.over).setY(0.35)]} color="#fb923c" lineWidth={3} dashed dashSize={0.18} gapSize={0.12} />;
+          return <ArcArrow3D from={toWorld(held.pos!)} to={toWorld(foeGrab.over)} color="#fb923c" dashed />;
         })()}
         {/* Opponent attack being rolled */}
         {(() => {
           const attacker = foeArrow ? foeUnits.find((u) => u.iid === foeArrow.iid) : undefined;
-          return attacker ? <AttackArrow3D key={foeArrow!.seq} from={toWorld(attacker.pos!)} to={toWorld(foeArrow!.target)} /> : null;
+          return attacker ? <ArcArrow3D key={foeArrow!.seq} from={toWorld(attacker.pos!)} to={toWorld(foeArrow!.target)} color="#f43f5e" width={5} ring /> : null;
         })()}
-        {/* Order picked from the card preview, pointer not on a valid square yet: aim line to the pointer */}
-        {dragUnit && drag?.order && !ghostKey && drag.aim && (
-          <Line points={[toWorld(dragUnit.pos!).setY(0.35), drag.aim.clone().setY(0.35)]} color="#fbbf24" lineWidth={3} dashed dashSize={0.18} gapSize={0.12} />
+        {/* Dragging or aiming at no legal square yet: amber arc to the pointer */}
+        {dragUnit && drag?.moved && !ghostKey && drag.aim && (
+          <ArcArrow3D from={toWorld(dragUnit.pos!)} to={drag.aim} color="#fbbf24" dashed />
         )}
         {deployPreview && <GhostToken card={deployPreview.card} at={toWorld({ x: Number(deployPreview.key.split(',')[0]), y: Number(deployPreview.key.split(',')[1]) })} attack={false} />}
 
@@ -781,38 +778,45 @@ function DeathFx3D({ card, at, lethal, onDone }: { card: Card; at: THREE.Vector3
 
 export type { DiceRoll };
 
-/** Arched red arrow from an attacker to its target (opponent attacks), with a pulsing ring on the target. */
-function AttackArrow3D({ from, to }: { from: THREE.Vector3; to: THREE.Vector3 }) {
+/**
+ * Curved arrow on the table (like the curved arrows of the 2D board): a bezier bent sideways and slightly up,
+ * an arrowhead on the target and, optionally, a pulsing ring around the target square.
+ */
+function ArcArrow3D({ from, to, color, width = 4, ring = false, dashed = false }: { from: THREE.Vector3; to: THREE.Vector3; color: string; width?: number; ring?: boolean; dashed?: boolean }) {
   const { points, tip, dir } = useMemo(() => {
     const a = from.clone().setY(0.45);
-    const b = to.clone().setY(0.45);
-    const mid = a.clone().lerp(b, 0.5).setY(0.45 + Math.min(1.6, a.distanceTo(b) * 0.35));
+    const b = to.clone().setY(0.4);
+    // Bend sideways (perpendicular on the table) and a little upward, so the curve reads from the camera above
+    const d = a.distanceTo(b);
+    const side = new THREE.Vector3(-(b.z - a.z), 0, b.x - a.x).normalize().multiplyScalar(Math.min(1.4, 0.25 + d * 0.28));
+    const mid = a.clone().lerp(b, 0.5).add(side).setY(0.45 + Math.min(0.9, 0.2 + d * 0.15));
     const curve = new THREE.QuadraticBezierCurve3(a, mid, b);
     const pts = curve.getPoints(32);
     const end = pts[pts.length - 1];
     const before = pts[pts.length - 3];
     return { points: pts.slice(0, -2), tip: end, dir: end.clone().sub(before).normalize() };
   }, [from.x, from.z, to.x, to.z]); // eslint-disable-line react-hooks/exhaustive-deps
-  const ring = useRef<THREE.Mesh>(null);
+  const ringRef = useRef<THREE.Mesh>(null);
   const cone = useRef<THREE.Mesh>(null);
   useEffect(() => {
     cone.current?.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), dir);
   }, [dir]);
   useFrame(({ clock }) => {
-    const t = clock.getElapsedTime();
-    if (ring.current) ring.current.scale.setScalar(1 + 0.15 * Math.sin(t * 8));
+    if (ringRef.current) ringRef.current.scale.setScalar(1 + 0.15 * Math.sin(clock.getElapsedTime() * 8));
   });
   return (
     <group>
-      <Line points={points} color="#f43f5e" lineWidth={5} transparent opacity={0.9} />
+      <Line points={points} color={color} lineWidth={width} transparent opacity={0.92} dashed={dashed} dashSize={0.2} gapSize={0.1} />
       <mesh ref={cone} position={tip}>
-        <coneGeometry args={[0.16, 0.38, 16]} />
-        <meshBasicMaterial color="#f43f5e" />
+        <coneGeometry args={[0.15, 0.34, 16]} />
+        <meshBasicMaterial color={color} />
       </mesh>
-      <mesh ref={ring} position={[to.x, 0.02, to.z]} rotation={[-Math.PI / 2, 0, 0]}>
-        <ringGeometry args={[0.36, 0.46, 40]} />
-        <meshBasicMaterial color="#fb7185" transparent opacity={0.85} />
-      </mesh>
+      {ring && (
+        <mesh ref={ringRef} position={[to.x, 0.02, to.z]} rotation={[-Math.PI / 2, 0, 0]}>
+          <ringGeometry args={[0.36, 0.46, 40]} />
+          <meshBasicMaterial color={color} transparent opacity={0.8} />
+        </mesh>
+      )}
     </group>
   );
 }
