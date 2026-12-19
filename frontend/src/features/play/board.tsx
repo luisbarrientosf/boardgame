@@ -194,22 +194,61 @@ export function TurnTracker({ turn, mine, name }: { turn: number; mine: boolean;
   );
 }
 
-const LOG_ICON: Record<string, string> = { turn: '⏳', land: '🌄', mana: '💧', cast: '✨', move: '👣', ability: '🎲', attack: '⚔️', block: '🛡️', damage: '💥', death: '💀', draw: '🂠', phase: '➡️', end: '🏆' };
+const LOG_ICON: Record<string, string> = { turn: '⏳', land: '🌄', mana: '💧', cast: '✨', move: '👣', ability: '🎲', attack: '⚔️', block: '🛡️', damage: '💥', death: '💀', draw: '🂠', phase: '➡️', end: '🏆', spell: '🔮' };
 
 export function GameLog({ log, youId }: { log: LogEntry[]; youId: string }) {
   const ref = useRef<HTMLUListElement>(null);
+  /** Follow new entries while the reader is at the bottom; stop following while they scroll up to read */
+  const atBottom = useRef(true);
+  const [unread, setUnread] = useState(0);
+  const lastSeq = log.at(-1)?.seq ?? 0;
+  const seenSeq = useRef(lastSeq);
+  const toBottom = (smooth = true) => {
+    const el = ref.current;
+    if (el) el.scrollTo({ top: el.scrollHeight, behavior: smooth ? 'smooth' : 'auto' });
+    atBottom.current = true;
+    setUnread(0);
+  };
   useEffect(() => {
-    ref.current?.scrollTo({ top: ref.current.scrollHeight, behavior: 'smooth' });
-  }, [log.length]);
+    // Keyed on the last entry's seq (the log is capped, so its length stops changing once full)
+    const fresh = lastSeq - seenSeq.current;
+    seenSeq.current = lastSeq;
+    if (fresh <= 0) return;
+    if (atBottom.current) toBottom();
+    else setUnread((n) => n + fresh);
+  }, [lastSeq]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => toBottom(false), []); // eslint-disable-line react-hooks/exhaustive-deps
+  const lastTop = useRef(0);
+  const onScroll = () => {
+    const el = ref.current;
+    if (!el) return;
+    // Only a scroll up (the reader) stops following; our own smooth scrolling only goes down
+    if (el.scrollHeight - el.scrollTop - el.clientHeight < 24) {
+      atBottom.current = true;
+      setUnread(0);
+    } else if (el.scrollTop < lastTop.current - 2) atBottom.current = false;
+    lastTop.current = el.scrollTop;
+  };
   return (
-    <ul ref={ref} className="h-full space-y-1 overflow-y-auto p-3 text-xs">
-      {log.map((l) => (
-        <motion.li key={l.seq} initial={{ opacity: 0, x: 10 }} animate={{ opacity: 1, x: 0 }} className={`rounded px-2 py-1 ${l.playerId === youId ? 'bg-sky-500/10 text-sky-200' : l.playerId ? 'bg-rose-500/10 text-rose-200' : 'bg-white/5 text-amber-200'}`}>
-          <span className="mr-1">{LOG_ICON[l.type] ?? '•'}</span>
-          {l.message}
-        </motion.li>
-      ))}
-    </ul>
+    <div className="relative h-full">
+      <ul ref={ref} onScroll={onScroll} className="h-full space-y-1 overflow-y-auto p-3 text-xs">
+        {log.map((l) => (
+          <motion.li key={l.seq} initial={{ opacity: 0, x: 10 }} animate={{ opacity: 1, x: 0 }} className={`rounded px-2 py-1 ${l.playerId === youId ? 'bg-sky-500/10 text-sky-200' : l.playerId ? 'bg-rose-500/10 text-rose-200' : 'bg-white/5 text-amber-200'}`}>
+            <span className="mr-1">{LOG_ICON[l.type] ?? '•'}</span>
+            {l.message}
+          </motion.li>
+        ))}
+      </ul>
+      {unread > 0 && (
+        <button
+          type="button"
+          onClick={() => toBottom()}
+          className="absolute bottom-2 left-1/2 -translate-x-1/2 rounded-full bg-amber-400 px-3 py-1 text-[11px] font-bold text-neutral-950 shadow-lg hover:bg-amber-300"
+        >
+          ↓ {unread} new
+        </button>
+      )}
+    </div>
   );
 }
 
