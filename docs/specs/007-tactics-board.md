@@ -61,6 +61,7 @@ Enemy Nexus reaches 0 HP, opponent cannot draw, or opponent concedes.
 - On your turn, each of your units shows whether it still has something to do: a bright border while it can still move, attack or use an affordable, unused ability; once nothing is left (or it is summoning sick) the token turns dull (faded and desaturated in 2D, darkened art in 3D).
 - Large view of a hand card: the rest of your hand is shown as thumbnails below; ← / → (or the side buttons, or a click on a thumbnail) switch cards, each with its own Play/Cast button or note.
 - Game log: follows new entries while you are at the bottom; scrolling up to read stops it and a "↓ N new" button jumps back down.
+- Hovering any unit (yours or the enemy's) shows its attack range in red and its movement range as a dashed grey outline (during its owner's turn: what it has left; otherwise its full speed).
 - The large preview tilts toward the pointer with a glare that follows it.
 - Only Nexus life exists for players; the player box shows the Nexus HP.
 - Dice: every attack/ability roll is shown as 3D dice in the center of the screen with the total animated; the board

@@ -2,7 +2,7 @@ import { AnimatePresence, motion, useAnimate, useIsPresent } from 'motion/react'
 import { createContext, useContext, useEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent, type RefObject } from 'react';
 import { createPortal } from 'react-dom';
 import type { Card, CardInstance, DiceRoll, GameView, Square, Terrain, TerrainPerk } from '../../shared/api/types';
-import { ABILITY_LABEL, attackLabel, diceRange, FEET_PER_SQUARE, formatDice, inAttackRange, isDeploySquare, key, PERK_LABEL, perkOf, reachBadge, reachOf, reachText, reachable, SIZE, TERRAIN_COST, TERRAIN_META, terrainAt, type BoardPiece, type UnitActions, type UnitOrder } from '../../shared/game/board';
+import { ABILITY_LABEL, attackLabel, diceRange, FEET_PER_SQUARE, formatDice, inAttackRange, isDeploySquare, key, moveRegion, outlineEdges, PERK_LABEL, perkOf, reachBadge, reachOf, reachText, reachable, SIZE, TERRAIN_COST, TERRAIN_META, terrainAt, type BoardPiece, type UnitActions, type UnitOrder } from '../../shared/game/board';
 import { ImpactBurst, shake, useHit } from '../../shared/ui/fx';
 import { COLOR_META } from '../../shared/ui/theme';
 import type { FoeGrab } from './useGame';
@@ -183,6 +183,8 @@ export function TacticsBoard({ game, cards, myAction, deployHint, deployPreview,
     for (let x = 0; x < SIZE; x++) for (let y = 0; y < SIZE; y++) if (inAttackRange(hoverUnit.pos!, { x, y }, range)) out.add(key({ x, y }));
     return out;
   }, [hoverUnit, cards]);
+  // ...and its movement range as a dashed grey outline (yours or the enemy's)
+  const hoverMove = useMemo(() => (hoverUnit ? outlineEdges(moveRegion(game, cards, hoverUnit)) : null), [hoverUnit, cards, game]);
 
   // An order from the card preview turns into a "virtual drag" that follows the pointer.
   useEffect(() => {
@@ -360,6 +362,18 @@ export function TacticsBoard({ game, cards, myAction, deployHint, deployPreview,
                 </>
               )}
               <div className={`absolute inset-0 transition-colors duration-150 ${cellClass(s)}`} />
+              {(() => {
+                const e = !drag && !spellAim ? hoverMove?.get(key(s)) : undefined;
+                if (!e) return null;
+                const [top, bottom, left, right] = flip ? [e.s, e.n, e.e, e.w] : [e.n, e.s, e.w, e.e];
+                return (
+                  <div
+                    data-move-outline
+                    className="pointer-events-none absolute inset-0 border-dashed border-neutral-300/80"
+                    style={{ borderTopWidth: top ? 2 : 0, borderBottomWidth: bottom ? 2 : 0, borderLeftWidth: left ? 2 : 0, borderRightWidth: right ? 2 : 0 }}
+                  />
+                );
+              })()}
             </div>
           );
         })}

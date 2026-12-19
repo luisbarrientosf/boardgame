@@ -227,3 +227,37 @@ export function attackLabel(attack: DiceFormula, bonus: { count: number; sides: 
 
 /** What one of your units can still do this turn: drag (move/attack somewhere) and any (including its ability). */
 export type UnitActions = { drag: boolean; any: boolean };
+
+/**
+ * Squares a unit (yours or the enemy's) can move over, its own square included, for the hover outline.
+ * During its owner's turn: what it has left; otherwise its full speed (what it will have on its next turn).
+ */
+export function moveRegion(game: GameView, cards: Record<string, Card>, unit: CardInstance): Set<string> {
+  const out = new Set<string>();
+  if (!unit.pos) return out;
+  out.add(key(unit.pos));
+  const mine = game.you.battlefield.some((c) => c.iid === unit.iid);
+  const owner = mine ? game.you : game.opponent;
+  const stats = cards[unit.code].unit;
+  if (!stats) return out;
+  const ownersTurn = game.activePlayerId === owner.id;
+  const moves = ownersTurn && !unit.summoningSick ? unit.movesLeft : Math.floor(stats.speed / FEET_PER_SQUARE);
+  const pieces: BoardPiece[] = [
+    { pos: game.you.nexus, owner: game.you.id, nexus: true },
+    { pos: game.opponent.nexus, owner: game.opponent.id, nexus: true },
+    ...game.you.battlefield.filter((c) => c.pos && c.iid !== unit.iid).map((c) => ({ pos: c.pos!, owner: game.you.id })),
+    ...game.opponent.battlefield.filter((c) => c.pos && c.iid !== unit.iid).map((c) => ({ pos: c.pos!, owner: game.opponent.id })),
+  ];
+  for (const k of reachable(unit.pos, owner.id, moves, pieces, game.terrain, stats.terrain?.type).keys()) out.add(k);
+  return out;
+}
+
+/** Outline edges of a set of squares: for each square, which sides border a square outside the set. */
+export function outlineEdges(region: Set<string>): Map<string, { n: boolean; s: boolean; e: boolean; w: boolean }> {
+  const edges = new Map<string, { n: boolean; s: boolean; e: boolean; w: boolean }>();
+  for (const k of region) {
+    const [x, y] = k.split(',').map(Number);
+    edges.set(k, { n: !region.has(`${x},${y - 1}`), s: !region.has(`${x},${y + 1}`), e: !region.has(`${x + 1},${y}`), w: !region.has(`${x - 1},${y}`) });
+  }
+  return edges;
+}

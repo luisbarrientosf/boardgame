@@ -4,7 +4,7 @@ import { motion } from 'motion/react';
 import { useEffect, useMemo, useRef, useState, type ComponentProps } from 'react';
 import * as THREE from 'three';
 import type { Card, CardInstance, DiceRoll, GameView, Square, TerrainPerk } from '../../shared/api/types';
-import { attackLabel, inAttackRange, isDeploySquare, key, perkOf, reachBadge, reachOf, reachable, SIZE, TERRAIN_META, terrainAt, type BoardPiece, type TerrainMap, type UnitActions, type UnitOrder } from '../../shared/game/board';
+import { attackLabel, inAttackRange, isDeploySquare, key, moveRegion, outlineEdges, perkOf, reachBadge, reachOf, reachable, SIZE, TERRAIN_META, terrainAt, type BoardPiece, type TerrainMap, type UnitActions, type UnitOrder } from '../../shared/game/board';
 import { ALL_SQUARES, boardPicker, SquareTooltip, UnitTooltip, type FoeArrow, type SpellAim } from './TacticsBoard';
 import type { FoeGrab } from './useGame';
 
@@ -219,6 +219,26 @@ export default function Board3D(props: Props) {
   // ---------------------------------------------------------------- highlights
   const hoverUnit = !drag && hover ? [...myUnits, ...foeUnits].find((u) => u.iid === hover) : undefined;
   const occupied = new Set(pieces.map((p) => key(p.pos)));
+  // Hovered unit's movement range: dashed grey outline along the region's border
+  const moveOutline = useMemo(() => {
+    if (!hoverUnit || drag || spellAim) return [] as [THREE.Vector3, THREE.Vector3][];
+    const segs: [THREE.Vector3, THREE.Vector3][] = [];
+    const y = 0.005;
+    for (const [k, e] of outlineEdges(moveRegion(game, cards, hoverUnit))) {
+      const [x, z] = k.split(',').map(Number);
+      const c = toWorld({ x, y: z });
+      // World corners of the square; which world side a square edge maps to depends on the flip
+      const n = flip ? c.z + 0.5 : c.z - 0.5;
+      const s = flip ? c.z - 0.5 : c.z + 0.5;
+      const w = flip ? c.x + 0.5 : c.x - 0.5;
+      const ea = flip ? c.x - 0.5 : c.x + 0.5;
+      if (e.n) segs.push([new THREE.Vector3(w, y, n), new THREE.Vector3(ea, y, n)]);
+      if (e.s) segs.push([new THREE.Vector3(w, y, s), new THREE.Vector3(ea, y, s)]);
+      if (e.w) segs.push([new THREE.Vector3(w, y, n), new THREE.Vector3(w, y, s)]);
+      if (e.e) segs.push([new THREE.Vector3(ea, y, n), new THREE.Vector3(ea, y, s)]);
+    }
+    return segs;
+  }, [hoverUnit, drag, spellAim, game, cards, flip]); // eslint-disable-line react-hooks/exhaustive-deps
   const cellColor = (s: Square, dark: boolean): { color: string; glow: number } => {
     const k = key(s);
     if (spellAim?.keys.has(k)) {
@@ -310,6 +330,9 @@ export default function Board3D(props: Props) {
         })}
 
         <TerrainProps terrain={game.terrain} flip={flip} />
+        {moveOutline.map(([a, b], i) => (
+          <Line key={i} points={[a, b]} color="#d4d4d4" lineWidth={2} dashed dashSize={0.12} gapSize={0.08} transparent opacity={0.85} />
+        ))}
 
         {cellTip && !drag && !spellAim && !deployHint && !hover && (() => {
           const [x, y] = cellTip.split(',').map(Number);
