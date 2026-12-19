@@ -66,7 +66,10 @@ a target square: `cast {iid, x, y}` (same action as deploying). The card goes to
 
 ## 6. Client
 - Squares are tinted and marked by terrain (2D: colored squares + small icon; 3D: tinted tiles with simple props:
-  trees, rocks, water, dunes). Hover a square to see its name and cost.
+  trees, rocks, water, dunes). Resting the pointer on a square (~0.5 s) shows a tooltip: terrain, what it costs to
+  enter, which units are native there and their perk, and whose deploy zone it is.
+- Card hover text (hand, collection) shows board stats: attack dice, HP, speed, reach, ability, terrain perk; spells show
+  their effect. (The legacy power/toughness is no longer shown.)
 - Spells in hand: drag onto a valid target (the arrow turns red/green) or press **Cast** in the large card and
   click a target. Valid targets glow; invalid squares do nothing.
 - Shielded tokens show a bubble/🛡️; affinity perks active on a token show the terrain icon.

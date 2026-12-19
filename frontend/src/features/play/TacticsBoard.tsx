@@ -1,7 +1,7 @@
 import { AnimatePresence, motion, useAnimate, useIsPresent } from 'motion/react';
 import { createContext, useContext, useEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent, type RefObject } from 'react';
 import { createPortal } from 'react-dom';
-import type { Card, CardInstance, DiceRoll, GameView, Square, TerrainPerk } from '../../shared/api/types';
+import type { Card, CardInstance, DiceRoll, GameView, Square, Terrain, TerrainPerk } from '../../shared/api/types';
 import { ABILITY_LABEL, attackLabel, diceRange, FEET_PER_SQUARE, formatDice, inAttackRange, isDeploySquare, key, PERK_LABEL, perkOf, rangeOf, reachable, SIZE, TERRAIN_COST, TERRAIN_META, terrainAt, type BoardPiece, type UnitActions, type UnitOrder } from '../../shared/game/board';
 import { ImpactBurst, shake, useHit } from '../../shared/ui/fx';
 import { COLOR_META } from '../../shared/ui/theme';
@@ -145,6 +145,19 @@ export function TacticsBoard({ game, cards, myAction, deployHint, deployPreview,
 
   const [drag, setDrag] = useState<Drag | null>(null);
   const [hover, setHover] = useState<string | null>(null);
+  // Square tooltip: shown after the pointer rests on an empty square for a moment
+  const [cellTip, setCellTip] = useState<string | null>(null);
+  const cellTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const enterCell = (k: string) => {
+    if (cellTimer.current) clearTimeout(cellTimer.current);
+    setCellTip(null);
+    cellTimer.current = setTimeout(() => setCellTip(k), SQUARE_TIP_DELAY_MS);
+  };
+  const leaveCell = (k: string) => {
+    if (cellTimer.current) clearTimeout(cellTimer.current);
+    setCellTip((t) => (t === k ? null : t));
+  };
+  useEffect(() => () => void (cellTimer.current && clearTimeout(cellTimer.current)), []);
   const boardRef = useRef<HTMLDivElement>(null);
   const dragUnit = drag ? myUnits.find((u) => u.iid === drag.iid) : undefined;
 
@@ -336,7 +349,8 @@ export function TacticsBoard({ game, cards, myAction, deployHint, deployPreview,
               data-cell={key(s)}
               data-board-cell={key(s)}
               data-terrain={t}
-              title={`${meta.label} · costs ${TERRAIN_COST[t]} to enter`}
+              onPointerEnter={() => enterCell(key(s))}
+              onPointerLeave={() => leaveCell(key(s))}
               className={`relative ${meta.tile[(col + row) % 2 === 0 ? 1 : 0]} ${mineSide ? 'shadow-[inset_0_0_0_1px_rgb(16_185_129/0.08)]' : foeSide ? 'shadow-[inset_0_0_0_1px_rgb(239_68_68/0.08)]' : ''}`}
             >
               {t !== 'plains' && (
@@ -393,6 +407,23 @@ export function TacticsBoard({ game, cards, myAction, deployHint, deployPreview,
             );
           })}
         </AnimatePresence>
+        {cellTip && !drag && !spellAim && !deployHint && (() => {
+          const [x, y] = cellTip.split(',').map(Number);
+          const v = toView({ x, y });
+          return (
+            <div
+              className="pointer-events-none absolute left-0 top-0 z-40"
+              style={{ width: `${100 / SIZE}%`, height: `${100 / SIZE}%`, transform: `translate(${v.col * 100}%, ${v.row * 100}%)` }}
+            >
+              <SquareTooltip
+                terrain={terrainAt(game.terrain, { x, y })}
+                zone={isDeploySquare(me.homeRow, { x, y }) ? 'mine' : isDeploySquare(foe.homeRow, { x, y }) ? 'foe' : null}
+                cards={cards}
+                position={`absolute left-1/2 -translate-x-1/2 ${v.row < 3 ? 'top-full mt-1' : 'bottom-full mb-1'}`}
+              />
+            </div>
+          );
+        })()}
         {deployPreview && <DeployPreview card={deployPreview.card} view={(() => { const [x, y] = deployPreview.key.split(',').map(Number); return toView({ x, y }); })()} />}
       </div>
 
@@ -622,6 +653,39 @@ function DestroyedToken({ card, unit }: { card: Card; unit: CardInstance }) {
         DESTROYED
       </motion.span>
     </div>
+  );
+}
+
+const SQUARE_TIP_DELAY_MS = 550;
+
+const TERRAIN_NOTE: Record<Terrain, string> = {
+  plains: 'Open ground. Normal movement.',
+  forest: 'Dense trees slow most units down.',
+  sand: 'Loose sand slows most units down.',
+  river: 'Wading across slows most units down.',
+  mountain: 'Steep rock: the slowest terrain.',
+};
+
+/** Info about a board square: terrain, movement cost, which units are at home there, deploy zone. */
+export function SquareTooltip({ terrain, zone, cards, position }: { terrain: Terrain; zone: 'mine' | 'foe' | null; cards: Record<string, Card>; position: string }) {
+  const meta = TERRAIN_META[terrain];
+  const natives = useMemo(() => Object.values(cards).filter((c) => c.unit?.terrain?.type === terrain), [cards, terrain]);
+  const perks = [...new Set(natives.map((c) => c.unit!.terrain!.perk))];
+  return (
+    <motion.div initial={{ opacity: 0, y: 4 }} animate={{ opacity: 1, y: 0 }} className={`pointer-events-none z-50 w-52 rounded-lg border border-neutral-700 bg-neutral-900/95 p-2 text-left text-xs shadow-xl ${position}`}>
+      <p className="font-display font-bold text-neutral-100">
+        {meta.icon} {meta.label}
+      </p>
+      <p className="text-neutral-400">{TERRAIN_NOTE[terrain]}</p>
+      <p className="mt-1 text-emerald-300">👣 Costs {TERRAIN_COST[terrain]} square{TERRAIN_COST[terrain] > 1 ? 's' : ''} of movement to enter</p>
+      {natives.length > 0 && (
+        <p className="mt-1 text-lime-300">
+          Native units pay 1 and get {perks.map((p) => PERK_LABEL[p]).join(' / ')} here
+          <span className="block text-neutral-500">{natives.length} cards, e.g. {natives.slice(0, 3).map((c) => c.name).join(', ')}</span>
+        </p>
+      )}
+      {zone && <p className={`mt-1 ${zone === 'mine' ? 'text-emerald-400' : 'text-red-400'}`}>{zone === 'mine' ? 'Your deploy zone' : 'Enemy deploy zone'}</p>}
+    </motion.div>
   );
 }
 

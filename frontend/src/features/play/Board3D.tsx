@@ -5,7 +5,7 @@ import { useEffect, useMemo, useRef, useState, type ComponentProps } from 'react
 import * as THREE from 'three';
 import type { Card, CardInstance, DiceRoll, GameView, Square, TerrainPerk } from '../../shared/api/types';
 import { attackLabel, inAttackRange, isDeploySquare, key, perkOf, rangeOf, reachable, SIZE, TERRAIN_META, terrainAt, type BoardPiece, type TerrainMap, type UnitActions, type UnitOrder } from '../../shared/game/board';
-import { ALL_SQUARES, boardPicker, UnitTooltip, type FoeArrow, type SpellAim } from './TacticsBoard';
+import { ALL_SQUARES, boardPicker, SquareTooltip, UnitTooltip, type FoeArrow, type SpellAim } from './TacticsBoard';
 import type { FoeGrab } from './useGame';
 
 /**
@@ -105,6 +105,19 @@ export default function Board3D(props: Props) {
   // ---------------------------------------------------------------- dragging tokens
   const [drag, setDrag] = useState<{ iid: string; x0: number; y0: number; moved: boolean; over: string | null; order?: UnitOrder['kind']; aim?: THREE.Vector3 | null } | null>(null);
   const [hover, setHover] = useState<string | null>(null);
+  // Square tooltip after the pointer rests on a square
+  const [cellTip, setCellTip] = useState<string | null>(null);
+  const cellTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const enterCell = (k: string) => {
+    if (cellTimer.current) clearTimeout(cellTimer.current);
+    setCellTip(null);
+    cellTimer.current = setTimeout(() => setCellTip(k), 550);
+  };
+  const leaveCell = (k: string) => {
+    if (cellTimer.current) clearTimeout(cellTimer.current);
+    setCellTip((t) => (t === k ? null : t));
+  };
+  useEffect(() => () => void (cellTimer.current && clearTimeout(cellTimer.current)), []);
   const dragUnit = drag ? myUnits.find((u) => u.iid === drag.iid) : undefined;
   const reach = useMemo(
     () =>
@@ -279,7 +292,17 @@ export default function Board3D(props: Props) {
           const s: Square = { x: flip ? SIZE - 1 - col : col, y: flip ? SIZE - 1 - row : row };
           const { color, glow } = cellColor(s, (col + row) % 2 === 1);
           return (
-            <mesh key={i} position={[col - HALF, -0.04, row - HALF]} rotation={[-Math.PI / 2, 0, 0]} receiveShadow>
+            <mesh
+              key={i}
+              position={[col - HALF, -0.04, row - HALF]}
+              rotation={[-Math.PI / 2, 0, 0]}
+              receiveShadow
+              onPointerOver={(e) => {
+                e.stopPropagation();
+                enterCell(key(s));
+              }}
+              onPointerOut={() => leaveCell(key(s))}
+            >
               <planeGeometry args={[0.96, 0.96]} />
               <meshStandardMaterial color={color} emissive={color} emissiveIntensity={glow} roughness={0.9} />
             </mesh>
@@ -287,6 +310,23 @@ export default function Board3D(props: Props) {
         })}
 
         <TerrainProps terrain={game.terrain} flip={flip} />
+
+        {cellTip && !drag && !spellAim && !deployHint && !hover && (() => {
+          const [x, y] = cellTip.split(',').map(Number);
+          const at = toWorld({ x, y });
+          return (
+            <Html position={[at.x + 0.5, 0.1, at.z]} zIndexRange={[70, 60]} style={{ pointerEvents: 'none' }}>
+              <div className="-translate-y-1/2 pl-2">
+                <SquareTooltip
+                  terrain={terrainAt(game.terrain, { x, y })}
+                  zone={isDeploySquare(me.homeRow, { x, y }) ? 'mine' : isDeploySquare(foe.homeRow, { x, y }) ? 'foe' : null}
+                  cards={cards}
+                  position="relative"
+                />
+              </div>
+            </Html>
+          );
+        })()}
 
         <Nexus3D at={toWorld(me.nexus)} hp={me.life} mine destroyed={game.status === 'finished' && me.life <= 0} />
         <Nexus3D at={toWorld(foe.nexus)} hp={foe.life} mine={false} destroyed={game.status === 'finished' && foe.life <= 0} />
