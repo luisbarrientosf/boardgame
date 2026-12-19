@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { getSocket } from '../../shared/api/socket';
-import type { GameAction, GameView, Room } from '../../shared/api/types';
+import type { GameAction, GameView, Room, Square } from '../../shared/api/types';
 import { toast } from '../../shared/ui/toast';
 
 /** Subscribes to a room over Socket.IO and exposes the redacted game view + an action sender. */
@@ -48,6 +48,55 @@ export function useGame(code: string) {
   );
 
   return { room, game, error, pending, send };
+}
+
+/** The opponent is holding one of their units, aiming at `over` (live hint, not a game action). */
+export type FoeGrab = { iid: string; over: Square | null };
+
+/**
+ * Live "grab" hints between the two players: `sendGrab` tells the opponent which unit you are holding
+ * (throttled; null = released) and `foeGrab` is what the opponent is holding right now.
+ */
+export function useGrab(code: string) {
+  const [foeGrab, setFoeGrab] = useState<FoeGrab | null>(null);
+  const last = useRef<{ at: number; sig: string; timer?: ReturnType<typeof setTimeout> }>({ at: 0, sig: '' });
+
+  useEffect(() => {
+    const socket = getSocket();
+    let stale: ReturnType<typeof setTimeout> | undefined;
+    const onGrab = (g: { iid: string | null; over: Square | null }) => {
+      clearTimeout(stale);
+      setFoeGrab(g.iid ? { iid: g.iid, over: g.over } : null);
+      // Safety net: forget a grab if the release never arrives (disconnect, tab closed)
+      if (g.iid) stale = setTimeout(() => setFoeGrab(null), 8000);
+    };
+    socket.on('game:grab', onGrab);
+    return () => {
+      clearTimeout(stale);
+      socket.off('game:grab', onGrab);
+    };
+  }, [code]);
+
+  const sendGrab = useCallback(
+    (iid: string | null, over: Square | null = null) => {
+      const sig = `${iid}|${over?.x},${over?.y}`;
+      const l = last.current;
+      if (sig === l.sig) return;
+      clearTimeout(l.timer);
+      const emit = () => {
+        l.at = Date.now();
+        l.sig = sig;
+        getSocket().emit('game:grab', { code, iid, ...(over ?? {}) });
+      };
+      const wait = 70 - (Date.now() - l.at);
+      // Releases go out at once; moves are throttled but the latest one is always delivered
+      if (iid === null || wait <= 0) emit();
+      else l.timer = setTimeout(emit, wait);
+    },
+    [code],
+  );
+
+  return { foeGrab, sendGrab };
 }
 
 /** How long the board waits after a new attack roll so the 3D dice land before damage shows. */

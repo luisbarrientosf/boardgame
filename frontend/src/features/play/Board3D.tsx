@@ -4,8 +4,9 @@ import { motion } from 'motion/react';
 import { useEffect, useMemo, useRef, useState, type ComponentProps } from 'react';
 import * as THREE from 'three';
 import type { Card, CardInstance, DiceRoll, GameView, Square } from '../../shared/api/types';
-import { inAttackRange, isDeploySquare, key, reachable, SIZE, type BoardPiece } from '../../shared/game/board';
-import { boardPicker, UnitTooltip } from './TacticsBoard';
+import { inAttackRange, isDeploySquare, key, reachable, SIZE, type BoardPiece, type UnitOrder } from '../../shared/game/board';
+import { boardPicker, UnitTooltip, type FoeArrow } from './TacticsBoard';
+import type { FoeGrab } from './useGame';
 
 /**
  * Stable DOM layer for drei <Html> labels. Without an explicit portal drei appends labels to the canvas parent
@@ -29,6 +30,11 @@ interface Props {
   onMove: (unit: CardInstance, to: Square) => void;
   onAttack: (unit: CardInstance, target: Square) => void;
   onInspect: (unit: CardInstance, mine: boolean) => void;
+  order?: UnitOrder | null;
+  onOrderEnd?: () => void;
+  foeArrow?: FoeArrow | null;
+  onGrab?: (iid: string | null, over?: Square | null) => void;
+  foeGrab?: FoeGrab | null;
 }
 
 const HALF = (SIZE - 1) / 2;
@@ -43,7 +49,7 @@ interface Picker {
 }
 
 export default function Board3D(props: Props) {
-  const { game, cards, myAction, deployHint, deployPreview, onMove, onAttack, onInspect } = props;
+  const { game, cards, myAction, deployHint, deployPreview, onMove, onAttack, onInspect, order, onOrderEnd, foeArrow, onGrab, foeGrab } = props;
   const me = game.you;
   const foe = game.opponent;
   const flip = me.homeRow === 0;
@@ -90,30 +96,74 @@ export default function Board3D(props: Props) {
   });
 
   // ---------------------------------------------------------------- dragging tokens
-  const [drag, setDrag] = useState<{ iid: string; x0: number; y0: number; moved: boolean; over: string | null } | null>(null);
+  const [drag, setDrag] = useState<{ iid: string; x0: number; y0: number; moved: boolean; over: string | null; order?: UnitOrder['kind']; aim?: THREE.Vector3 | null } | null>(null);
   const [hover, setHover] = useState<string | null>(null);
   const dragUnit = drag ? myUnits.find((u) => u.iid === drag.iid) : undefined;
-  const reach = useMemo(() => (dragUnit && !dragUnit.summoningSick ? reachable(dragUnit.pos!, me.id, dragUnit.movesLeft, pieces) : new Map<string, number>()), [dragUnit, pieces, me.id]);
+  const reach = useMemo(() => (dragUnit && !dragUnit.summoningSick && drag?.order !== 'attack' ? reachable(dragUnit.pos!, me.id, dragUnit.movesLeft, pieces) : new Map<string, number>()), [dragUnit, pieces, me.id, drag?.order]);
   const targets = useMemo(() => {
-    if (!dragUnit || dragUnit.attacked || dragUnit.summoningSick) return new Set<string>();
+    if (!dragUnit || dragUnit.attacked || dragUnit.summoningSick || drag?.order === 'move') return new Set<string>();
     const range = cards[dragUnit.code].unit!.range;
     return new Set([foe.nexus, ...foeUnits.map((u) => u.pos!)].filter((s) => inAttackRange(dragUnit.pos!, s, range)).map(key));
-  }, [dragUnit, cards, foe.nexus, foeUnits]);
+  }, [dragUnit, cards, foe.nexus, foeUnits, drag?.order]);
+
+  // An order from the card preview turns into a "virtual drag" that follows the pointer.
+  useEffect(() => {
+    if (order) {
+      setHover(null);
+      setDrag({ iid: order.iid, x0: 0, y0: 0, moved: true, over: null, order: order.kind });
+    } else setDrag((d) => (d?.order ? null : d));
+  }, [order?.iid, order?.kind]); // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => {
     if (!drag) return;
     const valid = [...reach.keys(), ...targets];
-    const move = (e: PointerEvent) => {
-      const over = snap(e.clientX, e.clientY, valid);
-      setDrag((d) => d && { ...d, moved: d.moved || Math.hypot(e.clientX - d.x0, e.clientY - d.y0) > DRAG_THRESHOLD, over });
+    const strict = drag.order ? 0.75 : undefined;
+    // The unit's own square competes too: hovering it means "put it back", never "nearest valid square".
+    const home = dragUnit?.pos ? key(dragUnit.pos) : null;
+    const pick = (x: number, y: number) => {
+      const k = snap(x, y, home ? [...valid, home] : valid, strict);
+      return k === home ? null : k;
     };
+    const move = (e: PointerEvent) => {
+      const over = pick(e.clientX, e.clientY);
+      const aim = picker.current?.world(e.clientX, e.clientY) ?? null;
+      setDrag((d) => d && { ...d, moved: d.moved || Math.hypot(e.clientX - d.x0, e.clientY - d.y0) > DRAG_THRESHOLD, over, aim });
+    };
+    if (drag.order) {
+      const down = (e: PointerEvent) => {
+        e.preventDefault();
+        e.stopPropagation();
+        const unit = myUnits.find((u) => u.iid === drag.iid);
+        setDrag(null);
+        onOrderEnd?.();
+        const over = pick(e.clientX, e.clientY);
+        if (!unit || !over) return;
+        const [x, y] = over.split(',').map(Number);
+        if (targets.has(over)) onAttack(unit, { x, y });
+        else if (reach.has(over)) onMove(unit, { x, y });
+      };
+      const onKey = (e: KeyboardEvent) => {
+        if (e.key !== 'Escape') return;
+        setDrag(null);
+        onOrderEnd?.();
+      };
+      window.addEventListener('pointermove', move);
+      window.addEventListener('keydown', onKey);
+      const t = setTimeout(() => window.addEventListener('pointerdown', down, true));
+      return () => {
+        clearTimeout(t);
+        window.removeEventListener('pointermove', move);
+        window.removeEventListener('keydown', onKey);
+        window.removeEventListener('pointerdown', down, true);
+      };
+    }
     const up = (e: PointerEvent) => {
       const d = drag;
       setDrag(null);
       const unit = myUnits.find((u) => u.iid === d.iid);
       if (!unit) return;
       if (!d.moved && Math.hypot(e.clientX - d.x0, e.clientY - d.y0) <= DRAG_THRESHOLD) return onInspect(unit, true);
-      const over = snap(e.clientX, e.clientY, valid);
+      const over = pick(e.clientX, e.clientY);
       if (!over) return;
       const [x, y] = over.split(',').map(Number);
       if (targets.has(over)) onAttack(unit, { x, y });
@@ -125,7 +175,20 @@ export default function Board3D(props: Props) {
       window.removeEventListener('pointermove', move);
       window.removeEventListener('pointerup', up);
     };
-  }, [drag?.iid, reach, targets]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [drag?.iid, drag?.order, reach, targets]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // Tell the opponent what you are holding (live hint)
+  const grabSent = useRef(false);
+  useEffect(() => {
+    if (drag?.moved) {
+      grabSent.current = true;
+      const over = drag.over ? drag.over.split(',').map(Number) : null;
+      onGrab?.(drag.iid, over ? { x: over[0], y: over[1] } : null);
+    } else if (!drag && grabSent.current) {
+      grabSent.current = false;
+      onGrab?.(null);
+    }
+  }, [drag?.iid, drag?.moved, drag?.over]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // ---------------------------------------------------------------- highlights
   const hoverUnit = !drag && hover ? [...myUnits, ...foeUnits].find((u) => u.iid === hover) : undefined;
@@ -137,6 +200,7 @@ export default function Board3D(props: Props) {
       if (reach.has(k)) return { color: drag.over === k ? '#6ee7b7' : '#065f46', glow: drag.over === k ? 0.8 : 0.35 };
     }
     if (deployHint && isDeploySquare(me.homeRow, s) && !occupied.has(k)) return { color: deployPreview?.key === k ? '#6ee7b7' : '#065f46', glow: deployPreview?.key === k ? 0.8 : 0.35 };
+    if (foeGrab?.over && key(foeGrab.over) === k && foeUnits.some((u) => u.iid === foeGrab.iid)) return { color: '#9a3412', glow: 0.7 };
     if (hoverUnit && inAttackRange(hoverUnit.pos!, s, cards[hoverUnit.code].unit!.range)) return { color: '#450a0a', glow: 0.25 };
     return { color: dark ? '#141414' : '#1f1f1f', glow: 0 };
   };
@@ -224,6 +288,7 @@ export default function Board3D(props: Props) {
               at={toWorld(u.pos!)}
               dimmed={drag?.iid === u.iid && drag.moved}
               lunge={lunge(u)}
+              lifted={!mine && foeGrab?.iid === u.iid}
               hovered={hover === u.iid && !drag}
               onHover={(h) => setHover((cur) => (h ? u.iid : cur === u.iid ? null : cur))}
               onPress={
@@ -253,6 +318,21 @@ export default function Board3D(props: Props) {
               gapSize={0.12}
             />
           </>
+        )}
+        {/* Opponent is holding one of their units */}
+        {(() => {
+          const held = foeGrab ? foeUnits.find((u) => u.iid === foeGrab.iid) : undefined;
+          if (!held || !foeGrab?.over) return null;
+          return <Line points={[toWorld(held.pos!).setY(0.6), toWorld(foeGrab.over).setY(0.35)]} color="#fb923c" lineWidth={3} dashed dashSize={0.18} gapSize={0.12} />;
+        })()}
+        {/* Opponent attack being rolled */}
+        {(() => {
+          const attacker = foeArrow ? foeUnits.find((u) => u.iid === foeArrow.iid) : undefined;
+          return attacker ? <AttackArrow3D key={foeArrow!.seq} from={toWorld(attacker.pos!)} to={toWorld(foeArrow!.target)} /> : null;
+        })()}
+        {/* Order picked from the card preview, pointer not on a valid square yet: aim line to the pointer */}
+        {dragUnit && drag?.order && !ghostKey && drag.aim && (
+          <Line points={[toWorld(dragUnit.pos!).setY(0.35), drag.aim.clone().setY(0.35)]} color="#fbbf24" lineWidth={3} dashed dashSize={0.18} gapSize={0.12} />
         )}
         {deployPreview && <GhostToken card={deployPreview.card} at={toWorld({ x: Number(deployPreview.key.split(',')[0]), y: Number(deployPreview.key.split(',')[1]) })} attack={false} />}
 
@@ -361,12 +441,14 @@ interface Token3DProps {
   dimmed: boolean;
   hovered: boolean;
   lunge: { seq: number; dir: THREE.Vector3 } | null;
+  /** Held by the opponent right now: raised off the table */
+  lifted?: boolean;
   onHover: (h: boolean) => void;
   onPress?: (e: ThreeEvent<PointerEvent>) => void;
   onClick?: () => void;
 }
 
-function Token3D({ unit, card, mine, ready, at, dimmed, hovered, lunge, onHover, onPress, onClick }: Token3DProps) {
+function Token3D({ unit, card, mine, ready, at, dimmed, hovered, lunge, lifted, onHover, onPress, onClick }: Token3DProps) {
   const group = useRef<THREE.Group>(null);
   const body = useRef<THREE.Group>(null);
   const flash = useRef<THREE.MeshBasicMaterial>(null);
@@ -419,7 +501,7 @@ function Token3D({ unit, card, mine, ready, at, dimmed, hovered, lunge, onHover,
         lx = lunge.dir.x * k;
         lz = lunge.dir.z * k;
       }
-      body.current.position.set(shaking + lx, (hovered || ready ? 0.04 : 0) + (dimmed ? 0 : 0), lz);
+      body.current.position.set(shaking + lx, lifted ? 0.42 + Math.sin(now / 160) * 0.04 : hovered || ready ? 0.04 : 0, lz);
     }
     if (flash.current && flash.current.opacity > 0) flash.current.opacity = Math.max(0, flash.current.opacity - dt * 2);
   });
@@ -668,3 +750,39 @@ function DeathFx3D({ card, at, lethal, onDone }: { card: Card; at: THREE.Vector3
 }
 
 export type { DiceRoll };
+
+/** Arched red arrow from an attacker to its target (opponent attacks), with a pulsing ring on the target. */
+function AttackArrow3D({ from, to }: { from: THREE.Vector3; to: THREE.Vector3 }) {
+  const { points, tip, dir } = useMemo(() => {
+    const a = from.clone().setY(0.45);
+    const b = to.clone().setY(0.45);
+    const mid = a.clone().lerp(b, 0.5).setY(0.45 + Math.min(1.6, a.distanceTo(b) * 0.35));
+    const curve = new THREE.QuadraticBezierCurve3(a, mid, b);
+    const pts = curve.getPoints(32);
+    const end = pts[pts.length - 1];
+    const before = pts[pts.length - 3];
+    return { points: pts.slice(0, -2), tip: end, dir: end.clone().sub(before).normalize() };
+  }, [from.x, from.z, to.x, to.z]); // eslint-disable-line react-hooks/exhaustive-deps
+  const ring = useRef<THREE.Mesh>(null);
+  const cone = useRef<THREE.Mesh>(null);
+  useEffect(() => {
+    cone.current?.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), dir);
+  }, [dir]);
+  useFrame(({ clock }) => {
+    const t = clock.getElapsedTime();
+    if (ring.current) ring.current.scale.setScalar(1 + 0.15 * Math.sin(t * 8));
+  });
+  return (
+    <group>
+      <Line points={points} color="#f43f5e" lineWidth={5} transparent opacity={0.9} />
+      <mesh ref={cone} position={tip}>
+        <coneGeometry args={[0.16, 0.38, 16]} />
+        <meshBasicMaterial color="#f43f5e" />
+      </mesh>
+      <mesh ref={ring} position={[to.x, 0.02, to.z]} rotation={[-Math.PI / 2, 0, 0]}>
+        <ringGeometry args={[0.36, 0.46, 40]} />
+        <meshBasicMaterial color="#fb7185" transparent opacity={0.85} />
+      </mesh>
+    </group>
+  );
+}

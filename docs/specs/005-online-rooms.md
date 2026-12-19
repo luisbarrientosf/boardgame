@@ -24,6 +24,8 @@ Connect with `io('/game', { auth: { token: '<JWT>' } })`. Invalid token → `err
 | client → server | `room:watch` | `{ code }` | ack `{ ok, error? }`; server replies with `room:state` |
 | client → server | `game:action` | `{ code, action }` | ack `{ ok, error? }` |
 | server → client | `room:state` | `{ room, game }` | `game` is the player's redacted `GameView` (null while waiting) |
+| client → server | `game:grab` | `{ code, iid \| null, x?, y? }` | live hint: the active player holds one of their board units (aiming at x,y); `iid: null` = released. No ack, throttled (≥60 ms per socket), only the active player's own units, never persisted |
+| server → client | `game:grab` | `{ iid \| null, over: {x,y} \| null }` | sent to the opponent only (never to bots) |
 | server → client | `lobby:rooms` | `Room[]` | open rooms changed |
 
 ### Actions

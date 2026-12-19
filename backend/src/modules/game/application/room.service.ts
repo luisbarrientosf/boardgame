@@ -170,6 +170,22 @@ export class RoomService implements OnModuleInit {
     return { room: this.summary(active), game };
   }
 
+  /**
+   * Validates a "grab" hint (a player is holding one of their units) and returns the opponent to notify.
+   * Hints are not game actions: they are never persisted and only reach the other human player.
+   * Only the player whose turn it is may send them, and only about their own units on the board.
+   */
+  grabRecipient(userId: string, code: string, iid: string | null): string | null {
+    const active = this.rooms.get(code);
+    const engine = active?.engine;
+    if (!active || !engine || engine.state.status !== 'playing' || engine.awaitingPlayerId !== userId) return null;
+    const player = engine.state.players.find((p) => p.id === userId);
+    if (!player) return null;
+    if (iid !== null && !player.battlefield.some((c) => c.iid === iid && c.pos)) return null;
+    const opponent = engine.opponentOf(player);
+    return isBotId(opponent.id) ? null : opponent.id;
+  }
+
   playerIds(code: string): string[] {
     return this.rooms.get(code)?.room.players.map((p) => p.userId) ?? [];
   }

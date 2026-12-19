@@ -62,6 +62,13 @@ Enemy Nexus reaches 0 HP, opponent cannot draw, or opponent concedes.
 - Dice: every attack/ability roll is shown as 3D dice in the center of the screen with the total animated; the board
   applies the result once the dice land. Damage numbers scale with the damage. A destroyed unit shows "DESTROYED"
   and shatters; a destroyed Nexus explodes before the game-over dialog.
+- Releasing a dragged unit over its own square does nothing (no snapping to the nearest valid square).
+- The large card of one of your units shows "Move" and "Attack" when they are possible. Picking one leaves an arrow
+  from the unit to the pointer: click a highlighted square to move / a target to attack; any other click (or Esc) cancels.
+- Lands can also be dropped anywhere on the board: they fly into your lands zone (they never take a square).
+- The opponent's attacks show an arched red arrow from the attacker to its target while the dice roll.
+- While a player holds one of their units, the opponent sees it lifted with an orange arrow to the square it is
+  aimed at (`game:grab` hint, see spec 005).
 - 2D / 3D toggle: the 3D board is a real three.js scene (`features/play/Board3D.tsx`, react-three-fiber + drei),
   with the same interactions as the 2D board (drag to move/attack, deploy snap, tooltips, effects).
 

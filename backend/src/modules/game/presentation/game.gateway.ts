@@ -19,6 +19,9 @@ import { isRoomCode, parseAction } from './action.parser';
 
 type Ack = (response: { ok: boolean; error?: string }) => void;
 
+/** Max rate of grab hints per socket (~16/s) */
+const GRAB_MIN_INTERVAL_MS = 60;
+
 /**
  * Real-time channel (Socket.IO namespace /game). See docs/specs/005-online-rooms.md for the event contract.
  * Each socket joins a private "user:<id>" room so every player receives their own redacted view.
@@ -66,6 +69,28 @@ export class GameGateway implements OnGatewayConnection {
     } catch (error) {
       return { ok: false, error: this.message(error) };
     }
+  }
+
+  /**
+   * Live "grab" hint: the active player is holding one of their units (iid) and aiming at square x,y.
+   * Relayed to the opponent only, as `game:grab`; iid null means the unit was released. Throttled per socket.
+   */
+  @SubscribeMessage('game:grab')
+  grab(@ConnectedSocket() client: Socket, @MessageBody() body: { code?: unknown; iid?: unknown; x?: unknown; y?: unknown }) {
+    const user = client.data.user as AuthUser;
+    const now = Date.now();
+    const released = body?.iid === null;
+    if (!released && now - ((client.data.lastGrabAt as number | undefined) ?? 0) < GRAB_MIN_INTERVAL_MS) return;
+    client.data.lastGrabAt = now;
+    if (!isRoomCode(body?.code)) return;
+    if (!released && (typeof body.iid !== 'string' || body.iid.length > 64)) return;
+    const coord = (v: unknown) => (Number.isInteger(v) && (v as number) >= 0 && (v as number) <= 8 ? (v as number) : null);
+    const iid = released ? null : (body.iid as string);
+    const to = this.rooms.grabRecipient(user.id, body.code.toUpperCase(), iid);
+    if (!to) return;
+    const x = coord(body.x);
+    const y = coord(body.y);
+    this.server.to(`user:${to}`).emit('game:grab', { iid, over: x !== null && y !== null ? { x, y } : null });
   }
 
   @OnEvent(ROOM_UPDATED)

@@ -2,7 +2,7 @@ import { AnimatePresence, animate, motion } from 'motion/react';
 import { lazy, Suspense, useEffect, useRef, useState, type ReactNode, type RefObject } from 'react';
 import { useNavigate, useParams } from 'react-router';
 import type { Card, CardInstance, Square } from '../../shared/api/types';
-import { ABILITY_LABEL, formatDice, isDeploySquare, key } from '../../shared/game/board';
+import { ABILITY_LABEL, formatDice, isDeploySquare, key, unitOptions, type UnitOrder } from '../../shared/game/board';
 import { canAfford, canAffordCost } from '../../shared/game/mana';
 import { useAuth } from '../../shared/store/auth';
 import { useCatalog } from '../../shared/store/catalog';
@@ -14,9 +14,9 @@ import { shake, useHit } from '../../shared/ui/fx';
 import { Button, Spinner } from '../../shared/ui/primitives';
 import { toast } from '../../shared/ui/toast';
 import { GameLog, LandsPanel, OpponentHand, PlayerBox, TurnTracker } from './board';
-import { DiceTray, nearestCell, TacticsBoard } from './TacticsBoard';
+import { DiceTray, nearestCell, TacticsBoard, type FoeArrow } from './TacticsBoard';
 import { ArrowsLayer } from './ArrowsLayer';
-import { useDelayedGame, useGame } from './useGame';
+import { useDelayedGame, useGame, useGrab } from './useGame';
 
 const DiceOverlay = lazy(() => import('./DiceOverlay'));
 const Board3D = lazy(() => import('./Board3D'));
@@ -39,6 +39,7 @@ export function GamePage() {
   const { tableView, toggleTableView } = useSettings();
   const is3d = tableView === '3d';
   const { room, game: liveGame, error, pending, send } = useGame(code);
+  const { foeGrab, sendGrab } = useGrab(code);
   // The board lags a little behind the server while 3D dice roll for an attack.
   const { game, lagging } = useDelayedGame(liveGame);
   const [showLog, setShowLog] = useState(() => window.innerWidth >= 1440);
@@ -49,8 +50,13 @@ export function GamePage() {
 
   // "Play" from the preview: the card floats with the cursor and an arrow until you click a square.
   const [placing, setPlacing] = useState<CardInstance | null>(null);
+  /** Move/attack picked from the large preview: the board waits for a square */
+  const [order, setOrder] = useState<UnitOrder | null>(null);
+  /** The opponent's attack being rolled: shown as an arrow from attacker to target */
+  const [foeArrow, setFoeArrow] = useState<FoeArrow | null>(null);
   const [pointer, setPointer] = useState({ x: 0, y: 0 });
-  const [returning, setReturning] = useState<{ card: Card; from: { x: number; y: number }; to: { x: number; y: number }; id: number } | null>(null);
+  /** A card flying across the screen: back to the hand (cancelled placement) or into the lands zone */
+  const [returning, setReturning] = useState<{ card: Card; from: { x: number; y: number }; to: { x: number; y: number }; id: number; iid?: string; land?: boolean } | null>(null);
   const lastPointer = useRef({ x: 0, y: 0 });
   const placingApi = useRef<{ snap: (p: { x: number; y: number }) => string | null; commit: (c: CardInstance, k: string) => void } | null>(null);
   useEffect(() => {
@@ -100,9 +106,16 @@ export function GamePage() {
     const t = setTimeout(() => setShowGameOver(true), 2300);
     return () => clearTimeout(t);
   }, [game?.status]);
+  const liveRoll = liveGame?.lastRoll;
+  useEffect(() => {
+    if (!liveRoll || liveRoll.kind !== 'attack' || liveRoll.playerId === me.id || !liveRoll.target) return;
+    setFoeArrow({ iid: liveRoll.iid, target: liveRoll.target, seq: liveRoll.seq });
+    const t = setTimeout(() => setFoeArrow((a) => (a?.seq === liveRoll.seq ? null : a)), 2800);
+    return () => clearTimeout(t);
+  }, [liveRoll?.seq]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {
     if (!returning) return;
-    const t = setTimeout(() => setReturning(null), 450);
+    const t = setTimeout(() => setReturning(null), returning.land ? 700 : 450);
     return () => clearTimeout(t);
   }, [returning]);
 
@@ -146,7 +159,19 @@ export function GamePage() {
     if (!myAction) return { actions: [], note: null };
     if (def.type === 'land') {
       if (game.you.landPlayed) return { actions: [], note: 'You already played a land this turn.' };
-      return { actions: [{ label: 'Play', run: () => send({ type: 'play_land', iid: c.iid }), variant: 'success' }], note: null };
+      return {
+        actions: [
+          {
+            label: 'Play',
+            run: () => {
+              const r = document.querySelector(`[data-hand-iid="${c.iid}"]`)?.getBoundingClientRect();
+              playLand(c, r ? { x: r.left + r.width / 2, y: r.top + r.height / 2 } : lastPointer.current);
+            },
+            variant: 'success',
+          },
+        ],
+        note: null,
+      };
     }
     if (!canAfford(def, game.you.manaPool, game.you.battlefield, cards)) return { actions: [], note: `Not enough mana to play it (${def.manaCost}).` };
     if (!freeDeploySquares().length) return { actions: [], note: 'Your first two rows are full.' };
@@ -170,6 +195,12 @@ export function GamePage() {
     const snap = nearestCell(point.x, point.y, freeDeploySquares())?.key ?? null;
     setDeploySnap((cur) => (cur === snap ? cur : snap));
   };
+  /** Play a land: the card flies from `from` into your lands zone (it never occupies a square). */
+  const playLand = (c: CardInstance, from: { x: number; y: number }) => {
+    const r = document.querySelector('[data-drop="lands"]')?.getBoundingClientRect();
+    if (r) setReturning({ card: cards[c.code], from, to: { x: r.left + r.width / 2, y: r.top + r.height / 2 }, id: Date.now(), iid: c.iid, land: true });
+    send({ type: 'play_land', iid: c.iid });
+  };
   const dropFromHand = (c: CardInstance, point: { x: number; y: number }) => {
     setDeploySnap(null);
     if (!myAction) return toast('Wait for your turn', 'info');
@@ -183,7 +214,8 @@ export function GamePage() {
     const sq = cellAt(point.x, point.y);
     if (def.type === 'land') {
       if (game.you.landPlayed) return toast('You already played a land this turn', 'info');
-      if (sq || document.elementsFromPoint(point.x, point.y).some((el) => el.closest('[data-drop="lands"]'))) send({ type: 'play_land', iid: c.iid });
+      // Dropped anywhere on the board (2D or 3D) or on the lands zone
+      if (document.elementsFromPoint(point.x, point.y).some((el) => el.closest('[data-drop="lands"], [data-board-area]') && !el.closest('[data-hand-iid]'))) playLand(c, point);
       return;
     }
     if (!sq) return;
@@ -197,13 +229,19 @@ export function GamePage() {
     const ability = def.unit?.ability;
     const actions: PreviewAction[] = [];
     let note: string | undefined;
-    if (mine && ability) {
-      const affordable = canAffordCost(ability.cost, game.you.manaPool, game.you.battlefield, cards);
-      if (!myAction) note = 'Abilities can only be used on your turn.';
-      else if (unit.summoningSick) note = 'This unit just arrived: it can act next turn.';
-      else if (unit.abilityUsed) note = 'Ability already used this turn.';
-      else if (!affordable) note = `Not enough mana for the ability (${ability.cost}).`;
-      else actions.push({ label: `✦ ${ABILITY_LABEL[ability.kind]} ${formatDice(ability.dice)} (${ability.cost})`, run: () => send({ type: 'ability', iid: unit.iid }), variant: 'success' });
+    if (mine && !myAction) note = myTurn ? 'Wait for the current action to finish.' : 'Your units act only on your turn.';
+    else if (mine && unit.summoningSick) note = 'This unit just arrived: it can act next turn.';
+    else if (mine) {
+      const { reach, targets } = unitOptions(game, cards, unit);
+      if (reach.size) actions.push({ label: `👣 Move (${unit.movesLeft * 5} ft)`, run: () => setOrder({ iid: unit.iid, kind: 'move' }) });
+      if (targets.size) actions.push({ label: `⚔️ Attack (${formatDice(def.unit!.attack)})`, run: () => setOrder({ iid: unit.iid, kind: 'attack' }), variant: 'danger' });
+      if (ability) {
+        const affordable = canAffordCost(ability.cost, game.you.manaPool, game.you.battlefield, cards);
+        if (unit.abilityUsed) note = 'Ability already used this turn.';
+        else if (!affordable) note = `Not enough mana for the ability (${ability.cost}).`;
+        else actions.push({ label: `✦ ${ABILITY_LABEL[ability.kind]} ${formatDice(ability.dice)} (${ability.cost})`, run: () => send({ type: 'ability', iid: unit.iid }), variant: 'success' });
+      }
+      if (!actions.length && !note) note = 'No movement left and no target in reach.';
     }
     openPreview(def, actions, note);
   };
@@ -217,6 +255,11 @@ export function GamePage() {
     onMove: (u: CardInstance, to: Square) => send({ type: 'move', iid: u.iid, ...to }),
     onAttack: (u: CardInstance, target: Square) => send({ type: 'attack', iid: u.iid, ...target }),
     onInspect: inspect,
+    order: myAction ? order : null,
+    foeArrow,
+    onGrab: sendGrab,
+    foeGrab,
+    onOrderEnd: () => setOrder(null),
   };
 
   // ---------------------------------------------------------------- status bar
@@ -270,7 +313,7 @@ export function GamePage() {
           {/* Center: opponent hand, board, your hand */}
           <div className="flex min-w-0 flex-1 flex-col gap-1">
             <OpponentHand count={game.opponent.handCount} />
-            <div className="relative grid min-h-0 flex-1 place-items-center">
+            <div data-board-area className="relative grid min-h-0 flex-1 place-items-center">
               {is3d ? (
                 <Suspense fallback={<p className="text-xs text-neutral-500">Loading 3D board…</p>}>
                   <Board3D {...boardProps} />
@@ -291,7 +334,7 @@ export function GamePage() {
                   placing={placing?.iid === c.iid}
                   onDragChange={(d) => setDragging(d ? c : null)}
                   onDragMove={(point) => dragOverBoard(c, point)}
-                  morphed={dragging?.iid === c.iid && !!deploySnap}
+                  morphed={(dragging?.iid === c.iid && !!deploySnap) || (!!returning?.land && returning.iid === c.iid)}
                   onDrop={(point) => dropFromHand(c, point)}
                 />
               ))}
@@ -354,7 +397,11 @@ export function GamePage() {
             key={returning.id}
             className="pointer-events-none fixed left-0 top-0 z-50"
             initial={{ x: returning.from.x - 48, y: returning.from.y - 70, scale: 0.9, opacity: 0.95 }}
-            animate={{ x: returning.to.x - 48, y: returning.to.y - 70, scale: 0.8, opacity: 0.2 }}
+            animate={
+              returning.land
+                ? { x: returning.to.x - 48, y: returning.to.y - 70, scale: 0.35, opacity: 0, rotate: -8 }
+                : { x: returning.to.x - 48, y: returning.to.y - 70, scale: 0.8, opacity: 0.2 }
+            }
             exit={{ opacity: 0 }}
             transition={{ type: 'spring', stiffness: 260, damping: 26 }}
           >

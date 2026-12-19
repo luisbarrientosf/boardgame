@@ -2,9 +2,10 @@ import { AnimatePresence, motion, useAnimate, useIsPresent } from 'motion/react'
 import { createContext, useContext, useEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent, type RefObject } from 'react';
 import { createPortal } from 'react-dom';
 import type { Card, CardInstance, DiceRoll, GameView, Square } from '../../shared/api/types';
-import { ABILITY_LABEL, diceRange, FEET_PER_SQUARE, formatDice, inAttackRange, isDeploySquare, key, reachable, SIZE, type BoardPiece } from '../../shared/game/board';
+import { ABILITY_LABEL, diceRange, FEET_PER_SQUARE, formatDice, inAttackRange, isDeploySquare, key, reachable, SIZE, type BoardPiece, type UnitOrder } from '../../shared/game/board';
 import { ImpactBurst, shake, useHit } from '../../shared/ui/fx';
 import { COLOR_META } from '../../shared/ui/theme';
+import type { FoeGrab } from './useGame';
 import { ArrowsLayer, type ArrowSpec } from './ArrowsLayer';
 
 interface Props {
@@ -19,7 +20,19 @@ interface Props {
   onMove: (unit: CardInstance, to: Square) => void;
   onAttack: (unit: CardInstance, target: Square) => void;
   onInspect: (unit: CardInstance, mine: boolean) => void;
+  /** Move/attack picked from the card preview: pick a square with the arrow, click elsewhere to cancel */
+  order?: UnitOrder | null;
+  onOrderEnd?: () => void;
+  /** Opponent attack being rolled right now */
+  foeArrow?: FoeArrow | null;
+  /** You picked up / aimed / released one of your units (sent live to the opponent) */
+  onGrab?: (iid: string | null, over?: Square | null) => void;
+  /** The opponent is holding one of their units */
+  foeGrab?: FoeGrab | null;
 }
+
+export type FoeArrow = { iid: string; target: Square; seq: number };
+export type { FoeGrab } from './useGame';
 
 interface Drag {
   iid: string;
@@ -32,6 +45,8 @@ interface Drag {
   over: string | null;
   overRect: DOMRect | null;
   cell: number;
+  /** Set when the drag comes from a preview order: follows the pointer without a held button */
+  order?: UnitOrder['kind'];
 }
 
 const DRAG_THRESHOLD = 6;
@@ -90,7 +105,7 @@ const previewInstance = (card: Card): CardInstance => ({
  * 9×9 tactics board (spec 007). Your side is always drawn at the bottom (the view is rotated 180° for the player on row 0).
  * Tokens live in an absolutely positioned layer and move with transforms, so movement animates smoothly.
  */
-export function TacticsBoard({ game, cards, myAction, deployHint, deployPreview, onMove, onAttack, onInspect }: Props) {
+export function TacticsBoard({ game, cards, myAction, deployHint, deployPreview, onMove, onAttack, onInspect, order, onOrderEnd, foeArrow, onGrab, foeGrab }: Props) {
   const me = game.you;
   const foe = game.opponent;
   const flip = me.homeRow === 0;
@@ -114,12 +129,12 @@ export function TacticsBoard({ game, cards, myAction, deployHint, deployPreview,
   const boardRef = useRef<HTMLDivElement>(null);
   const dragUnit = drag ? myUnits.find((u) => u.iid === drag.iid) : undefined;
 
-  const reach = useMemo(() => (dragUnit && !dragUnit.summoningSick ? reachable(dragUnit.pos!, me.id, dragUnit.movesLeft, pieces) : new Map<string, number>()), [dragUnit, pieces, me.id]);
+  const reach = useMemo(() => (dragUnit && !dragUnit.summoningSick && drag?.order !== 'attack' ? reachable(dragUnit.pos!, me.id, dragUnit.movesLeft, pieces) : new Map<string, number>()), [dragUnit, pieces, me.id, drag?.order]);
   const targets = useMemo(() => {
-    if (!dragUnit || dragUnit.attacked || dragUnit.summoningSick) return new Set<string>();
+    if (!dragUnit || dragUnit.attacked || dragUnit.summoningSick || drag?.order === 'move') return new Set<string>();
     const range = cards[dragUnit.code].unit!.range;
     return new Set([foe.nexus, ...foeUnits.map((u) => u.pos!)].filter((s) => inAttackRange(dragUnit.pos!, s, range)).map(key));
-  }, [dragUnit, cards, foe.nexus, foeUnits]);
+  }, [dragUnit, cards, foe.nexus, foeUnits, drag?.order]);
 
   // Hovering one of your units previews its attack range.
   const hoverUnit = !drag && hover ? [...myUnits, ...foeUnits].find((u) => u.iid === hover) : undefined;
@@ -131,11 +146,28 @@ export function TacticsBoard({ game, cards, myAction, deployHint, deployPreview,
     return out;
   }, [hoverUnit, cards]);
 
+  // An order from the card preview turns into a "virtual drag" that follows the pointer.
+  useEffect(() => {
+    if (order) {
+      const cell = (boardRef.current?.getBoundingClientRect().width ?? 450) / SIZE;
+      setHover(null);
+      setDrag({ iid: order.iid, x0: 0, y0: 0, px: 0, py: 0, moved: true, over: null, overRect: null, cell, order: order.kind });
+    } else setDrag((d) => (d?.order ? null : d));
+  }, [order?.iid, order?.kind]); // eslint-disable-line react-hooks/exhaustive-deps
+
   useEffect(() => {
     if (!drag) return;
     const valid = [...reach.keys(), ...targets];
+    // Orders are strict: the pointer must be on a valid square; a drag snaps to the nearest one.
+    const strict = drag.order ? 0.75 : undefined;
+    // The unit's own square competes too: hovering it means "put it back", never "nearest valid square".
+    const home = dragUnit?.pos ? key(dragUnit.pos) : null;
+    const pick = (x: number, y: number) => {
+      const snap = nearestCell(x, y, home ? [...valid, home] : valid, strict);
+      return snap && snap.key !== home ? snap : null;
+    };
     const onMoveEvt = (e: PointerEvent) => {
-      const snap = nearestCell(e.clientX, e.clientY, valid);
+      const snap = pick(e.clientX, e.clientY);
       setDrag(
         (d) =>
           d && {
@@ -148,6 +180,36 @@ export function TacticsBoard({ game, cards, myAction, deployHint, deployPreview,
           },
       );
     };
+    const onDown = (e: PointerEvent) => {
+      // Order mode: one click picks the square (or cancels when it is not valid)
+      e.preventDefault();
+      e.stopPropagation();
+      const unit = myUnits.find((u) => u.iid === drag.iid);
+      setDrag(null);
+      onOrderEnd?.();
+      const over = pick(e.clientX, e.clientY)?.key;
+      if (!unit || !over) return;
+      const [x, y] = over.split(',').map(Number);
+      if (targets.has(over)) onAttack(unit, { x, y });
+      else if (reach.has(over)) onMove(unit, { x, y });
+    };
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape') return;
+      setDrag(null);
+      onOrderEnd?.();
+    };
+    if (drag.order) {
+      window.addEventListener('pointermove', onMoveEvt);
+      window.addEventListener('keydown', onKey);
+      // Armed on the next tick so the click on the preview button does not count
+      const t = setTimeout(() => window.addEventListener('pointerdown', onDown, true));
+      return () => {
+        clearTimeout(t);
+        window.removeEventListener('pointermove', onMoveEvt);
+        window.removeEventListener('keydown', onKey);
+        window.removeEventListener('pointerdown', onDown, true);
+      };
+    }
     const onUp = (e: PointerEvent) => {
       const d = drag;
       setDrag(null);
@@ -155,7 +217,7 @@ export function TacticsBoard({ game, cards, myAction, deployHint, deployPreview,
       if (!unit) return;
       const moved = d.moved || Math.hypot(e.clientX - d.x0, e.clientY - d.y0) > DRAG_THRESHOLD;
       if (!moved) return onInspect(unit, true);
-      const over = nearestCell(e.clientX, e.clientY, valid)?.key;
+      const over = pick(e.clientX, e.clientY)?.key;
       if (!over) return;
       const [x, y] = over.split(',').map(Number);
       if (targets.has(over)) onAttack(unit, { x, y });
@@ -167,7 +229,7 @@ export function TacticsBoard({ game, cards, myAction, deployHint, deployPreview,
       window.removeEventListener('pointermove', onMoveEvt);
       window.removeEventListener('pointerup', onUp);
     };
-  }, [drag?.iid, reach, targets]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [drag?.iid, drag?.order, reach, targets]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const startDrag = (unit: CardInstance) => (e: ReactPointerEvent) => {
     if (e.button !== 0) return;
@@ -176,6 +238,19 @@ export function TacticsBoard({ game, cards, myAction, deployHint, deployPreview,
     setHover(null);
     setDrag({ iid: unit.iid, x0: e.clientX, y0: e.clientY, px: e.clientX, py: e.clientY, moved: false, over: null, overRect: null, cell });
   };
+
+  // Tell the opponent what you are holding (live hint)
+  const grabSent = useRef(false);
+  useEffect(() => {
+    if (drag?.moved) {
+      grabSent.current = true;
+      const over = drag.over ? drag.over.split(',').map(Number) : null;
+      onGrab?.(drag.iid, over ? { x: over[0], y: over[1] } : null);
+    } else if (!drag && grabSent.current) {
+      grabSent.current = false;
+      onGrab?.(null);
+    }
+  }, [drag?.iid, drag?.moved, drag?.over]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // Lunge for the unit that just attacked
   const roll = game.lastRoll;
@@ -192,6 +267,11 @@ export function TacticsBoard({ game, cards, myAction, deployHint, deployPreview,
     arrows.push({ from: `[data-unit="${drag.iid}"]`, to: drag.over ? `[data-board-cell="${drag.over}"]` : 'pointer', color });
   }
 
+  const foeHeld = foeGrab ? foeUnits.find((u) => u.iid === foeGrab.iid) : undefined;
+  if (foeHeld && foeGrab?.over) arrows.push({ from: `[data-unit="${foeHeld.iid}"]`, to: `[data-board-cell="${key(foeGrab.over)}"]`, color: '#fb923c' });
+  const foeAttacker = foeArrow ? foeUnits.find((u) => u.iid === foeArrow.iid) : undefined;
+  if (foeAttacker) arrows.push({ from: `[data-unit="${foeAttacker.iid}"]`, to: `[data-board-cell="${key(foeArrow!.target)}"]`, color: '#f43f5e' });
+
   const cellClass = (s: Square, light: boolean) => {
     const k = key(s);
     if (drag?.moved) {
@@ -200,6 +280,8 @@ export function TacticsBoard({ game, cards, myAction, deployHint, deployPreview,
     }
     if (deployHint && isDeploySquare(me.homeRow, s) && !pieces.some((p) => key(p.pos) === k))
       return deployPreview?.key === k ? 'bg-emerald-400/40 ring-2 ring-inset ring-emerald-300' : 'bg-emerald-500/20 ring-1 ring-inset ring-emerald-500/40';
+    if (foeHeld && foeGrab?.over && key(foeGrab.over) === k) return 'bg-orange-500/25 ring-2 ring-inset ring-orange-400/80';
+    if (foeAttacker && key(foeArrow!.target) === k) return 'bg-rose-500/35 ring-2 ring-inset ring-rose-400';
     if (hoverRange.has(k)) return 'bg-red-500/10';
     return light ? 'bg-neutral-800/40' : 'bg-neutral-900/40';
   };
@@ -248,7 +330,7 @@ export function TacticsBoard({ game, cards, myAction, deployHint, deployPreview,
                 className="pointer-events-auto absolute left-0 top-0 z-10"
                 style={{ width: `${100 / SIZE}%`, height: `${100 / SIZE}%` }}
                 initial={{ x: `${v.col * 100}%`, y: `${v.row * 100}%`, scale: 0.2, opacity: 0 }}
-                animate={{ x: `${v.col * 100}%`, y: `${v.row * 100}%`, scale: 1, opacity: drag?.iid === u.iid && drag.moved ? 0.45 : 1 }}
+                animate={{ x: `${v.col * 100}%`, y: `${v.row * 100}%`, scale: foeHeld?.iid === u.iid ? 1.15 : 1, opacity: drag?.iid === u.iid && drag.moved ? 0.45 : 1 }}
                 exit={{ opacity: [1, 1, 0], transition: { duration: 1.3, times: [0, 0.85, 1] } }}
                 transition={{ type: 'spring', stiffness: 260, damping: 26 }}
                 onPointerEnter={() => setHover(u.iid)}
@@ -256,9 +338,14 @@ export function TacticsBoard({ game, cards, myAction, deployHint, deployPreview,
                 onPointerDown={canAct ? startDrag(u) : undefined}
                 onClick={canAct ? undefined : () => onInspect(u, mine)}
               >
-                <div className="absolute inset-[5%]">
+                <div className={`absolute inset-[5%] ${foeHeld?.iid === u.iid ? 'rounded-lg shadow-[0_10px_18px_rgb(0_0_0/0.7),0_0_0_2px_rgb(251_146_60/0.9)]' : ''}`}>
                   <Token unit={u} card={def} mine={mine} ready={canAct} lunge={lunge(u)} />
                 </div>
+                {foeHeld?.iid === u.iid && (
+                  <span className="pointer-events-none absolute -top-3 left-1/2 z-20 -translate-x-1/2 whitespace-nowrap rounded bg-orange-500 px-1 text-[9px] font-bold uppercase text-black">
+                    ✋ held
+                  </span>
+                )}
                 {hover === u.iid && !drag && <UnitTooltip unit={u} card={def} mine={mine} below={v.row < 2} />}
               </motion.div>
             );
@@ -286,7 +373,7 @@ export function TacticsBoard({ game, cards, myAction, deployHint, deployPreview,
               <Token unit={dragUnit} card={cards[dragUnit.code]} mine ready lifted />
             </motion.div>
           )}
-          <ArrowsLayer arrows={arrows} revision={`${drag?.iid}|${drag?.moved}|${drag?.over}`} />
+          <ArrowsLayer arrows={arrows} revision={`${drag?.iid}|${drag?.moved}|${drag?.over}|${foeAttacker ? foeArrow!.seq : ''}|${foeHeld?.iid}|${foeGrab?.over ? key(foeGrab.over) : ''}`} />
         </>,
         document.body,
       )}
