@@ -332,17 +332,18 @@ export class GameEngine {
     unit.bonusDice = [];
     const formula = formatDice(def.unit!.attack) + extra.map((d) => `+${d.count}d${d.sides}`).join('');
     this.setRoll(player.id, unit.iid, 'attack', formula, roll, target);
+    const shown = roll.rolls.length ? `${formula} [${roll.rolls.join(', ')}]` : formula; // flat damage rolls nothing
 
     if (hitsNexus) {
       enemy.life = Math.max(0, enemy.life - roll.total);
-      this.log(player.id, 'damage', `${def.name} hits ${enemy.username}'s Nexus: ${formula} [${roll.rolls.join(', ')}] = ${roll.total} (${enemy.life} HP)`);
+      this.log(player.id, 'damage', `${def.name} hits ${enemy.username}'s Nexus: ${shown} = ${roll.total} (${enemy.life} HP)`);
       if (enemy.life <= 0) this.finish(player.id, `${enemy.username}'s Nexus was destroyed`);
       return;
     }
     const vDef = this.card(victim!.code);
     const note = victim!.shielded ? ' (shielded)' : this.perk(victim!) === 'guard' ? ' (−2 terrain guard)' : '';
     const dealt = roll.total - (victim!.shielded ? roll.total : this.perk(victim!) === 'guard' ? Math.min(2, roll.total) : 0);
-    this.log(player.id, 'attack', `${def.name} attacks ${vDef.name}: ${formula} [${roll.rolls.join(', ')}] = ${dealt} damage${note}`);
+    this.log(player.id, 'attack', `${def.name} attacks ${vDef.name}: ${shown} = ${dealt} damage${note}`);
     this.damageUnit(enemy, victim!, roll.total);
   }
 

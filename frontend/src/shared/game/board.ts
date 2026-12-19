@@ -191,7 +191,8 @@ export function inAttackRange(from: Sq, target: Sq, reach: AttackReach): boolean
 /** Columns ordered center-first, for picking deploy squares */
 export const DEPLOY_SORT = Array.from({ length: SIZE }, (_, x) => x).sort((a, b) => Math.abs(a - 4) - Math.abs(b - 4));
 
-export const formatDice = (d: DiceFormula) => `${d.base ? `${d.base}+` : ''}${d.count}d${d.sides}`;
+/** "2+1d6", or just "4" for flat damage (count 0, spec 008). */
+export const formatDice = (d: DiceFormula) => (d.count ? `${d.base ? `${d.base}+` : ''}${d.count}d${d.sides}` : String(d.base));
 export const diceRange = (d: DiceFormula) => [d.base + d.count, d.base + d.count * d.sides] as const;
 export const ABILITY_LABEL = { heal: 'Heal', empower_attack: 'Empower attack', empower_move: 'Empower movement' } as const;
 
@@ -219,10 +220,21 @@ export function unitOptions(game: GameView, cards: Record<string, Card>, unit: C
   return { reach, targets };
 }
 
-/** Compact attack label for tokens: "2+d6", plus any empower bonus dice ("2+d6+d4"). */
+/** Compact attack label for tokens: "2+d6" or a flat "4", plus any bonus dice ("4+d4"). */
 export function attackLabel(attack: DiceFormula, bonus: { count: number; sides: number }[] = []): string {
-  const dice = (d: { count: number; sides: number }) => `${d.count > 1 ? d.count : ''}d${d.sides}`;
-  return [attack.base ? String(attack.base) : '', dice(attack), ...bonus.map(dice)].filter(Boolean).join('+');
+  const dice = (d: { count: number; sides: number }) => (d.count ? `${d.count > 1 ? d.count : ''}d${d.sides}` : '');
+  return [attack.base || !attack.count ? String(attack.base) : '', dice(attack), ...bonus.map(dice)].filter(Boolean).join('+');
+}
+
+/** Extra attack dice a unit on the board has right now: empower bonuses and its active terrain perk (+1d4). */
+export function liveBonusDice(game: GameView, card: Card, unit: CardInstance): { count: number; sides: number }[] {
+  return perkOf(game, card, unit) === 'attack' ? [...unit.bonusDice, { count: 1, sides: 4 }] : unit.bonusDice;
+}
+
+/** Min–max damage of an attack plus bonus dice. */
+export function attackRange(attack: DiceFormula, bonus: { count: number; sides: number }[] = []): [number, number] {
+  const [min, max] = diceRange(attack);
+  return [min + bonus.reduce((a, d) => a + d.count, 0), max + bonus.reduce((a, d) => a + d.count * d.sides, 0)];
 }
 
 /** What one of your units can still do this turn: drag (move/attack somewhere) and any (including its ability). */

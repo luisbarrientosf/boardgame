@@ -2,7 +2,7 @@ import { AnimatePresence, motion, useAnimate, useIsPresent } from 'motion/react'
 import { createContext, useContext, useEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent, type RefObject } from 'react';
 import { createPortal } from 'react-dom';
 import type { Card, CardInstance, DiceRoll, GameView, Square, Terrain, TerrainPerk } from '../../shared/api/types';
-import { ABILITY_LABEL, attackLabel, diceRange, FEET_PER_SQUARE, formatDice, inAttackRange, isDeploySquare, key, moveRegion, outlineEdges, PERK_LABEL, perkOf, reachBadge, reachOf, reachText, reachable, SIZE, TERRAIN_COST, TERRAIN_META, terrainAt, type BoardPiece, type UnitActions, type UnitOrder } from '../../shared/game/board';
+import { ABILITY_LABEL, attackLabel, attackRange, FEET_PER_SQUARE, formatDice, inAttackRange, isDeploySquare, key, moveRegion, outlineEdges, PERK_LABEL, perkOf, reachBadge, reachOf, reachText, reachable, SIZE, TERRAIN_COST, TERRAIN_META, terrainAt, type BoardPiece, type UnitActions, type UnitOrder } from '../../shared/game/board';
 import { ImpactBurst, shake, useHit } from '../../shared/ui/fx';
 import { COLOR_META } from '../../shared/ui/theme';
 import type { FoeGrab } from './useGame';
@@ -554,11 +554,11 @@ function Token({ unit, card, mine, ready, spent, lifted, lunge, perk }: TokenPro
       {/* Numbers on top (attack left, HP right); the HP bar stays at the bottom; range / moves / sleep badges below */}
       <span
         className={`absolute -left-[8%] -top-[8%] z-10 rounded px-[3px] text-[clamp(7px,1.25vh,11px)] font-bold leading-tight tabular-nums ring-1 ${
-          unit.bonusDice.length ? 'bg-amber-900/95 text-amber-100 ring-amber-400/70' : 'bg-red-950/95 text-red-100 ring-red-500/60'
+          unit.bonusDice.length || perk === 'attack' ? 'bg-amber-900/95 text-amber-100 ring-amber-400/70' : 'bg-red-950/95 text-red-100 ring-red-500/60'
         }`}
         title="Attack"
       >
-        ⚔{attackLabel(stats.attack, unit.bonusDice)}
+        ⚔{attackLabel(stats.attack, perk === 'attack' ? [...unit.bonusDice, { count: 1, sides: 4 }] : unit.bonusDice)}
       </span>
       <span
         className={`absolute -right-[8%] -top-[8%] z-10 rounded px-[3px] text-[clamp(7px,1.25vh,11px)] font-bold leading-tight tabular-nums ring-1 ${
@@ -706,8 +706,9 @@ export function SquareTooltip({ terrain, zone, cards, position }: { terrain: Ter
 /** `position` replaces the default above/below placement classes (used by the 3D board). */
 export function UnitTooltip({ unit, card, mine, below, position, perk }: { unit: CardInstance; card: Card; mine: boolean; below: boolean; position?: string; perk?: TerrainPerk | null }) {
   const s = card.unit!;
-  const [min, max] = diceRange(s.attack);
-  const bonus = unit.bonusDice.map((d) => `+${d.count}d${d.sides}`).join('');
+  const extra = perk === 'attack' ? [...unit.bonusDice, { count: 1, sides: 4 }] : unit.bonusDice;
+  const [min, max] = attackRange(s.attack, extra);
+  const bonus = extra.map((d) => `+${d.count}d${d.sides}`).join('');
   return (
     <motion.div
       initial={{ opacity: 0, y: below ? -4 : 4 }}
@@ -866,7 +867,7 @@ function DiceResult({ roll, name, mine, label }: { roll: DiceRoll; name: string;
         {name} · <span className="text-neutral-400">{roll.formula}</span>
       </p>
       <div className="flex flex-wrap items-center justify-center gap-1.5">
-        {roll.base > 0 && <span className="font-display text-xl font-bold text-neutral-300">{roll.base} +</span>}
+        {roll.base > 0 && <span className="font-display text-xl font-bold text-neutral-300">{roll.base}{roll.rolls.length ? ' +' : ''}</span>}
         {(tumbling ? faces : roll.rolls).map((f, i) => (
           <motion.span
             key={i}

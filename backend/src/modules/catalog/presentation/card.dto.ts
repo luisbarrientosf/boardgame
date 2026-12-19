@@ -1,7 +1,7 @@
 export class DiceFormulaDto {
-  /** Flat damage/heal (0-8) */
+  /** Flat damage/heal (0-11) */
   base: number;
-  /** Number of dice (1-2) */
+  /** Number of dice (0-2); 0 means flat damage (spec 008) */
   count: number;
   /** Dice sides: 2, 4, 6 or 8 */
   sides: number;

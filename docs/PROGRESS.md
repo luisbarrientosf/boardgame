@@ -25,6 +25,7 @@
 | 14 | 2026-12-19 | Tokens show attack and HP numbers; speed rebalanced to 1–3 squares per turn (luis: 1–2 normal, up to 3), empower movement is a d2 coin (3D coin in the dice overlay) | done — 50 bot-vs-bot games, all end by Nexus, ~27.6 turns on average (was ~12.5) |
 | 15 | 2026-12-19 | Spent units look dull / units with actions keep the bright border; pack cards tilt + glare face down; NEW tag on cards you did not own | done — checked in headless Chrome |
 | 16 | 2026-12-19 | **Spells, diamond movement and terrain** (spec 008): 4-direction movement (diamond reach), random point-symmetric terrain (plains / forest / sand / river / mountain) with movement costs and a first-step rule, terrain affinity on 22 creatures (5 new), 21 spells (damage, destroy, heal, empower, haste, shield), starter decks with 5 spells, bot v3 casts spells, 2D/3D terrain tiles and props, cast by dragging a spell onto its target or with Cast | done — 50 bot-vs-bot games without rejected actions (~39 turns, 45/50 end by Nexus); spell drag-and-cast and diamond reach checked in 2D and 3D |
+| 17 | 2026-12-19 | Flat damage by default, dice only on 20 wild/magical attackers; tokens, tooltip and the large card opened from a token show the real attack now (empower dice, terrain perk, HP, range perk) | done — 50 bot-vs-bot games without rejected actions (~43 turns, 40/50 end by Nexus); preview checked in headless Chrome |
 
 ## Next steps (suggested order)
 

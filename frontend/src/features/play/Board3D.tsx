@@ -753,10 +753,10 @@ function Token3D({ unit, card, mine, ready, at, dimmed, hovered, lunge, lifted, 
         <Html position={[-0.3, 0.62, 0]} center zIndexRange={[12, 2]} style={{ pointerEvents: 'none' }}>
           <span
             className={`whitespace-nowrap rounded px-1 text-[10px] font-bold tabular-nums ring-1 ${
-              unit.bonusDice.length ? 'bg-amber-900/95 text-amber-100 ring-amber-400/70' : 'bg-red-950/95 text-red-100 ring-red-500/60'
+              unit.bonusDice.length || perk === 'attack' ? 'bg-amber-900/95 text-amber-100 ring-amber-400/70' : 'bg-red-950/95 text-red-100 ring-red-500/60'
             }`}
           >
-            ⚔{attackLabel(stats.attack, unit.bonusDice)}
+            ⚔{attackLabel(stats.attack, perk === 'attack' ? [...unit.bonusDice, { count: 1, sides: 4 }] : unit.bonusDice)}
           </span>
         </Html>
         <Html position={[0.3, 0.62, 0]} center zIndexRange={[12, 2]} style={{ pointerEvents: 'none' }}>

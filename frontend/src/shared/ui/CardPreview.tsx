@@ -2,7 +2,7 @@ import { AnimatePresence, motion } from 'motion/react';
 import { useEffect } from 'react';
 import { create } from 'zustand';
 import type { Card } from '../api/types';
-import { ABILITY_LABEL, diceRange, reachText, FEET_PER_SQUARE, formatDice, PERK_LABEL, SPELL_LABEL, spellText, TERRAIN_COST, TERRAIN_META } from '../game/board';
+import { ABILITY_LABEL, attackLabel, attackRange, diceRange, reachText, FEET_PER_SQUARE, formatDice, PERK_LABEL, SPELL_LABEL, spellText, TERRAIN_COST, TERRAIN_META } from '../game/board';
 import { CardView } from './CardView';
 import { Button } from './primitives';
 import { TiltGlare } from './TiltGlare';
@@ -21,13 +21,23 @@ export interface PreviewNav {
   resolve: (i: number) => { actions: PreviewAction[]; note: string | null };
 }
 
+/** State of the token on the board when a unit's card is opened from it: its real attack right now. */
+export interface PreviewLive {
+  hp: number;
+  /** Extra dice on its next attack: empower bonuses and its active terrain perk */
+  bonus: { count: number; sides: number; why: string }[];
+  /** +1 range from its terrain perk */
+  rangeBonus: number;
+}
+
 interface PreviewState {
   card: Card | null;
+  live: PreviewLive | null;
   actions: PreviewAction[];
   /** Discreet note, e.g. why the card cannot be played right now */
   note: string | null;
   nav: PreviewNav | null;
-  open: (card: Card, actions?: PreviewAction[], note?: string | null, nav?: PreviewNav | null) => void;
+  open: (card: Card, actions?: PreviewAction[], note?: string | null, nav?: PreviewNav | null, live?: PreviewLive | null) => void;
   /** Show another card of the nav set */
   go: (i: number) => void;
   close: () => void;
@@ -35,21 +45,22 @@ interface PreviewState {
 
 export const usePreview = create<PreviewState>((set, get) => ({
   card: null,
+  live: null,
   actions: [],
   note: null,
   nav: null,
-  open: (card, actions = [], note = null, nav = null) => set({ card, actions, note, nav }),
+  open: (card, actions = [], note = null, nav = null, live = null) => set({ card, actions, note, nav, live }),
   go: (i) => {
     const nav = get().nav;
     if (!nav || !nav.cards.length) return;
     const index = (i + nav.cards.length) % nav.cards.length;
     const { actions, note } = nav.resolve(index);
-    set({ card: nav.cards[index], actions, note, nav: { ...nav, index } });
+    set({ card: nav.cards[index], actions, note, nav: { ...nav, index }, live: null });
   },
-  close: () => set({ card: null, actions: [], note: null, nav: null }),
+  close: () => set({ card: null, actions: [], note: null, nav: null, live: null }),
 }));
-export const openPreview = (card: Card, actions?: PreviewAction[], note?: string | null, nav?: PreviewNav | null) =>
-  usePreview.getState().open(card, actions, note, nav);
+export const openPreview = (card: Card, actions?: PreviewAction[], note?: string | null, nav?: PreviewNav | null, live?: PreviewLive | null) =>
+  usePreview.getState().open(card, actions, note, nav, live);
 
 /** Large card that tilts toward the pointer, with a glare that follows it. */
 function TiltCard({ card }: { card: Card }) {
@@ -68,7 +79,7 @@ const ABILITY_HELP = {
 
 /** Large card view. Mounted once at the app root. */
 export function CardPreview() {
-  const { card, actions, note, nav, go, close } = usePreview();
+  const { card, actions, note, nav, live, go, close } = usePreview();
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (e.key === 'Escape') close();
@@ -134,10 +145,21 @@ export function CardPreview() {
               </p>
               {card.unit && (
                 <ul className="space-y-1 rounded-lg border border-neutral-800 bg-neutral-900/70 p-3">
-                  <li className="text-red-300">⚔️ Attack {formatDice(card.unit.attack)} <span className="text-neutral-500">({diceRange(card.unit.attack).join('–')} damage)</span></li>
-                  <li>{card.unit.range > 1 ? '🏹' : '🗡️'} {reachText(card.unit)}</li>
+                  <li className="text-red-300">
+                    ⚔️ Attack {formatDice(card.unit.attack)}{' '}
+                    <span className="text-neutral-500">
+                      {card.unit.attack.count ? `(${diceRange(card.unit.attack).join('–')} damage)` : '(fixed damage)'}
+                    </span>
+                    {live && live.bonus.length > 0 && (
+                      <span className="block text-amber-300" data-live-attack>
+                        Now: ⚔ {attackLabel(card.unit.attack, live.bonus)}{' '}
+                        <span className="text-neutral-500">({attackRange(card.unit.attack, live.bonus).join('–')} damage: {live.bonus.map((b) => `+${b.count}d${b.sides} ${b.why}`).join(', ')})</span>
+                      </span>
+                    )}
+                  </li>
+                  <li>{card.unit.range > 1 ? '🏹' : '🗡️'} {reachText(card.unit, live?.rangeBonus ?? 0)}</li>
                   <li>👣 Speed {card.unit.speed} ft ({card.unit.speed / FEET_PER_SQUARE} squares)</li>
-                  <li className="text-emerald-300">♥ {card.unit.hp} HP</li>
+                  <li className="text-emerald-300">♥ {live ? `${live.hp}/${card.unit.hp}` : card.unit.hp} HP</li>
                   {card.unit.ability && (
                     <li className="text-amber-200">
                       ✦ {ABILITY_LABEL[card.unit.ability.kind]} {formatDice(card.unit.ability.dice)} for {card.unit.ability.cost}

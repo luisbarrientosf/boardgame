@@ -94,8 +94,12 @@ const PREFIX: Record<Color, string> = { W: 'DAW', U: 'TID', B: 'DSK', R: 'EMB', 
 
 // ------------------------------------------------------------------ board stats (spec 007)
 
-/** Attack by power: average ≈ 1.2 × power + 1.5 */
-const ATTACK_BY_POWER: DiceFormula[] = [
+/**
+ * Attack by power (spec 008). Most units deal flat damage; only the units in DICE_ATTACKERS roll dice.
+ * Both tables have about the same average (≈ 1.2 × power + 1.5), so dice only add variance.
+ */
+const FLAT_BY_POWER = [2, 3, 4, 5, 6, 7, 8, 10, 11];
+const DICE_BY_POWER: DiceFormula[] = [
   { base: 0, count: 1, sides: 4 },
   { base: 0, count: 1, sides: 4 },
   { base: 1, count: 1, sides: 4 },
@@ -106,6 +110,15 @@ const ATTACK_BY_POWER: DiceFormula[] = [
   { base: 3, count: 2, sides: 6 },
   { base: 4, count: 2, sides: 6 },
 ];
+
+/** Wild, reckless or magical attackers whose damage is a dice roll; everyone else hits for a fixed amount. */
+const DICE_ATTACKERS = new Set([
+  'W10', 'W12', // paladin's smite, archon's judgement
+  'U05', 'U09', 'U12', // eel shocks, storms, leviathan
+  'B05', 'B07', 'B09', 'B10', 'B12', // ambushers and reapers
+  'R03', 'R05', 'R06', 'R08', 'R10', 'R11', 'R12', // fire is unpredictable
+  'G04', 'G08', 'G11', // charging beasts
+]);
 
 /**
  * Base speed (feet, 5 ft = 1 square) per color. Most units move 2 squares a turn; green is sturdy and moves 1;
@@ -185,9 +198,10 @@ const TERRAIN: Record<string, TerrainAffinity> = {
 
 function unitStats(key: string, color: Color, power: number, toughness: number): UnitStats {
   const range = RANGED[key] ?? 1;
-  const atk = ATTACK_BY_POWER[Math.min(power, ATTACK_BY_POWER.length - 1)];
-  // Ranged units trade a point of base damage for safety.
-  const attack = range > 1 ? { ...atk, base: Math.max(0, atk.base - 1) } : atk;
+  const p = Math.min(power, FLAT_BY_POWER.length - 1);
+  // Flat damage is stored as 0 dice (count 0); ranged units trade a point of damage for safety.
+  const atk: DiceFormula = DICE_ATTACKERS.has(key) ? DICE_BY_POWER[p] : { base: FLAT_BY_POWER[p], count: 0, sides: 4 };
+  const attack = range > 1 ? { ...atk, base: Math.max(atk.count ? 0 : 1, atk.base - 1) } : atk;
   let speed = SPEED_BY_COLOR[color] + (FAST.has(key) ? 5 : 0) - (toughness >= 6 ? 5 : 0);
   speed = Math.max(5, Math.min(15, speed));
   const ability = ABILITIES[key];

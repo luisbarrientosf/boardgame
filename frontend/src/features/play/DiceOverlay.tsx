@@ -13,7 +13,8 @@ export default function DiceOverlay({ roll, mineId }: { roll: DiceRoll | null; m
   const firstSeq = useRef(roll?.seq ?? 0);
   const [shown, setShown] = useState<DiceRoll | null>(null);
   useEffect(() => {
-    if (!roll || roll.seq === firstSeq.current) return;
+    // Flat damage (no dice, spec 008) skips the dice show: the board's damage number is enough.
+    if (!roll || roll.seq === firstSeq.current || !roll.rolls.length) return;
     setShown(roll);
     const t = setTimeout(() => setShown((s) => (s?.seq === roll.seq ? null : s)), 2600);
     return () => clearTimeout(t);

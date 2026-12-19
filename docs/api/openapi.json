@@ -800,11 +800,11 @@
         "properties": {
           "base": {
             "type": "number",
-            "description": "Flat damage/heal (0-8)"
+            "description": "Flat damage/heal (0-11)"
           },
           "count": {
             "type": "number",
-            "description": "Number of dice (1-2)"
+            "description": "Number of dice (0-2); 0 means flat damage (spec 008)"
           },
           "sides": {
             "type": "number",

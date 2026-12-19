@@ -89,7 +89,9 @@ export interface CardDefinition {
   spell?: SpellStats;
 }
 
+/** "2+1d6", or just "4" for flat damage (count 0, spec 008). */
 export function formatDice(d: DiceFormula): string {
+  if (!d.count) return String(d.base);
   return `${d.base ? `${d.base}+` : ''}${d.count}d${d.sides}`;
 }
 

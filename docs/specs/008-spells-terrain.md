@@ -15,6 +15,15 @@ Status: implemented on branch `feature/tactics-board`. Extends spec 007.
 - `minRange: 2` — cannot hit adjacent squares (Stormglass Djinn, Crag Slinger, Thicket Ranger).
 - The `range` terrain perk adds 1 to the max of ranged units. Badges: `🏹3` diamond, `╋` lines, `✕` diagonals, `🏹2-3` min range.
 
+### Attack damage: flat by default, dice only on some cards
+- Most units deal **flat damage** (`attack = {base: N, count: 0}`), shown as a plain number ("⚔4"). By power 0–8:
+  2, 3, 4, 5, 6, 7, 8, 10, 11 (ranged units −1, min 1). Flat attacks roll nothing: no dice overlay and no board delay.
+- Only wild or magical attackers keep dice (`DICE_ATTACKERS`, 20 cards: W10, W12, U05, U09, U12, B05, B07, B09, B10,
+  B12, R03, R05, R06, R08, R10, R11, R12, G04, G08, G11), with about the same average (e.g. `2+1d6`).
+- Bonus dice still stack on any unit: empower (ability / Battle Rage) and the `attack` terrain perk (+1d4) → "4+d4".
+- Token badge, unit tooltip and the large card opened from a token show the **live** attack: base + bonus dice +
+  active terrain perk, with the damage range and why ("+1d6 empowered, +1d4 forest perk"), current HP and +1 range perk.
+
 ## 2. Terrain
 Every match gets a random **terrain map** (`state.terrain[y][x]`), point-symmetric (square `(x, y)` mirrors
 `(8-x, 8-y)`) so both sides get the same board. Home rows (0 and 8) are always plains.

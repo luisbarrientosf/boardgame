@@ -2,13 +2,13 @@ import { AnimatePresence, animate, motion } from 'motion/react';
 import { lazy, Suspense, useEffect, useRef, useState, type ReactNode, type RefObject } from 'react';
 import { useNavigate, useParams } from 'react-router';
 import type { Card, CardInstance, Square } from '../../shared/api/types';
-import { ABILITY_LABEL, formatDice, isDeploySquare, isHostileSpell, key, spellTargets, unitOptions, type UnitActions, type UnitOrder } from '../../shared/game/board';
+import { ABILITY_LABEL, attackLabel, formatDice, liveBonusDice, perkOf, TERRAIN_META, isDeploySquare, isHostileSpell, key, spellTargets, unitOptions, type UnitActions, type UnitOrder } from '../../shared/game/board';
 import { canAfford, canAffordCost } from '../../shared/game/mana';
 import { useAuth } from '../../shared/store/auth';
 import { useCatalog } from '../../shared/store/catalog';
 import { useSettings } from '../../shared/store/settings';
 import { useWallet } from '../../shared/store/wallet';
-import { openPreview, type PreviewAction } from '../../shared/ui/CardPreview';
+import { openPreview, type PreviewAction, type PreviewLive } from '../../shared/ui/CardPreview';
 import { CardView, type Highlight } from '../../shared/ui/CardView';
 import { shake, useHit } from '../../shared/ui/fx';
 import { Button, Spinner } from '../../shared/ui/primitives';
@@ -274,7 +274,7 @@ export function GamePage() {
     else if (mine) {
       const { reach, targets } = unitOptions(game, cards, unit);
       if (reach.size) actions.push({ label: `👣 Move (${unit.movesLeft * 5} ft)`, run: () => setOrder({ iid: unit.iid, kind: 'move' }) });
-      if (targets.size) actions.push({ label: `⚔️ Attack (${formatDice(def.unit!.attack)})`, run: () => setOrder({ iid: unit.iid, kind: 'attack' }), variant: 'danger' });
+      if (targets.size) actions.push({ label: `⚔️ Attack (${attackLabel(def.unit!.attack, liveBonusDice(game, def, unit))})`, run: () => setOrder({ iid: unit.iid, kind: 'attack' }), variant: 'danger' });
       if (ability) {
         const affordable = canAffordCost(ability.cost, game.you.manaPool, game.you.battlefield, cards);
         if (unit.abilityUsed) note = 'Ability already used this turn.';
@@ -283,7 +283,17 @@ export function GamePage() {
       }
       if (!actions.length && !note) note = 'No movement left and no target in reach.';
     }
-    openPreview(def, actions, note);
+    // The card shows the token's real attack right now (empower bonuses, terrain perk) and its current HP.
+    const perk = perkOf(game, def, unit);
+    const live: PreviewLive = {
+      hp: unit.hp,
+      bonus: [
+        ...unit.bonusDice.map((d) => ({ ...d, why: 'empowered' })),
+        ...(perk === 'attack' ? [{ count: 1, sides: 4, why: `${TERRAIN_META[def.unit!.terrain!.type].label.toLowerCase()} perk` }] : []),
+      ],
+      rangeBonus: perk === 'range' && def.unit!.range > 1 ? 1 : 0,
+    };
+    openPreview(def, actions, note, null, live);
   };
 
   // Per unit: does it still have something to do this turn? (bright border) Otherwise it is shown spent (dull).
