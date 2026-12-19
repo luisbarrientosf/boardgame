@@ -60,6 +60,7 @@ export class GameEngine {
         terrain: generateTerrain(rng),
         version: 0,
         startedAt: Date.now(),
+        turnStartedAt: Date.now(),
       },
       card,
       rng,
@@ -381,6 +382,7 @@ export class GameEngine {
     for (const p of this.state.players) p.manaPool = emptyPool();
     this.state.activeIndex = (1 - this.state.activeIndex) as 0 | 1;
     this.state.turn++;
+    this.state.turnStartedAt = Date.now();
     const next = this.active;
     next.landPlayed = false;
     for (const c of next.battlefield) {
@@ -406,6 +408,7 @@ export class GameEngine {
 
   private finish(winnerId: string, reason: string) {
     this.state.status = 'finished';
+    this.state.finishedAt = Date.now();
     this.state.winnerId = winnerId;
     this.state.endReason = reason;
     this.log(null, 'end', `${reason}. ${this.player(winnerId).username} wins!`);

@@ -31,6 +31,8 @@ export interface GameView {
   log: LogEntry[];
   lastRoll: DiceRoll | null;
   terrain: TerrainMap | null;
+  /** Match clock (epoch ms): start, current turn start, end (null while playing) and the server's clock now */
+  clock: { startedAt: number; turnStartedAt: number; finishedAt: number | null; serverNow: number };
 }
 
 /** Projects the full game state into what one player is allowed to see (hides opponent hand & libraries). */
@@ -66,5 +68,11 @@ export function toPlayerView(state: GameState, viewerId: string, awaitingPlayerI
     log: state.log.slice(-60),
     lastRoll: state.lastRoll,
     terrain: state.terrain ?? null,
+    clock: {
+      startedAt: state.startedAt,
+      turnStartedAt: state.turnStartedAt ?? state.startedAt,
+      finishedAt: state.finishedAt ?? null,
+      serverNow: Date.now(),
+    },
   };
 }

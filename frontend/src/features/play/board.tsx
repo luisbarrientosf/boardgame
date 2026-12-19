@@ -1,6 +1,6 @@
 import { AnimatePresence, motion } from 'motion/react';
-import { useEffect, useRef, useState } from 'react';
-import type { Card, CardInstance, Color, LogEntry, ManaPool, PlayerView } from '../../shared/api/types';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import type { Card, CardInstance, Color, GameView, LogEntry, ManaPool, PlayerView } from '../../shared/api/types';
 import { CardBack, CardView, type CardSize, type Highlight } from '../../shared/ui/CardView';
 import { ImpactBurst, shake, useCountTo, useHit } from '../../shared/ui/fx';
 import { ManaPip } from '../../shared/ui/ManaCost';
@@ -191,6 +191,69 @@ export function TurnTracker({ turn, mine, name }: { turn: number; mine: boolean;
         {mine ? 'Your turn' : `${name}'s turn`}
       </motion.span>
     </div>
+  );
+}
+
+const mmss = (ms: number) => {
+  const t = Math.max(0, Math.floor(ms / 1000));
+  const h = Math.floor(t / 3600);
+  const m = Math.floor((t % 3600) / 60);
+  const sec = String(t % 60).padStart(2, '0');
+  return h ? `${h}:${String(m).padStart(2, '0')}:${sec}` : `${m}:${sec}`;
+};
+
+/** Match clock: total game time and time spent in the current turn. Uses the server clock (corrected for skew). */
+export function MatchClock({ clock }: { clock: NonNullable<GameView['clock']> }) {
+  // Difference between the server's clock and ours, measured when the view arrived
+  const skew = useMemo(() => clock.serverNow - Date.now(), [clock.serverNow]); // eslint-disable-line react-hooks/exhaustive-deps
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => {
+    if (clock.finishedAt) return;
+    const t = setInterval(() => setNow(Date.now()), 1000);
+    return () => clearInterval(t);
+  }, [clock.finishedAt]);
+  const at = clock.finishedAt ?? now + skew;
+  return (
+    <div className="flex shrink-0 items-center gap-2 rounded-full bg-neutral-900 px-3 py-1 text-xs tabular-nums ring-1 ring-neutral-800" data-match-clock title="Match time · time in this turn">
+      <span className="text-neutral-200">⏱ {mmss(at - clock.startedAt)}</span>
+      {!clock.finishedAt && <span className="text-neutral-500">turn {mmss(at - clock.turnStartedAt)}</span>}
+    </div>
+  );
+}
+
+/** "Your turn" banner in the middle of the screen for a couple of seconds whenever your turn starts. */
+export function TurnBanner({ turn, mine, playing }: { turn: number; mine: boolean; playing: boolean }) {
+  const [shown, setShown] = useState<number | null>(null);
+  useEffect(() => {
+    if (!mine || !playing) return;
+    setShown(turn);
+    const t = setTimeout(() => setShown((s) => (s === turn ? null : s)), 1900);
+    return () => clearTimeout(t);
+  }, [turn, mine, playing]);
+  return (
+    <AnimatePresence>
+      {shown !== null && (
+        <motion.div
+          key={shown}
+          data-turn-banner
+          className="pointer-events-none fixed inset-0 z-40 grid place-items-center"
+          initial={{ opacity: 0 }}
+          animate={{ opacity: 1 }}
+          exit={{ opacity: 0, transition: { duration: 0.35 } }}
+        >
+          <motion.div
+            initial={{ scale: 1.6, opacity: 0, y: 10 }}
+            animate={{ scale: 1, opacity: 1, y: 0 }}
+            exit={{ scale: 0.9, opacity: 0 }}
+            transition={{ type: 'spring', stiffness: 260, damping: 18 }}
+            className="flex flex-col items-center rounded-2xl bg-black/65 px-12 py-5 ring-1 ring-amber-400/40 backdrop-blur-sm"
+          >
+            <span className="font-display text-5xl font-extrabold tracking-wide text-amber-300 drop-shadow-[0_3px_10px_rgb(0_0_0)]">Your turn</span>
+            <span className="mt-1 text-sm tracking-widest text-neutral-300">TURN {shown}</span>
+          </motion.div>
+        </motion.div>
+      )}
+    </AnimatePresence>
   );
 }
 

@@ -26,6 +26,7 @@
 | 15 | 2026-12-19 | Spent units look dull / units with actions keep the bright border; pack cards tilt + glare face down; NEW tag on cards you did not own | done — checked in headless Chrome |
 | 16 | 2026-12-19 | **Spells, diamond movement and terrain** (spec 008): 4-direction movement (diamond reach), random point-symmetric terrain (plains / forest / sand / river / mountain) with movement costs and a first-step rule, terrain affinity on 22 creatures (5 new), 21 spells (damage, destroy, heal, empower, haste, shield), starter decks with 5 spells, bot v3 casts spells, 2D/3D terrain tiles and props, cast by dragging a spell onto its target or with Cast | done — 50 bot-vs-bot games without rejected actions (~39 turns, 45/50 end by Nexus); spell drag-and-cast and diamond reach checked in 2D and 3D |
 | 17 | 2026-12-19 | Flat damage by default, dice only on 20 wild/magical attackers; tokens, tooltip and the large card opened from a token show the real attack now (empower dice, terrain perk, HP, range perk) | done — 50 bot-vs-bot games without rejected actions (~43 turns, 40/50 end by Nexus); preview checked in headless Chrome |
+| 18 | 2026-12-19 | "Your turn" banner, match + turn clock, attack range preview after attacking (red frames over pieces, range from the move destination while dragging), 5 more gift decks (W/B, U/B, G/W, U/R, B/G) | done — vs-bot game in headless Chrome (banner, clock, hover/drag range after a UI attack); existing and new users get 10 valid decks |
 
 ## Next steps (suggested order)
 

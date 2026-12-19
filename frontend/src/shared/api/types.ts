@@ -185,6 +185,8 @@ export interface GameView {
   lastRoll: DiceRoll | null;
   /** terrain[y][x]; null on games started before terrain existed (all plains) */
   terrain: Terrain[][] | null;
+  /** Match clock (epoch ms): start, current turn start, end (null while playing) and the server's clock when sent */
+  clock?: { startedAt: number; turnStartedAt: number; finishedAt: number | null; serverNow: number };
 }
 
 export type GameAction =

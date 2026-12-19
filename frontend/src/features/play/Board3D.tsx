@@ -132,6 +132,16 @@ export default function Board3D(props: Props) {
     return new Set([foe.nexus, ...foeUnits.map((u) => u.pos!)].filter((s) => inAttackRange(dragUnit.pos!, s, range)).map(key));
   }, [dragUnit, cards, foe.nexus, foeUnits, drag?.order]);
 
+  // While moving a unit: its attack range from the square it would land on (faint red), even after attacking.
+  const dragRange = useMemo(() => {
+    const out = new Set<string>();
+    if (!dragUnit || !drag?.moved || drag.order === 'attack' || !dragUnit.pos) return out;
+    const from = drag.over && reach.has(drag.over) ? (([x, y]) => ({ x, y }))(drag.over.split(',').map(Number)) : dragUnit.pos;
+    const range = reachOf(game, cards[dragUnit.code], { ...dragUnit, pos: from });
+    for (let x = 0; x < SIZE; x++) for (let y = 0; y < SIZE; y++) if (inAttackRange(from, { x, y }, range)) out.add(key({ x, y }));
+    return out;
+  }, [dragUnit, drag?.moved, drag?.order, drag?.over, reach, game, cards]);
+
   // An order from the card preview turns into a "virtual drag" that follows the pointer.
   useEffect(() => {
     if (order) {
@@ -248,6 +258,7 @@ export default function Board3D(props: Props) {
     if (drag?.moved) {
       if (targets.has(k)) return { color: drag.over === k ? '#f87171' : '#7f1d1d', glow: drag.over === k ? 0.9 : 0.45 };
       if (reach.has(k)) return { color: drag.over === k ? '#6ee7b7' : '#065f46', glow: drag.over === k ? 0.8 : 0.35 };
+      if (dragRange.has(k)) return { color: '#450a0a', glow: 0.25 };
     }
     if (deployHint && isDeploySquare(me.homeRow, s) && !occupied.has(k)) return { color: deployPreview?.key === k ? '#6ee7b7' : '#065f46', glow: deployPreview?.key === k ? 0.8 : 0.35 };
     if (foeGrab?.over && key(foeGrab.over) === k && foeUnits.some((u) => u.iid === foeGrab.iid)) return { color: '#9a3412', glow: 0.7 };

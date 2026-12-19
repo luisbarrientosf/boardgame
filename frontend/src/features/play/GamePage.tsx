@@ -13,7 +13,7 @@ import { CardView, type Highlight } from '../../shared/ui/CardView';
 import { shake, useHit } from '../../shared/ui/fx';
 import { Button, Spinner } from '../../shared/ui/primitives';
 import { toast } from '../../shared/ui/toast';
-import { GameLog, LandsPanel, OpponentHand, PlayerBox, TurnTracker } from './board';
+import { GameLog, LandsPanel, OpponentHand, PlayerBox, MatchClock, TurnBanner, TurnTracker } from './board';
 import { cellUnderPointer, DiceTray, TacticsBoard, type FoeArrow } from './TacticsBoard';
 import { ArrowsLayer } from './ArrowsLayer';
 import { useDelayedGame, useGame, useGrab } from './useGame';
@@ -352,6 +352,7 @@ export function GamePage() {
       {/* Game status: always at the top */}
       <header className="flex shrink-0 flex-wrap items-center gap-3 border-b border-neutral-800 bg-neutral-900/90 px-3 py-2">
         <TurnTracker turn={game.turn} mine={myTurn} name={game.opponent.username} />
+        {game.clock && <MatchClock clock={game.clock} />}
         <AnimatePresence mode="wait">
           <motion.p key={prompt} initial={{ opacity: 0, y: -4 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0 }} className="min-w-0 flex-1 truncate text-sm text-neutral-300">
             {pending ? '…' : prompt}
@@ -492,6 +493,7 @@ export function GamePage() {
       <Suspense fallback={null}>
         <DiceOverlay roll={liveGame?.lastRoll ?? null} mineId={me.id} />
       </Suspense>
+      <TurnBanner turn={game.turn} mine={myTurn} playing={game.status === 'playing'} />
       <DamageVignette life={game.you.life} shakeRef={mainRef} />
       <GameOver won={game.winnerId === me.id} vsBot={!!room.vsBot} show={showGameOver} reason={game.endReason} onExit={() => navigate('/')} />
     </div>

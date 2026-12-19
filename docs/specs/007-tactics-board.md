@@ -79,6 +79,14 @@ Enemy Nexus reaches 0 HP, opponent cannot draw, or opponent concedes.
   aimed at (`game:grab` hint, see spec 005).
 - 2D / 3D toggle: the 3D board is a real three.js scene (`features/play/Board3D.tsx`, react-three-fiber + drei),
   with the same interactions as the 2D board (drag to move/attack, deploy snap, tooltips, effects).
+- **Your turn banner**: a large "Your turn · TURN N" appears in the middle of the screen for ~2 s whenever your turn
+  starts (after the opponent's last dice settle). Pointer-transparent.
+- **Match clock** next to the turn pill: total match time and time in the current turn (`⏱ 12:34 turn 0:42`). The
+  server sends `clock {startedAt, turnStartedAt, finishedAt, serverNow}` in the game view; the client corrects for clock
+  skew and the clock stops when the game ends. Informational only: there is no turn time limit yet.
+- **Attack range is always previewable**: hovering any unit shows its attack range even if it already attacked; pieces
+  inside that range get a red frame drawn above the tokens. While dragging a unit to move, its attack range from the
+  square under the pointer shows in faint red (plan the next turn even after attacking).
 
 ## Bot
 Plays a land, casts the most expensive affordable creature on the most forward deploy square, heals when hurt,

@@ -174,6 +174,17 @@ export function TacticsBoard({ game, cards, myAction, deployHint, deployPreview,
     return new Set([foe.nexus, ...foeUnits.map((u) => u.pos!)].filter((s) => inAttackRange(dragUnit.pos!, s, range)).map(key));
   }, [dragUnit, cards, foe.nexus, foeUnits, drag?.order]);
 
+  // While moving a unit, its attack range from the square it would land on (or from where it stands) shows in
+  // faint red, even if it already attacked this turn, to plan the next attack.
+  const dragRange = useMemo(() => {
+    const out = new Set<string>();
+    if (!dragUnit || !drag?.moved || drag.order === 'attack' || !dragUnit.pos) return out;
+    const from = drag.over && reach.has(drag.over) ? (([x, y]) => ({ x, y }))(drag.over.split(',').map(Number)) : dragUnit.pos;
+    const range = reachOf(game, cards[dragUnit.code], { ...dragUnit, pos: from });
+    for (let x = 0; x < SIZE; x++) for (let y = 0; y < SIZE; y++) if (inAttackRange(from, { x, y }, range)) out.add(key({ x, y }));
+    return out;
+  }, [dragUnit, drag?.moved, drag?.order, drag?.over, reach, game, cards]);
+
   // Hovering one of your units previews its attack range.
   const hoverUnit = !drag && hover ? [...myUnits, ...foeUnits].find((u) => u.iid === hover) : undefined;
   const hoverRange = useMemo(() => {
@@ -319,7 +330,8 @@ export function TacticsBoard({ game, cards, myAction, deployHint, deployPreview,
     }
     if (drag?.moved) {
       if (targets.has(k)) return drag.over === k ? 'bg-red-500/45 ring-2 ring-inset ring-red-400' : 'bg-red-500/25 ring-1 ring-inset ring-red-500/60';
-      if (reach.has(k)) return drag.over === k ? 'bg-emerald-400/45 ring-2 ring-inset ring-emerald-300' : 'bg-emerald-500/20';
+      if (reach.has(k)) return drag.over === k ? 'bg-emerald-400/45 ring-2 ring-inset ring-emerald-300' : `bg-emerald-500/20${dragRange.has(k) ? ' ring-1 ring-inset ring-red-500/50' : ''}`;
+      if (dragRange.has(k)) return 'bg-red-500/15 ring-1 ring-inset ring-red-500/35';
     }
     if (deployHint && isDeploySquare(me.homeRow, s) && !pieces.some((p) => key(p.pos) === k))
       return deployPreview?.key === k ? 'bg-emerald-400/40 ring-2 ring-inset ring-emerald-300' : 'bg-emerald-500/20 ring-1 ring-inset ring-emerald-500/40';
@@ -437,6 +449,24 @@ export function TacticsBoard({ game, cards, myAction, deployHint, deployPreview,
               />
             </div>
           );
+        })()}
+        {/* Attack range over occupied squares (hover, or while moving a unit): a red frame on top of the pieces */}
+        {(() => {
+          const range = drag?.moved ? dragRange : spellAim ? null : hoverRange;
+          if (!range?.size) return null;
+          const src = drag?.moved ? drag.iid : hoverUnit?.iid;
+          const occupied = [foe.nexus, me.nexus, ...[...myUnits, ...foeUnits].filter((u) => u.iid !== src).map((u) => u.pos!)].filter((sq) => range.has(key(sq)));
+          return occupied.map((sq) => {
+            const v = toView(sq);
+            return (
+              <div
+                key={`rng-${key(sq)}`}
+                data-range-frame
+                className="pointer-events-none absolute left-0 top-0 z-20 rounded-md ring-2 ring-inset ring-red-500/80"
+                style={{ width: `${100 / SIZE}%`, height: `${100 / SIZE}%`, transform: `translate(${v.col * 100}%, ${v.row * 100}%)` }}
+              />
+            );
+          });
         })()}
         {deployPreview && <DeployPreview card={deployPreview.card} view={(() => { const [x, y] = deployPreview.key.split(',').map(Number); return toView({ x, y }); })()} />}
       </div>

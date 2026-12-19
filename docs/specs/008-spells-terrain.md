@@ -96,4 +96,6 @@ Three ready-made 40-card decks built around spells and terrain (`catalog/domain/
 - Every player gets each gift **once** (table `deck_gifts`): existing players on backend boot (plus any copies of the
   cards they are missing), new players on registration (their starting collection already covers them).
 - Deleting a gift deck does not bring it back. New gifts = a new entry with a new `id`.
+- Second wave (luis asked for more decks): **Twilight Order (W/B)**, **Abyssal Tides (U/B)**, **Grove Wardens (G/W)**,
+  **Storm Forge (U/R)**, **Rotwood Swarm (B/G)** — same 17/16/7 shape, ids `wave2-*`. Every player now has 10 decks.
 - `npm run dev` now applies pending migrations and regenerates the Prisma client before starting the API.

@@ -96,6 +96,10 @@ export interface GameState {
   /** Incremented after every applied action (optimistic concurrency / client sync). */
   version: number;
   startedAt: number;
+  /** When the current turn began (match/turn clock, spec 007). Missing on older saved games. */
+  turnStartedAt?: number;
+  /** When the game ended: the match clock stops there. */
+  finishedAt?: number;
 }
 
 export type GameAction =
