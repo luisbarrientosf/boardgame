@@ -268,11 +268,6 @@ export default function Board3D(props: Props) {
             </mesh>
           );
         })}
-        {/* Center line */}
-        <mesh position={[0, -0.035, 0]} rotation={[-Math.PI / 2, 0, 0]}>
-          <planeGeometry args={[SIZE - 0.4, 0.03]} />
-          <meshBasicMaterial color="#b45309" transparent opacity={0.5} />
-        </mesh>
 
         <Nexus3D at={toWorld(me.nexus)} hp={me.life} mine destroyed={game.status === 'finished' && me.life <= 0} />
         <Nexus3D at={toWorld(foe.nexus)} hp={foe.life} mine={false} destroyed={game.status === 'finished' && foe.life <= 0} />
@@ -407,7 +402,7 @@ const TINT: Record<string, string> = { W: '#78716c', U: '#1e3a8a', B: '#3b0764',
 
 // ------------------------------------------------------------------------------------------- tokens
 
-function HpBar3D({ hp, max, y, width = 0.7 }: { hp: number; max: number; y: number; width?: number }) {
+function HpBar3D({ hp, max, y, z = 0, width = 0.7 }: { hp: number; max: number; y: number; z?: number; width?: number }) {
   const pct = Math.max(0, Math.min(1, hp / max));
   const fill = useRef<THREE.Mesh>(null);
   const shown = useRef(pct);
@@ -420,7 +415,7 @@ function HpBar3D({ hp, max, y, width = 0.7 }: { hp: number; max: number; y: numb
   });
   const color = pct > 0.6 ? '#34d399' : pct > 0.3 ? '#fbbf24' : '#ef4444';
   return (
-    <Billboard position={[0, y, 0]}>
+    <Billboard position={[0, y, z]}>
       <mesh>
         <planeGeometry args={[width + 0.06, 0.13]} />
         <meshBasicMaterial color="#000000" />
@@ -550,19 +545,20 @@ function Token3D({ unit, card, mine, ready, at, dimmed, hovered, lunge, lifted, 
           <circleGeometry args={[0.4, 32]} />
           <meshBasicMaterial ref={flash} color="#ef4444" transparent opacity={0} depthWrite={false} />
         </mesh>
-        <HpBar3D hp={unit.hp} max={stats.hp} y={0.62} />
+        {/* HP bar at the bottom (front edge), numbers on top */}
+        <HpBar3D hp={unit.hp} max={stats.hp} y={0.08} z={0.5} />
         {stats.range > 1 && (
-          <Html position={[-0.42, 0.5, 0]} center zIndexRange={[10, 0]} style={{ pointerEvents: 'none' }}>
+          <Html position={[-0.6, 0.2, 0.2]} center zIndexRange={[10, 0]} style={{ pointerEvents: 'none' }}>
             <span className="rounded bg-sky-900/90 px-1 text-[10px] font-bold text-sky-100">🏹{stats.range}</span>
           </Html>
         )}
         {unit.summoningSick && (
-          <Html position={[0.42, 0.5, 0]} center zIndexRange={[10, 0]} style={{ pointerEvents: 'none' }}>
+          <Html position={[0.6, 0.2, 0.2]} center zIndexRange={[10, 0]} style={{ pointerEvents: 'none' }}>
             <span className="text-xs">💤</span>
           </Html>
         )}
-        {/* Attack and HP numbers on the front edge of the token */}
-        <Html position={[-0.36, 0.12, 0.42]} center zIndexRange={[12, 2]} style={{ pointerEvents: 'none' }}>
+        {/* Attack and HP numbers on top of the token */}
+        <Html position={[-0.3, 0.62, 0]} center zIndexRange={[12, 2]} style={{ pointerEvents: 'none' }}>
           <span
             className={`whitespace-nowrap rounded px-1 text-[10px] font-bold tabular-nums ring-1 ${
               unit.bonusDice.length ? 'bg-amber-900/95 text-amber-100 ring-amber-400/70' : 'bg-red-950/95 text-red-100 ring-red-500/60'
@@ -571,7 +567,7 @@ function Token3D({ unit, card, mine, ready, at, dimmed, hovered, lunge, lifted, 
             ⚔{attackLabel(stats.attack, unit.bonusDice)}
           </span>
         </Html>
-        <Html position={[0.36, 0.12, 0.42]} center zIndexRange={[12, 2]} style={{ pointerEvents: 'none' }}>
+        <Html position={[0.3, 0.62, 0]} center zIndexRange={[12, 2]} style={{ pointerEvents: 'none' }}>
           <span
             className={`whitespace-nowrap rounded px-1 text-[10px] font-bold tabular-nums ring-1 ${
               unit.hp <= stats.hp / 3 ? 'bg-red-900/95 text-red-100 ring-red-400/70' : 'bg-emerald-950/95 text-emerald-100 ring-emerald-500/60'

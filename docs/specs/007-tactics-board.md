@@ -46,7 +46,7 @@ Enemy Nexus reaches 0 HP, opponent cannot draw, or opponent concedes.
 
 ## Client UX
 - Board in the center, lands in side strips, compact player box + hand at the top (opponent) and bottom (you).
-- Tokens always show an HP bar plus their numbers: attack (`⚔2+d6`, amber when empowered) and current HP (`♥7`); hover shows a tooltip with attack (`2+1d6`, range of results), range, speed and HP.
+- Tokens show their numbers on top (attack `⚔2+d6`, amber when empowered, and current HP `♥7`) and the HP bar at the bottom; hover shows a tooltip with attack (`2+1d6`, range of results), range, speed and HP.
 - Press and drag your token: reachable squares glow green, attackable targets glow red; drop to move or attack.
   Repeat while movement remains.
 - Click a token: large card preview with its ability button (paid with mana).

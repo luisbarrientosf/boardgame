@@ -311,9 +311,6 @@ export function TacticsBoard({ game, cards, myAction, deployHint, deployPreview,
           );
         })}
       </div>
-      {/* Center line */}
-      <div className="pointer-events-none absolute inset-x-3 top-1/2 h-px bg-gradient-to-r from-transparent via-amber-500/25 to-transparent" />
-
       {/* Pieces */}
       <div className="pointer-events-none absolute inset-0">
         <NexusPiece hp={me.life} mine view={toView(me.nexus)} sq={me.nexus} destroyed={game.status === 'finished' && me.life <= 0} />
@@ -461,9 +458,9 @@ function Token({ unit, card, mine, ready, lifted, lunge }: TokenProps) {
           />
         )}
       </div>
-      {/* Badges: attack (bottom-left) and HP (bottom-right) always visible as numbers */}
+      {/* Numbers on top (attack left, HP right); the HP bar stays at the bottom; range / moves / sleep badges below */}
       <span
-        className={`absolute -bottom-[8%] -left-[8%] z-10 rounded px-[3px] text-[clamp(7px,1.25vh,11px)] font-bold leading-tight tabular-nums ring-1 ${
+        className={`absolute -left-[8%] -top-[8%] z-10 rounded px-[3px] text-[clamp(7px,1.25vh,11px)] font-bold leading-tight tabular-nums ring-1 ${
           unit.bonusDice.length ? 'bg-amber-900/95 text-amber-100 ring-amber-400/70' : 'bg-red-950/95 text-red-100 ring-red-500/60'
         }`}
         title="Attack"
@@ -471,21 +468,21 @@ function Token({ unit, card, mine, ready, lifted, lunge }: TokenProps) {
         ⚔{attackLabel(stats.attack, unit.bonusDice)}
       </span>
       <span
-        className={`absolute -bottom-[8%] -right-[8%] z-10 rounded px-[3px] text-[clamp(7px,1.25vh,11px)] font-bold leading-tight tabular-nums ring-1 ${
+        className={`absolute -right-[8%] -top-[8%] z-10 rounded px-[3px] text-[clamp(7px,1.25vh,11px)] font-bold leading-tight tabular-nums ring-1 ${
           unit.hp <= stats.hp / 3 ? 'bg-red-900/95 text-red-100 ring-red-400/70' : 'bg-emerald-950/95 text-emerald-100 ring-emerald-500/60'
         }`}
         title="HP"
       >
         ♥{unit.hp}
       </span>
-      {stats.range > 1 && <span className="absolute -left-[6%] -top-[6%] rounded bg-sky-900/90 px-[3px] text-[clamp(7px,1.1vh,10px)] font-bold text-sky-100 ring-1 ring-sky-400/50">🏹{stats.range}</span>}
+      {stats.range > 1 && <span className="absolute -bottom-[8%] -left-[6%] z-10 rounded bg-sky-900/90 px-[3px] text-[clamp(7px,1.1vh,10px)] font-bold text-sky-100 ring-1 ring-sky-400/50">🏹{stats.range}</span>}
       {unit.summoningSick ? (
-        <span className="absolute -right-[6%] -top-[6%] text-[clamp(8px,1.4vh,12px)]">💤</span>
+        <span className="absolute -bottom-[8%] -right-[6%] z-10 text-[clamp(8px,1.4vh,12px)]">💤</span>
       ) : (
         mine &&
         ready &&
         unit.movesLeft > 0 && (
-          <span className="absolute -right-[6%] -top-[6%] rounded bg-emerald-900/90 px-[3px] text-[clamp(7px,1.1vh,10px)] font-bold text-emerald-100 ring-1 ring-emerald-400/50" title="Squares left">
+          <span className="absolute -bottom-[8%] -right-[6%] z-10 rounded bg-emerald-900/90 px-[3px] text-[clamp(7px,1.1vh,10px)] font-bold text-emerald-100 ring-1 ring-emerald-400/50" title="Squares left">
             👣{unit.movesLeft}
           </span>
         )
@@ -620,7 +617,7 @@ function NexusPiece({ hp, mine, view, sq, destroyed }: { hp: number; mine: boole
         <div className="w-4/5">
           <HpBar hp={hp} max={25} />
         </div>
-        <span className="absolute -bottom-[14%] rounded bg-black/90 px-1 text-[clamp(8px,1.2vh,11px)] font-bold tabular-nums text-neutral-100">{hp}</span>
+        <span className="absolute -top-[14%] rounded bg-black/90 px-1 text-[clamp(8px,1.2vh,11px)] font-bold tabular-nums text-neutral-100">{hp}</span>
         {hit.id > 0 && <ImpactBurst key={`burst-${hit.id}`} scale={1.2} />}
       </div>
       {destroyed && <NexusExplosion />}
