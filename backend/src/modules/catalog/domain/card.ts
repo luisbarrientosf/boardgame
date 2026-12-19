@@ -10,11 +10,14 @@ export interface ManaCost {
   colored: Partial<Record<Color, number>>;
 }
 
+/** d2 (a coin: 1–2) is used for movement boosts; d4/d6/d8 for attacks and heals. */
+export type DiceSides = 2 | 4 | 6 | 8;
+
 /** Dice formula: base + count × d(sides). */
 export interface DiceFormula {
   base: number;
   count: number;
-  sides: 4 | 6 | 8;
+  sides: DiceSides;
 }
 
 export type AbilityKind = 'heal' | 'empower_attack' | 'empower_move';

@@ -808,7 +808,7 @@
           },
           "sides": {
             "type": "number",
-            "description": "Dice sides: 4, 6 or 8"
+            "description": "Dice sides: 2, 4, 6 or 8"
           }
         },
         "required": [

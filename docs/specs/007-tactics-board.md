@@ -16,7 +16,7 @@ Lands stay off the board and still pay mana costs. Each player defends a **Nexus
 | Field | Meaning |
 |---|---|
 | `hp` | Max hit points (`toughness × 2 + 2`). Shown as an HP bar on the token. Damage persists between turns. |
-| `speed` | D&D-style feet; **1 square = 5 ft** (15–40 ft → 3–8 squares per turn). |
+| `speed` | D&D-style feet; **1 square = 5 ft**. 5–15 ft → **1–3 squares per turn** (most units 2, green and very tough units 1, fast units 3). |
 | `range` | `1` = melee (any adjacent square, diagonals included). `2`–`3` = ranged: same row or column, 1..range squares away. |
 | `attack` | `base` (0–8) + `count` dice of `sides` (d4/d6/d8), e.g. `2+1d6`. |
 | `ability` | Optional: `heal`, `empower_attack` or `empower_move`, with a dice formula and a mana cost. |
@@ -36,7 +36,7 @@ During your turn, in any order:
 - **Ability** (`ability {iid}`): once per turn, pay its mana cost (auto-pay). Targets the unit itself:
   - `heal` — restore NdX HP (not above max).
   - `empower_attack` — the next attack this turn adds NdX damage.
-  - `empower_move` — gain NdX extra squares of movement this turn.
+  - `empower_move` — gain 1d2 extra squares of movement this turn (a coin: +1 or +2).
 - **End turn** (`end_turn`). The mana pool empties at end of turn.
 
 Every roll is logged and exposed as `lastRoll` so the client can animate dice.

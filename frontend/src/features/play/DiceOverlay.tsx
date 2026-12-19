@@ -108,6 +108,14 @@ function Die({ sides, value, x, delay }: { sides: number; value: number; x: numb
         target: FACE_ROT[value] ?? [0, 0, 0],
       };
     }
+    if (sides === 2) {
+      // d2 is a gold coin that lands face-up toward the camera
+      return {
+        geometry: new THREE.CylinderGeometry(0.8, 0.8, 0.14, 48),
+        materials: [new THREE.MeshStandardMaterial({ color: '#fbbf24', roughness: 0.25, metalness: 0.7 })],
+        target: [Math.PI / 2, 0, 0] as [number, number, number],
+      };
+    }
     const geo = sides === 4 ? new THREE.TetrahedronGeometry(0.95) : new THREE.OctahedronGeometry(0.85);
     const color = sides === 4 ? '#fca5a5' : '#93c5fd';
     return {
@@ -116,7 +124,7 @@ function Die({ sides, value, x, delay }: { sides: number; value: number; x: numb
       target: [0.4, 0.6, 0.2] as [number, number, number],
     };
   }, [sides, value]);
-  const labelTex = useMemo(() => (sides === 6 ? null : numberTexture(String(value), 'rgba(0,0,0,0)', '#fde68a')), [sides, value]);
+  const labelTex = useMemo(() => (sides === 6 ? null : numberTexture(String(value), 'rgba(0,0,0,0)', sides === 2 ? '#451a03' : '#fde68a')), [sides, value]);
 
   useFrame(({ clock }) => {
     if (!ref.current) return;

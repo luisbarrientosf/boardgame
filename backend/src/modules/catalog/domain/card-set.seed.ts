@@ -1,4 +1,4 @@
-import { AbilityKind, CardDefinition, Color, DiceFormula, manaValueOf, Rarity, UnitStats } from './card';
+import { AbilityKind, CardDefinition, Color, DiceFormula, DiceSides, manaValueOf, Rarity, UnitStats } from './card';
 
 /**
  * "Genesis" set — 60 invented creatures (12 per color) + 5 basic lands.
@@ -102,8 +102,11 @@ const ATTACK_BY_POWER: DiceFormula[] = [
   { base: 4, count: 2, sides: 6 },
 ];
 
-/** Base speed (feet) per color: red is fast, green is sturdy and slow. */
-const SPEED_BY_COLOR: Record<Color, number> = { W: 25, U: 25, B: 25, R: 30, G: 20 };
+/**
+ * Base speed (feet, 5 ft = 1 square) per color. Most units move 2 squares a turn; green is sturdy and moves 1;
+ * FAST units get +1 square (3 at most), very tough ones (toughness ≥ 6) lose 1 (1 at least).
+ */
+const SPEED_BY_COLOR: Record<Color, number> = { W: 10, U: 10, B: 10, R: 10, G: 5 };
 
 /** Flying or swift creatures move further. */
 const FAST = new Set(['W02', 'W08', 'W11', 'W12', 'U01', 'U05', 'U06', 'B04', 'B12', 'R01', 'R05', 'R11', 'R12', 'G02']);
@@ -114,13 +117,13 @@ const RANGED: Record<string, number> = {
 };
 
 /** Simple activated abilities: [kind, dice count, dice sides, mana cost]. */
-const ABILITIES: Record<string, [AbilityKind, number, 4 | 6 | 8, string]> = {
+const ABILITIES: Record<string, [AbilityKind, number, DiceSides, string]> = {
   W01: ['heal', 1, 4, 'W'],
   W06: ['heal', 1, 6, '1W'],
   W10: ['empower_attack', 1, 6, 'W'],
   W12: ['heal', 1, 8, 'W'],
   U02: ['heal', 1, 4, 'U'],
-  U05: ['empower_move', 1, 4, 'U'],
+  U05: ['empower_move', 1, 2, 'U'],
   U10: ['heal', 1, 6, '1U'],
   B03: ['heal', 1, 4, 'B'],
   B05: ['empower_attack', 1, 4, 'B'],
@@ -128,9 +131,9 @@ const ABILITIES: Record<string, [AbilityKind, number, 4 | 6 | 8, string]> = {
   R03: ['empower_attack', 1, 4, 'R'],
   R06: ['empower_attack', 1, 4, 'R'],
   R09: ['empower_attack', 1, 6, 'R'],
-  R04: ['empower_move', 1, 4, 'R'],
-  G02: ['empower_move', 1, 4, 'G'],
-  G04: ['empower_move', 1, 4, 'G'],
+  R04: ['empower_move', 1, 2, 'R'],
+  G02: ['empower_move', 1, 2, 'G'],
+  G04: ['empower_move', 1, 2, 'G'],
   G07: ['heal', 1, 6, '1G'],
   G09: ['empower_attack', 1, 6, 'G'],
 };
@@ -140,8 +143,8 @@ function unitStats(key: string, color: Color, power: number, toughness: number):
   const atk = ATTACK_BY_POWER[Math.min(power, ATTACK_BY_POWER.length - 1)];
   // Ranged units trade a point of base damage for safety.
   const attack = range > 1 ? { ...atk, base: Math.max(0, atk.base - 1) } : atk;
-  let speed = SPEED_BY_COLOR[color] + (FAST.has(key) ? 10 : 0) - (toughness >= 6 ? 5 : 0);
-  speed = Math.max(15, Math.min(40, speed));
+  let speed = SPEED_BY_COLOR[color] + (FAST.has(key) ? 5 : 0) - (toughness >= 6 ? 5 : 0);
+  speed = Math.max(5, Math.min(15, speed));
   const ability = ABILITIES[key];
   return {
     hp: toughness * 2 + 2,

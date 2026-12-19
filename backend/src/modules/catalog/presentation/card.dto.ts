@@ -3,7 +3,7 @@ export class DiceFormulaDto {
   base: number;
   /** Number of dice (1-2) */
   count: number;
-  /** Dice sides: 4, 6 or 8 */
+  /** Dice sides: 2, 4, 6 or 8 */
   sides: number;
 }
 
