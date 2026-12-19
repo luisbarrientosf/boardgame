@@ -50,8 +50,9 @@ Enemy Nexus reaches 0 HP, opponent cannot draw, or opponent concedes.
 - Press and drag your token: reachable squares glow green, attackable targets glow red; drop to move or attack.
   Repeat while movement remains.
 - Click a token: large card preview with its ability button (paid with mana).
-- Drag a creature from your hand over the board: the card turns into a translucent token that snaps to the free deploy square
-  nearest to the cursor; release to cast it there.
+- Drag a creature from your hand: the card stays lifted in the hand (the others fade) and an arrow points from it to the
+  pointer; over the board a translucent token snaps to the free deploy square nearest to the cursor; release to cast it
+  there. Same look when "Play" is pressed in the preview.
 - Dragged units snap the same way onto the nearest reachable square or attackable target.
 - Clicking a hand card opens the large preview. "Play" appears only when the card can be played now; otherwise a
   discreet note says why. "Play" on a creature leaves the card floating with an arrow: click a free deploy square to
@@ -62,6 +63,7 @@ Enemy Nexus reaches 0 HP, opponent cannot draw, or opponent concedes.
 - Dice: every attack/ability roll is shown as 3D dice in the center of the screen with the total animated; the board
   applies the result once the dice land. Damage numbers scale with the damage. A destroyed unit shows "DESTROYED"
   and shatters; a destroyed Nexus explodes before the game-over dialog.
+- Ending a drag or an order never opens the card of the token under the pointer.
 - Releasing a dragged unit over its own square does nothing (no snapping to the nearest valid square).
 - The large card of one of your units shows "Move" and "Attack" when they are possible. Picking one leaves an arrow
   from the unit to the pointer: click a highlighted square to move / a target to attack; any other click (or Esc) cancels.

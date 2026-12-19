@@ -27,3 +27,7 @@ Lobby: "Play vs Bot" button in the room panel. Game over screen shows the vs-bot
 Difficulty levels, bot deck selection, bot chat/emotes.
 
 > Strategy v2 for the tactics board is described in [007-tactics-board](007-tactics-board.md#bot).
+
+## Pacing (2026-12-19)
+The bot waits before each action depending on the previous one (attack 3 s, ability 2.6 s, cast 1.6 s, move 1.5 s,
+land 1.1 s, turn start 1.4 s) so a human can follow the dice and animations (`BOT_DELAY_MS` in `room.service.ts`).

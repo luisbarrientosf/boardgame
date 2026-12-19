@@ -530,8 +530,14 @@ function Token3D({ unit, card, mine, ready, at, dimmed, hovered, lunge, lifted, 
         <mesh position={[0, 0.13, 0]} castShadow>
           <cylinderGeometry args={[0.4, 0.42, 0.24, 40]} />
           <meshStandardMaterial attach="material-0" color="#050505" roughness={0.4} metalness={0.3} transparent opacity={dimmed ? 0.35 : 1} />
-          <meshStandardMaterial attach="material-1" map={top} roughness={0.6} transparent opacity={dimmed ? 0.35 : 1} />
+          <meshStandardMaterial attach="material-1" color="#050505" transparent opacity={dimmed ? 0.35 : 1} />
           <meshStandardMaterial attach="material-2" color="#050505" />
+        </mesh>
+        {/* Art on a flat disc facing up, oriented so the picture reads upright from the camera.
+            (The cylinder's own cap UVs are radial and would show the art rotated.) */}
+        <mesh position={[0, 0.252, 0]} rotation={[-Math.PI / 2, 0, 0]}>
+          <circleGeometry args={[0.39, 40]} />
+          <meshStandardMaterial map={top} roughness={0.6} transparent opacity={dimmed ? 0.35 : 1} />
         </mesh>
         {/* Bright rim when it can act this turn, black otherwise */}
         <mesh position={[0, 0.25, 0]} rotation={[Math.PI / 2, 0, 0]}>
@@ -605,8 +611,12 @@ function GhostToken({ card, at, attack }: { card: Card; at: THREE.Vector3; attac
       <mesh>
         <cylinderGeometry args={[0.4, 0.42, 0.24, 40]} />
         <meshStandardMaterial attach="material-0" color="#fef3c7" emissive="#fde68a" emissiveIntensity={0.6} transparent opacity={0.45} />
-        <meshStandardMaterial attach="material-1" map={top} transparent opacity={0.75} />
+        <meshStandardMaterial attach="material-1" color="#000" transparent opacity={0.3} />
         <meshStandardMaterial attach="material-2" color="#000" transparent opacity={0.3} />
+      </mesh>
+      <mesh position={[0, 0.122, 0]} rotation={[-Math.PI / 2, 0, 0]}>
+        <circleGeometry args={[0.39, 40]} />
+        <meshStandardMaterial map={top} transparent opacity={0.75} />
       </mesh>
     </group>
   );

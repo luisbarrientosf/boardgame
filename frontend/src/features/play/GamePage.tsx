@@ -46,6 +46,8 @@ export function GamePage() {
   const { game, lagging } = useDelayedGame(liveGame);
   const [showLog, setShowLog] = useState(() => window.innerWidth >= 1440);
   const [dragging, setDragging] = useState<CardInstance | null>(null);
+  /** A land being dragged is over a valid drop zone (board or lands zone) */
+  const [landTarget, setLandTarget] = useState(false);
   // Snapped deploy square while a creature from the hand hovers the board
   const [deploySnap, setDeploySnap] = useState<string | null>(null);
   const mainRef = useRef<HTMLElement>(null);
@@ -56,8 +58,8 @@ export function GamePage() {
   const [order, setOrder] = useState<UnitOrder | null>(null);
   /** The opponent's attack being rolled: shown as an arrow from attacker to target */
   const [foeArrow, setFoeArrow] = useState<FoeArrow | null>(null);
+  const suppressInspectUntil = useRef(0);
   useEffect(preload3d, []);
-  const [pointer, setPointer] = useState({ x: 0, y: 0 });
   /** A card flying across the screen: back to the hand (cancelled placement) or into the lands zone */
   const [returning, setReturning] = useState<{ card: Card; from: { x: number; y: number }; to: { x: number; y: number }; id: number; iid?: string; land?: boolean } | null>(null);
   const lastPointer = useRef({ x: 0, y: 0 });
@@ -69,19 +71,13 @@ export function GamePage() {
   }, []);
   useEffect(() => {
     if (!placing) return;
-    setPointer(lastPointer.current);
     const finish = (k: string | null) => {
+      // Invalid square: nothing is played, the card simply settles back into the hand.
       if (k) placingApi.current?.commit(placing, k);
-      else {
-        // Invalid square: the card flies back to the hand.
-        const r = document.querySelector(`[data-hand-iid="${placing.iid}"]`)?.getBoundingClientRect();
-        if (r) setReturning({ card: cards[placing.code], from: lastPointer.current, to: { x: r.left + r.width / 2, y: r.top + r.height / 2 }, id: Date.now() });
-      }
       setPlacing(null);
       setDeploySnap(null);
     };
     const move = (e: PointerEvent) => {
-      setPointer({ x: e.clientX, y: e.clientY });
       const k = placingApi.current?.snap({ x: e.clientX, y: e.clientY }) ?? null;
       setDeploySnap((cur) => (cur === k ? cur : k));
     };
@@ -193,7 +189,14 @@ export function GamePage() {
       deploy(c, { x, y });
     },
   };
+  const overLandZone = (point: { x: number; y: number }) =>
+    document.elementsFromPoint(point.x, point.y).some((el) => el.closest('[data-drop="lands"], [data-board-area]') && !el.closest('[data-hand-iid]'));
   const dragOverBoard = (c: CardInstance, point: { x: number; y: number }) => {
+    if (cards[c.code].type === 'land') {
+      const t = myAction && !game!.you.landPlayed && overLandZone(point);
+      setLandTarget((cur) => (cur === t ? cur : t));
+      return;
+    }
     if (!myAction || cards[c.code].type !== 'creature') return;
     const snap = nearestCell(point.x, point.y, freeDeploySquares())?.key ?? null;
     setDeploySnap((cur) => (cur === snap ? cur : snap));
@@ -206,6 +209,7 @@ export function GamePage() {
   };
   const dropFromHand = (c: CardInstance, point: { x: number; y: number }) => {
     setDeploySnap(null);
+    setLandTarget(false);
     if (!myAction) return toast('Wait for your turn', 'info');
     const def = cards[c.code];
     if (def.type === 'creature') {
@@ -218,7 +222,7 @@ export function GamePage() {
     if (def.type === 'land') {
       if (game.you.landPlayed) return toast('You already played a land this turn', 'info');
       // Dropped anywhere on the board (2D or 3D) or on the lands zone
-      if (document.elementsFromPoint(point.x, point.y).some((el) => el.closest('[data-drop="lands"], [data-board-area]') && !el.closest('[data-hand-iid]'))) playLand(c, point);
+      if (overLandZone(point)) playLand(c, point);
       return;
     }
     if (!sq) return;
@@ -227,7 +231,11 @@ export function GamePage() {
   };
 
   // ---------------------------------------------------------------- board
+  // The click that ends a drag or an order lands on whatever token is under the pointer (often the enemy you
+  // just attacked): it must not open that token's card.
+  const suppressInspect = () => (suppressInspectUntil.current = performance.now() + 400);
   const inspect = (unit: CardInstance, mine: boolean) => {
+    if (performance.now() < suppressInspectUntil.current) return;
     const def = cards[unit.code];
     const ability = def.unit?.ability;
     const actions: PreviewAction[] = [];
@@ -255,14 +263,23 @@ export function GamePage() {
     myAction,
     deployHint: !!carried && cards[carried.code].type === 'creature',
     deployPreview: carried && deploySnap && cards[carried.code].type === 'creature' ? { card: cards[carried.code], key: deploySnap } : null,
-    onMove: (u: CardInstance, to: Square) => send({ type: 'move', iid: u.iid, ...to }),
-    onAttack: (u: CardInstance, target: Square) => send({ type: 'attack', iid: u.iid, ...target }),
+    onMove: (u: CardInstance, to: Square) => {
+      suppressInspect();
+      void send({ type: 'move', iid: u.iid, ...to });
+    },
+    onAttack: (u: CardInstance, target: Square) => {
+      suppressInspect();
+      void send({ type: 'attack', iid: u.iid, ...target });
+    },
     onInspect: inspect,
     order: myAction ? order : null,
     foeArrow,
     onGrab: sendGrab,
     foeGrab,
-    onOrderEnd: () => setOrder(null),
+    onOrderEnd: () => {
+      suppressInspect();
+      setOrder(null);
+    },
   };
 
   // ---------------------------------------------------------------- status bar
@@ -334,10 +351,11 @@ export function GamePage() {
                   rotate={(i - (game.you.hand.length - 1) / 2) * 2}
                   highlight={handHighlight(c)}
                   preview={() => previewFor(c)}
-                  placing={placing?.iid === c.iid}
+                  active={carried?.iid === c.iid}
+                  dimmed={!!carried && carried.iid !== c.iid}
                   onDragChange={(d) => setDragging(d ? c : null)}
                   onDragMove={(point) => dragOverBoard(c, point)}
-                  morphed={(dragging?.iid === c.iid && !!deploySnap) || (!!returning?.land && returning.iid === c.iid)}
+                  hidden={!!returning?.land && returning.iid === c.iid}
                   onDrop={(point) => dropFromHand(c, point)}
                 />
               ))}
@@ -382,18 +400,19 @@ export function GamePage() {
         ))}
       </button>
 
-      {/* Card placed via "Play": floats with the cursor, turns into the token preview over a valid square */}
-      {placing && (
-        <motion.div
-          className="pointer-events-none fixed left-0 top-0 z-50"
-          initial={false}
-          animate={{ x: pointer.x - 48, y: pointer.y - 70, scale: deploySnap ? 0.35 : 0.9, opacity: deploySnap ? 0 : 0.95, rotate: -4 }}
-          transition={{ type: 'spring', stiffness: 600, damping: 35 }}
-        >
-          <CardView card={cards[placing.code]} size="hand" preview={false} hover={false} highlight="playable" />
-        </motion.div>
+      {/* A hand card being played (dragged or via "Play") stays in the hand; an arrow points where it will go */}
+      {carried && (
+        <ArrowsLayer
+          arrows={[
+            {
+              from: `[data-hand-iid="${carried.iid}"]`,
+              to: deploySnap && !is3d ? `[data-board-cell="${deploySnap}"]` : 'pointer',
+              color: deploySnap || (dragging && landTarget) ? '#34d399' : '#fbbf24',
+            },
+          ]}
+          revision={`${carried.iid}|${deploySnap}|${landTarget}`}
+        />
       )}
-      {placing && <ArrowsLayer arrows={[{ from: `[data-hand-iid="${placing.iid}"]`, to: deploySnap && !is3d ? `[data-board-cell="${deploySnap}"]` : 'pointer', color: deploySnap ? '#34d399' : '#fbbf24' }]} revision={`${placing.iid}|${deploySnap}`} />}
       <AnimatePresence>
         {returning && (
           <motion.div
@@ -427,55 +446,80 @@ interface HandCardProps {
   rotate: number;
   highlight: Highlight;
   preview: () => { actions: PreviewAction[]; note: string | null };
-  /** The card is floating over the board (Play pressed): dim it in the hand */
-  placing: boolean;
+  /** This card is being played (dragged or "Play" pressed): it stays lifted in the hand */
+  active: boolean;
+  /** Another card is being played: fade this one */
+  dimmed: boolean;
   onDragChange: (dragging: boolean) => void;
   onDragMove: (point: { x: number; y: number }) => void;
-  /** Hovering a valid square: the card turns into the token preview on the board */
-  morphed: boolean;
-  /** Viewport point where the card was released */
+  /** The card left the hand (a land flying into the lands zone) */
+  hidden: boolean;
+  /** Viewport point where the press was released */
   onDrop: (point: { x: number; y: number }) => void;
 }
 
-/** Press to lift, drag to carry the card with the cursor, release over a deploy square (creature) or your lands (land) to play it. A simple click opens the large preview. */
-function HandCard({ instance, card, rotate, highlight, preview, placing, onDragChange, onDragMove, morphed, onDrop }: HandCardProps) {
-  // The card follows the cursor, so the release always lands on it: ignore the tap that ends a drag.
-  const dragged = useRef(false);
+const HAND_DRAG_THRESHOLD = 6;
+
+/**
+ * A card in your hand. Pressing and dragging does not move the card: it stays (lifted) in the hand while an
+ * arrow points at where it will be played, like "Play" in the preview. A press without movement opens the preview.
+ */
+function HandCard({ instance, card, rotate, highlight, preview, active, dimmed, onDragChange, onDragMove, hidden, onDrop }: HandCardProps) {
+  const press = (e: React.PointerEvent) => {
+    if (e.button !== 0) return;
+    e.preventDefault();
+    const x0 = e.clientX;
+    const y0 = e.clientY;
+    let dragging = false;
+    const move = (ev: PointerEvent) => {
+      if (!dragging && Math.hypot(ev.clientX - x0, ev.clientY - y0) > HAND_DRAG_THRESHOLD) {
+        dragging = true;
+        document.body.style.cursor = 'grabbing';
+        onDragChange(true);
+      }
+      if (dragging) onDragMove({ x: ev.clientX, y: ev.clientY });
+    };
+    const up = (ev: PointerEvent) => {
+      window.removeEventListener('pointermove', move);
+      window.removeEventListener('pointerup', up);
+      window.removeEventListener('pointercancel', cancel);
+      document.body.style.cursor = '';
+      if (!dragging) {
+        const p = preview();
+        return openPreview(card, p.actions, p.note);
+      }
+      onDragChange(false);
+      onDrop({ x: ev.clientX, y: ev.clientY });
+    };
+    const cancel = () => {
+      window.removeEventListener('pointermove', move);
+      window.removeEventListener('pointerup', up);
+      window.removeEventListener('pointercancel', cancel);
+      document.body.style.cursor = '';
+      if (dragging) onDragChange(false);
+    };
+    window.addEventListener('pointermove', move);
+    window.addEventListener('pointerup', up);
+    window.addEventListener('pointercancel', cancel);
+  };
   return (
     <motion.div
       layout
       initial={{ y: 60, opacity: 0 }}
-      animate={{ y: 0, opacity: 1 }}
-      drag
-      dragSnapToOrigin
-      dragMomentum={false}
-      dragElastic={1}
-      whileHover={{ y: -18, zIndex: 40 }}
-      whileTap={{ scale: 1.08, y: -14, zIndex: 50 }}
-      whileDrag={{ scale: 1.12, rotate: 0, zIndex: 50, cursor: 'grabbing' }}
-      onTapStart={() => (dragged.current = false)}
-      onDragStart={() => {
-        dragged.current = true;
-        onDragChange(true);
-      }}
-      onDrag={(e, info) => onDragMove('clientX' in e ? { x: e.clientX, y: e.clientY } : { x: info.point.x - window.scrollX, y: info.point.y - window.scrollY })}
-      onDragEnd={(e, info) => {
-        onDragChange(false);
-        const point = 'clientX' in e ? { x: e.clientX, y: e.clientY } : { x: info.point.x - window.scrollX, y: info.point.y - window.scrollY };
-        onDrop(point);
-      }}
-      onTap={() => {
-        if (dragged.current) return;
-        const p = preview();
-        openPreview(card, p.actions, p.note);
-      }}
-      className="relative -mx-[0.4rem] cursor-grab touch-none hover:z-20"
-      style={{ rotate }}
+      animate={
+        hidden
+          ? { y: 0, opacity: 0, scale: 0.6 }
+          : active
+            ? { y: -26, opacity: 1, scale: 1.08, rotate: 0, zIndex: 50 }
+            : { y: 0, opacity: dimmed ? 0.4 : 1, scale: 1, rotate, zIndex: 0 }
+      }
+      whileHover={active || dimmed ? undefined : { y: -18, zIndex: 40 }}
+      transition={{ type: 'spring', stiffness: 500, damping: 32 }}
+      onPointerDown={press}
+      className={`relative -mx-[0.4rem] touch-none ${active ? 'cursor-grabbing' : 'cursor-grab'}`}
       data-hand-iid={instance.iid}
     >
-      <motion.div animate={morphed ? { scale: 0.35, opacity: 0 } : placing ? { scale: 0.9, opacity: 0.25 } : { scale: 1, opacity: 1 }} transition={{ type: 'spring', stiffness: 500, damping: 30 }}>
-        <CardView card={card} size="hand" highlight={highlight} preview={false} hover={false} />
-      </motion.div>
+      <CardView card={card} size="hand" highlight={active ? 'playable' : highlight} preview={false} hover={false} />
     </motion.div>
   );
 }

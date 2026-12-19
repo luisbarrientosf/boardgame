@@ -15,7 +15,21 @@ import { GameView, toPlayerView } from '../domain/player-view';
 import { LOBBY_UPDATED, MatchStore, Room, ROOM_UPDATED, RoomUpdatedEvent } from '../domain/room';
 
 const CODE_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
-const BOT_THINK_MS = 800;
+/**
+ * Bot pacing (ms before its next action), by the action that was just played, so a human can follow:
+ * dice rolls need time for the 3D dice (~1.25 s) and the damage animation; moves need time to slide.
+ */
+const BOT_DELAY_MS: Record<GameAction['type'] | 'start', number> = {
+  start: 1400,
+  attack: 3000,
+  ability: 2600,
+  move: 1500,
+  cast: 1600,
+  play_land: 1100,
+  tap_land: 700,
+  end_turn: 1400,
+  concede: 0,
+};
 const BOT_MAX_FAILURES = 3;
 
 interface ActiveRoom {
@@ -160,7 +174,7 @@ export class RoomService implements OnModuleInit {
     this.emitUpdate(code); // push first: real-time feel; persistence below never blocks the broadcast
     void this.persist(active, userId, action);
     if (state.status === 'finished') await this.reward(active);
-    else this.scheduleBot(code);
+    else this.scheduleBot(code, action.type);
   }
 
   view(userId: string, code: string): { room: RoomSummary; game: GameView | null } {
@@ -217,14 +231,14 @@ export class RoomService implements OnModuleInit {
   }
 
   /** If the game waits on a bot, let it act after a short "thinking" delay so humans can follow. */
-  private scheduleBot(code: string) {
+  private scheduleBot(code: string, after: GameAction['type'] | 'start' = 'start') {
     const active = this.rooms.get(code);
     const botId = active?.engine?.awaitingPlayerId;
     if (!active?.engine || !botId || !isBotId(botId) || this.botTimers.has(code)) return;
     const timer = setTimeout(() => {
       this.botTimers.delete(code);
       void this.runBot(code, botId);
-    }, BOT_THINK_MS);
+    }, BOT_DELAY_MS[after]);
     timer.unref();
     this.botTimers.set(code, timer);
   }
