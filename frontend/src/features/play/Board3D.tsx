@@ -4,7 +4,7 @@ import { motion } from 'motion/react';
 import { useEffect, useMemo, useRef, useState, type ComponentProps } from 'react';
 import * as THREE from 'three';
 import type { Card, CardInstance, DiceRoll, GameView, Square } from '../../shared/api/types';
-import { attackLabel, inAttackRange, isDeploySquare, key, reachable, SIZE, type BoardPiece, type UnitOrder } from '../../shared/game/board';
+import { attackLabel, inAttackRange, isDeploySquare, key, reachable, SIZE, type BoardPiece, type UnitActions, type UnitOrder } from '../../shared/game/board';
 import { ALL_SQUARES, boardPicker, UnitTooltip, type FoeArrow } from './TacticsBoard';
 import type { FoeGrab } from './useGame';
 
@@ -40,6 +40,7 @@ interface Props {
   foeArrow?: FoeArrow | null;
   onGrab?: (iid: string | null, over?: Square | null) => void;
   foeGrab?: FoeGrab | null;
+  unitActions?: Record<string, UnitActions>;
 }
 
 const HALF = (SIZE - 1) / 2;
@@ -54,7 +55,7 @@ interface Picker {
 }
 
 export default function Board3D(props: Props) {
-  const { game, cards, myAction, deployHint, deployPreview, onMove, onAttack, onInspect, order, onOrderEnd, foeArrow, onGrab, foeGrab } = props;
+  const { game, cards, myAction, deployHint, deployPreview, onMove, onAttack, onInspect, order, onOrderEnd, foeArrow, onGrab, foeGrab, unitActions } = props;
   const me = game.you;
   const foe = game.opponent;
   const flip = me.homeRow === 0;
@@ -277,14 +278,19 @@ export default function Board3D(props: Props) {
         <Nexus3D at={toWorld(foe.nexus)} hp={foe.life} mine={false} destroyed={game.status === 'finished' && foe.life <= 0} />
 
         {[...myUnits.map((u) => [u, true] as const), ...foeUnits.map((u) => [u, false] as const)].map(([u, mine]) => {
-          const canAct = mine && myAction && !u.summoningSick && (u.movesLeft > 0 || !u.attacked);
+          const myTurnNow = game.awaitingPlayerId === me.id && game.status === 'playing';
+          const acts = unitActions?.[u.iid];
+          const canAct = mine && myAction && !!acts?.drag;
+          const ready = mine && myTurnNow && !!acts?.any;
+          const spent = mine && myTurnNow && !acts?.any;
           return (
             <Token3D
               key={u.iid}
               unit={u}
               card={cards[u.code]}
               mine={mine}
-              ready={canAct}
+              ready={ready}
+              spent={spent}
               at={toWorld(u.pos!)}
               dimmed={drag?.iid === u.iid && drag.moved}
               lunge={lunge(u)}
@@ -440,12 +446,14 @@ interface Token3DProps {
   lunge: { seq: number; dir: THREE.Vector3 } | null;
   /** Held by the opponent right now: raised off the table */
   lifted?: boolean;
+  /** Your unit has nothing left to do this turn: drawn dull */
+  spent?: boolean;
   onHover: (h: boolean) => void;
   onPress?: (e: ThreeEvent<PointerEvent>) => void;
   onClick?: () => void;
 }
 
-function Token3D({ unit, card, mine, ready, at, dimmed, hovered, lunge, lifted, onHover, onPress, onClick }: Token3DProps) {
+function Token3D({ unit, card, mine, ready, at, dimmed, hovered, lunge, lifted, spent, onHover, onPress, onClick }: Token3DProps) {
   const group = useRef<THREE.Group>(null);
   const body = useRef<THREE.Group>(null);
   const flash = useRef<THREE.MeshBasicMaterial>(null);
@@ -534,7 +542,7 @@ function Token3D({ unit, card, mine, ready, at, dimmed, hovered, lunge, lifted, 
             (The cylinder's own cap UVs are radial and would show the art rotated.) */}
         <mesh position={[0, 0.252, 0]} rotation={[-Math.PI / 2, 0, 0]}>
           <circleGeometry args={[0.39, 40]} />
-          <meshStandardMaterial map={top} roughness={0.6} transparent opacity={dimmed ? 0.35 : 1} />
+          <meshStandardMaterial map={top} color={spent ? '#a6a6a6' : '#ffffff'} roughness={0.6} transparent opacity={dimmed ? 0.35 : spent ? 0.9 : 1} />
         </mesh>
         {/* Bright rim when it can act this turn, black otherwise */}
         <mesh position={[0, 0.25, 0]} rotation={[Math.PI / 2, 0, 0]}>

@@ -58,6 +58,7 @@ Enemy Nexus reaches 0 HP, opponent cannot draw, or opponent concedes.
   discreet note says why. "Play" on a creature leaves the card floating with an arrow: click a free deploy square to
   cast it there; clicking anywhere else sends it back to the hand (Esc cancels).
 - Cards have black borders; a bright border marks cards (and tokens) that can be used this turn. Hand cards lift on hover.
+- On your turn, each of your units shows whether it still has something to do: a bright border while it can still move, attack or use an affordable, unused ability; once nothing is left (or it is summoning sick) the token turns dull (faded and desaturated in 2D, darkened art in 3D).
 - The large preview tilts toward the pointer with a glare that follows it.
 - Only Nexus life exists for players; the player box shows the Nexus HP.
 - Dice: every attack/ability roll is shown as 3D dice in the center of the screen with the total animated; the board

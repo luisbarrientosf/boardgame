@@ -96,3 +96,6 @@ export function attackLabel(attack: DiceFormula, bonus: { count: number; sides: 
   const dice = (d: { count: number; sides: number }) => `${d.count > 1 ? d.count : ''}d${d.sides}`;
   return [attack.base ? String(attack.base) : '', dice(attack), ...bonus.map(dice)].filter(Boolean).join('+');
 }
+
+/** What one of your units can still do this turn: drag (move/attack somewhere) and any (including its ability). */
+export type UnitActions = { drag: boolean; any: boolean };

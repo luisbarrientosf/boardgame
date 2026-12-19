@@ -2,7 +2,7 @@ import { AnimatePresence, animate, motion } from 'motion/react';
 import { lazy, Suspense, useEffect, useRef, useState, type ReactNode, type RefObject } from 'react';
 import { useNavigate, useParams } from 'react-router';
 import type { Card, CardInstance, Square } from '../../shared/api/types';
-import { ABILITY_LABEL, formatDice, isDeploySquare, key, unitOptions, type UnitOrder } from '../../shared/game/board';
+import { ABILITY_LABEL, formatDice, isDeploySquare, key, unitOptions, type UnitActions, type UnitOrder } from '../../shared/game/board';
 import { canAfford, canAffordCost } from '../../shared/game/mana';
 import { useAuth } from '../../shared/store/auth';
 import { useCatalog } from '../../shared/store/catalog';
@@ -258,7 +258,23 @@ export function GamePage() {
     openPreview(def, actions, note);
   };
 
+  // Per unit: does it still have something to do this turn? (bright border) Otherwise it is shown spent (dull).
+  const unitActions: Record<string, UnitActions> = {};
+  for (const u of game.you.battlefield) {
+    if (!u.pos) continue;
+    if (u.summoningSick) {
+      unitActions[u.iid] = { drag: false, any: false };
+      continue;
+    }
+    const { reach, targets } = unitOptions(game, cards, u);
+    const ab = cards[u.code].unit?.ability;
+    const abilityReady = !!ab && !u.abilityUsed && canAffordCost(ab.cost, game.you.manaPool, game.you.battlefield, cards);
+    const drag = reach.size > 0 || targets.size > 0;
+    unitActions[u.iid] = { drag, any: drag || abilityReady };
+  }
+
   const boardProps = {
+    unitActions,
     game,
     cards,
     myAction,

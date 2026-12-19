@@ -2,7 +2,7 @@ import { AnimatePresence, motion, useAnimate, useIsPresent } from 'motion/react'
 import { createContext, useContext, useEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent, type RefObject } from 'react';
 import { createPortal } from 'react-dom';
 import type { Card, CardInstance, DiceRoll, GameView, Square } from '../../shared/api/types';
-import { ABILITY_LABEL, attackLabel, diceRange, FEET_PER_SQUARE, formatDice, inAttackRange, isDeploySquare, key, reachable, SIZE, type BoardPiece, type UnitOrder } from '../../shared/game/board';
+import { ABILITY_LABEL, attackLabel, diceRange, FEET_PER_SQUARE, formatDice, inAttackRange, isDeploySquare, key, reachable, SIZE, type BoardPiece, type UnitActions, type UnitOrder } from '../../shared/game/board';
 import { ImpactBurst, shake, useHit } from '../../shared/ui/fx';
 import { COLOR_META } from '../../shared/ui/theme';
 import type { FoeGrab } from './useGame';
@@ -29,6 +29,8 @@ interface Props {
   onGrab?: (iid: string | null, over?: Square | null) => void;
   /** The opponent is holding one of their units */
   foeGrab?: FoeGrab | null;
+  /** What each of your units can still do this turn */
+  unitActions?: Record<string, UnitActions>;
 }
 
 export type FoeArrow = { iid: string; target: Square; seq: number };
@@ -118,7 +120,7 @@ const previewInstance = (card: Card): CardInstance => ({
  * 9×9 tactics board (spec 007). Your side is always drawn at the bottom (the view is rotated 180° for the player on row 0).
  * Tokens live in an absolutely positioned layer and move with transforms, so movement animates smoothly.
  */
-export function TacticsBoard({ game, cards, myAction, deployHint, deployPreview, onMove, onAttack, onInspect, order, onOrderEnd, foeArrow, onGrab, foeGrab }: Props) {
+export function TacticsBoard({ game, cards, myAction, deployHint, deployPreview, onMove, onAttack, onInspect, order, onOrderEnd, foeArrow, onGrab, foeGrab, unitActions }: Props) {
   const me = game.you;
   const foe = game.opponent;
   const flip = me.homeRow === 0;
@@ -327,13 +329,18 @@ export function TacticsBoard({ game, cards, myAction, deployHint, deployPreview,
           {[...myUnits.map((u) => [u, true] as const), ...foeUnits.map((u) => [u, false] as const)].map(([u, mine]) => {
             const v = toView(u.pos!);
             const def = cards[u.code];
-            const canAct = mine && myAction && !u.summoningSick && (u.movesLeft > 0 || !u.attacked);
+            // Bright border while it still has something to do; dull (spent) once it has nothing left this turn
+            const myTurnNow = game.awaitingPlayerId === me.id && game.status === 'playing';
+            const acts = unitActions?.[u.iid];
+            const canAct = mine && myAction && !!acts?.drag;
+            const ready = mine && myTurnNow && !!acts?.any;
+            const spent = mine && myTurnNow && !acts?.any;
             return (
               <motion.div
                 key={u.iid}
                 data-cell={key(u.pos!)}
                 data-unit={u.iid}
-                className="pointer-events-auto absolute left-0 top-0 z-10"
+                className={`pointer-events-auto absolute left-0 top-0 z-10 ${canAct ? 'cursor-grab' : 'cursor-pointer'}`}
                 style={{ width: `${100 / SIZE}%`, height: `${100 / SIZE}%` }}
                 initial={{ x: `${v.col * 100}%`, y: `${v.row * 100}%`, scale: 0.2, opacity: 0 }}
                 animate={{ x: `${v.col * 100}%`, y: `${v.row * 100}%`, scale: foeHeld?.iid === u.iid ? 1.15 : 1, opacity: drag?.iid === u.iid && drag.moved ? 0.45 : 1 }}
@@ -345,7 +352,7 @@ export function TacticsBoard({ game, cards, myAction, deployHint, deployPreview,
                 onClick={canAct ? undefined : () => onInspect(u, mine)}
               >
                 <div className={`absolute inset-[5%] ${foeHeld?.iid === u.iid ? 'rounded-lg shadow-[0_10px_18px_rgb(0_0_0/0.7),0_0_0_2px_rgb(251_146_60/0.9)]' : ''}`}>
-                  <Token unit={u} card={def} mine={mine} ready={canAct} lunge={lunge(u)} />
+                  <Token unit={u} card={def} mine={mine} ready={ready} spent={spent} lunge={lunge(u)} />
                 </div>
                 {foeHeld?.iid === u.iid && (
                   <span className="pointer-events-none absolute -top-3 left-1/2 z-20 -translate-x-1/2 whitespace-nowrap rounded bg-orange-500 px-1 text-[9px] font-bold uppercase text-black">
@@ -423,11 +430,13 @@ interface TokenProps {
   card: Card;
   mine: boolean;
   ready: boolean;
+  /** Your unit has nothing left to do this turn */
+  spent?: boolean;
   lifted?: boolean;
   lunge?: { seq: number; dx: number; dy: number };
 }
 
-function Token({ unit, card, mine, ready, lifted, lunge }: TokenProps) {
+function Token({ unit, card, mine, ready, spent, lifted, lunge }: TokenProps) {
   const stats = card.unit!;
   const present = useIsPresent();
   const color = COLOR_META[card.colors[0] ?? 'W'];
@@ -448,8 +457,8 @@ function Token({ unit, card, mine, ready, lifted, lunge }: TokenProps) {
       <div
         ref={scope}
         className={`relative flex h-full w-full flex-col items-center justify-between overflow-hidden rounded-[18%] border-2 bg-gradient-to-b ${color.art} to-neutral-950 p-[6%] ${
-          ready ? 'cursor-grab border-amber-100 shadow-[0_0_14px_2px_rgb(253_230_138/0.55)]' : `cursor-pointer border-black ${lifted ? 'shadow-[0_12px_30px_rgb(0_0_0/0.8)]' : 'shadow-[0_4px_10px_rgb(0_0_0/0.7)]'}`
-        } ${unit.summoningSick ? 'opacity-70' : ''}`}
+          ready ? 'border-amber-100 shadow-[0_0_14px_2px_rgb(253_230_138/0.55)]' : `cursor-pointer border-black ${lifted ? 'shadow-[0_12px_30px_rgb(0_0_0/0.8)]' : 'shadow-[0_4px_10px_rgb(0_0_0/0.7)]'}`
+        } ${spent ? 'opacity-45 grayscale-[70%] brightness-75' : ''}`}
       >
         <div className={`absolute inset-x-0 bottom-0 h-1/3 bg-gradient-to-t ${mine ? 'from-emerald-500/30' : 'from-red-500/35'} to-transparent`} />
         <span className="relative text-[clamp(0.9rem,3.6vh,2.2rem)] leading-none drop-shadow-[0_3px_6px_rgb(0_0_0/0.8)]">{card.art}</span>
