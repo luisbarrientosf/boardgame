@@ -187,6 +187,7 @@ export function TacticsBoard({ game, cards, myAction, deployHint, deployPreview,
       const unit = myUnits.find((u) => u.iid === drag.iid);
       setDrag(null);
       onOrderEnd?.();
+      if (e.button !== 0) return; // right click cancels, like Esc
       const over = pick(e.clientX, e.clientY)?.key;
       if (!unit || !over) return;
       const [x, y] = over.split(',').map(Number);

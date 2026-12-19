@@ -84,7 +84,8 @@ export function GamePage() {
     const down = (e: PointerEvent) => {
       e.preventDefault();
       e.stopPropagation();
-      finish(placingApi.current?.snap({ x: e.clientX, y: e.clientY }) ?? null);
+      // Right click (or any non-primary button) cancels, like Esc
+      finish(e.button === 0 ? (placingApi.current?.snap({ x: e.clientX, y: e.clientY }) ?? null) : null);
     };
     const keydown = (e: KeyboardEvent) => e.key === 'Escape' && finish(null);
     window.addEventListener('pointermove', move);
@@ -290,7 +291,7 @@ export function GamePage() {
   }
 
   return (
-    <div className="flex h-dvh flex-col overflow-hidden bg-neutral-950 text-neutral-100">
+    <div className="flex h-dvh flex-col overflow-hidden bg-neutral-950 text-neutral-100" onContextMenu={(e) => e.preventDefault()}>
       {/* Game status: always at the top */}
       <header className="flex shrink-0 flex-wrap items-center gap-3 border-b border-neutral-800 bg-neutral-900/90 px-3 py-2">
         <TurnTracker turn={game.turn} mine={myTurn} name={game.opponent.username} />
