@@ -20,6 +20,8 @@ import { useDelayedGame, useGame, useGrab } from './useGame';
 
 const DiceOverlay = lazy(() => import('./DiceOverlay'));
 const Board3D = lazy(() => import('./Board3D'));
+// Fetch the three.js chunks up front so the first dice roll is not late (the board waits only DICE_SUSPENSE_MS).
+const preload3d = () => void Promise.all([import('./DiceOverlay'), import('./Board3D')]);
 
 /** Square under a viewport point (board cells and tokens carry data-cell="x,y"). */
 const cellAt = (x: number, y: number): Square | null => {
@@ -54,6 +56,7 @@ export function GamePage() {
   const [order, setOrder] = useState<UnitOrder | null>(null);
   /** The opponent's attack being rolled: shown as an arrow from attacker to target */
   const [foeArrow, setFoeArrow] = useState<FoeArrow | null>(null);
+  useEffect(preload3d, []);
   const [pointer, setPointer] = useState({ x: 0, y: 0 });
   /** A card flying across the screen: back to the hand (cancelled placement) or into the lands zone */
   const [returning, setReturning] = useState<{ card: Card; from: { x: number; y: number }; to: { x: number; y: number }; id: number; iid?: string; land?: boolean } | null>(null);
