@@ -90,3 +90,9 @@ export function unitOptions(game: GameView, cards: Record<string, Card>, unit: C
   }
   return { reach, targets };
 }
+
+/** Compact attack label for tokens: "2+d6", plus any empower bonus dice ("2+d6+d4"). */
+export function attackLabel(attack: DiceFormula, bonus: { count: number; sides: number }[] = []): string {
+  const dice = (d: { count: number; sides: number }) => `${d.count > 1 ? d.count : ''}d${d.sides}`;
+  return [attack.base ? String(attack.base) : '', dice(attack), ...bonus.map(dice)].filter(Boolean).join('+');
+}

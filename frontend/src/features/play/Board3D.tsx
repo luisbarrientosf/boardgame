@@ -4,7 +4,7 @@ import { motion } from 'motion/react';
 import { useEffect, useMemo, useRef, useState, type ComponentProps } from 'react';
 import * as THREE from 'three';
 import type { Card, CardInstance, DiceRoll, GameView, Square } from '../../shared/api/types';
-import { inAttackRange, isDeploySquare, key, reachable, SIZE, type BoardPiece, type UnitOrder } from '../../shared/game/board';
+import { attackLabel, inAttackRange, isDeploySquare, key, reachable, SIZE, type BoardPiece, type UnitOrder } from '../../shared/game/board';
 import { boardPicker, UnitTooltip, type FoeArrow } from './TacticsBoard';
 import type { FoeGrab } from './useGame';
 
@@ -561,6 +561,25 @@ function Token3D({ unit, card, mine, ready, at, dimmed, hovered, lunge, lifted, 
             <span className="text-xs">💤</span>
           </Html>
         )}
+        {/* Attack and HP numbers on the front edge of the token */}
+        <Html position={[-0.36, 0.12, 0.42]} center zIndexRange={[12, 2]} style={{ pointerEvents: 'none' }}>
+          <span
+            className={`whitespace-nowrap rounded px-1 text-[10px] font-bold tabular-nums ring-1 ${
+              unit.bonusDice.length ? 'bg-amber-900/95 text-amber-100 ring-amber-400/70' : 'bg-red-950/95 text-red-100 ring-red-500/60'
+            }`}
+          >
+            ⚔{attackLabel(stats.attack, unit.bonusDice)}
+          </span>
+        </Html>
+        <Html position={[0.36, 0.12, 0.42]} center zIndexRange={[12, 2]} style={{ pointerEvents: 'none' }}>
+          <span
+            className={`whitespace-nowrap rounded px-1 text-[10px] font-bold tabular-nums ring-1 ${
+              unit.hp <= stats.hp / 3 ? 'bg-red-900/95 text-red-100 ring-red-400/70' : 'bg-emerald-950/95 text-emerald-100 ring-emerald-500/60'
+            }`}
+          >
+            ♥{unit.hp}
+          </span>
+        </Html>
       </group>
       {hits.map((h) => (
         <Html key={h.id} position={[0, 0.9, 0]} center zIndexRange={[60, 50]} style={{ pointerEvents: 'none' }}>

@@ -2,7 +2,7 @@ import { AnimatePresence, motion, useAnimate, useIsPresent } from 'motion/react'
 import { createContext, useContext, useEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent, type RefObject } from 'react';
 import { createPortal } from 'react-dom';
 import type { Card, CardInstance, DiceRoll, GameView, Square } from '../../shared/api/types';
-import { ABILITY_LABEL, diceRange, FEET_PER_SQUARE, formatDice, inAttackRange, isDeploySquare, key, reachable, SIZE, type BoardPiece, type UnitOrder } from '../../shared/game/board';
+import { ABILITY_LABEL, attackLabel, diceRange, FEET_PER_SQUARE, formatDice, inAttackRange, isDeploySquare, key, reachable, SIZE, type BoardPiece, type UnitOrder } from '../../shared/game/board';
 import { ImpactBurst, shake, useHit } from '../../shared/ui/fx';
 import { COLOR_META } from '../../shared/ui/theme';
 import type { FoeGrab } from './useGame';
@@ -461,13 +461,35 @@ function Token({ unit, card, mine, ready, lifted, lunge }: TokenProps) {
           />
         )}
       </div>
-      {/* Badges */}
+      {/* Badges: attack (bottom-left) and HP (bottom-right) always visible as numbers */}
+      <span
+        className={`absolute -bottom-[8%] -left-[8%] z-10 rounded px-[3px] text-[clamp(7px,1.25vh,11px)] font-bold leading-tight tabular-nums ring-1 ${
+          unit.bonusDice.length ? 'bg-amber-900/95 text-amber-100 ring-amber-400/70' : 'bg-red-950/95 text-red-100 ring-red-500/60'
+        }`}
+        title="Attack"
+      >
+        ⚔{attackLabel(stats.attack, unit.bonusDice)}
+      </span>
+      <span
+        className={`absolute -bottom-[8%] -right-[8%] z-10 rounded px-[3px] text-[clamp(7px,1.25vh,11px)] font-bold leading-tight tabular-nums ring-1 ${
+          unit.hp <= stats.hp / 3 ? 'bg-red-900/95 text-red-100 ring-red-400/70' : 'bg-emerald-950/95 text-emerald-100 ring-emerald-500/60'
+        }`}
+        title="HP"
+      >
+        ♥{unit.hp}
+      </span>
       {stats.range > 1 && <span className="absolute -left-[6%] -top-[6%] rounded bg-sky-900/90 px-[3px] text-[clamp(7px,1.1vh,10px)] font-bold text-sky-100 ring-1 ring-sky-400/50">🏹{stats.range}</span>}
-      {unit.summoningSick && <span className="absolute -right-[6%] -top-[6%] text-[clamp(8px,1.4vh,12px)]">💤</span>}
-      {!unit.summoningSick && mine && ready && unit.movesLeft > 0 && (
-        <span className="absolute -bottom-[6%] -right-[6%] rounded bg-emerald-900/90 px-[3px] text-[clamp(7px,1.1vh,10px)] font-bold text-emerald-100 ring-1 ring-emerald-400/50">{unit.movesLeft}</span>
+      {unit.summoningSick ? (
+        <span className="absolute -right-[6%] -top-[6%] text-[clamp(8px,1.4vh,12px)]">💤</span>
+      ) : (
+        mine &&
+        ready &&
+        unit.movesLeft > 0 && (
+          <span className="absolute -right-[6%] -top-[6%] rounded bg-emerald-900/90 px-[3px] text-[clamp(7px,1.1vh,10px)] font-bold text-emerald-100 ring-1 ring-emerald-400/50" title="Squares left">
+            👣{unit.movesLeft}
+          </span>
+        )
       )}
-      {unit.bonusDice.length > 0 && <span className="absolute -right-[6%] -top-[6%] text-[clamp(8px,1.4vh,12px)]">✨</span>}
       {hit.id > 0 && <ImpactBurst key={`burst-${hit.id}`} scale={0.6 + big * 0.12} />}
       {hit.id > 0 && (
         <motion.span
