@@ -130,16 +130,33 @@ export function reachable(from: Sq, owner: string, moves: number, pieces: BoardP
   return result;
 }
 
-/** Melee hits any adjacent square (diagonals too); ranged hits 1..range squares in a straight row/column. */
-export function inAttackRange(from: Sq, target: Sq, range: number): boolean {
-  if (sameSq(from, target)) return false;
-  if (range <= 1) return chebyshev(from, target) === 1;
-  const dx = Math.abs(from.x - target.x);
-  const dy = Math.abs(from.y - target.y);
-  return (dx === 0 || dy === 0) && dx + dy <= range;
+/** How a unit attacks (spec 008): max distance, pattern and minimum distance. */
+export interface AttackReach {
+  range: number;
+  shape?: 'diamond' | 'line' | 'diagonal';
+  min?: number;
 }
 
-/** Attack range including a `range` terrain perk. */
+/**
+ * Attack reach (spec 008). Default: a diamond (Manhattan distance min..range, so melee = the 4 orthogonal neighbours).
+ * `line`: same row or column only. `diagonal`: true diagonals only (distance = steps along the diagonal).
+ */
+export function inAttackRange(from: Sq, target: Sq, reach: AttackReach): boolean {
+  const dx = Math.abs(from.x - target.x);
+  const dy = Math.abs(from.y - target.y);
+  if (!dx && !dy) return false;
+  let d: number;
+  if (reach.shape === 'line') {
+    if (dx && dy) return false;
+    d = dx + dy;
+  } else if (reach.shape === 'diagonal') {
+    if (dx !== dy) return false;
+    d = dx;
+  } else d = dx + dy;
+  return d >= (reach.min ?? 1) && d <= reach.range;
+}
+
+/** Max range including a `range` terrain perk (ranged units only). */
 export function effectiveRange(range: number, perkRange: boolean): number {
   return range > 1 && perkRange ? range + 1 : range;
 }

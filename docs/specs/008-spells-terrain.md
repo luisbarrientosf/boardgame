@@ -5,8 +5,15 @@ Status: implemented on branch `feature/tactics-board`. Extends spec 007.
 ## 1. Diamond movement
 - Units move in **4 directions** (up, down, left, right). No diagonal steps, so the reach of a unit is a
   **diamond** (Manhattan distance), not a square.
-- Melee attacks still hit any of the 8 adjacent squares; ranged attacks are unchanged (straight row/column).
 - Passing through allies / blocked by enemies and Nexuses: unchanged.
+
+### Attack reach (`card.unit`: `range`, `attackShape?`, `minRange?`)
+- **Default: a diamond** too — any square at Manhattan distance `minRange..range` (melee = the 4 orthogonal neighbours).
+- `attackShape: 'line'` — straight rows/columns only (Sunspear Captain, Admiral of Currents, Cindermaw Wyvern).
+- `attackShape: 'diagonal'` — true diagonals only, distance counted along the diagonal (Nightfang Bat, Crypt Stalker,
+  Lich of the Sunken Crypt).
+- `minRange: 2` — cannot hit adjacent squares (Stormglass Djinn, Crag Slinger, Thicket Ranger).
+- The `range` terrain perk adds 1 to the max of ranged units. Badges: `🏹3` diamond, `╋` lines, `✕` diagonals, `🏹2-3` min range.
 
 ## 2. Terrain
 Every match gets a random **terrain map** (`state.terrain[y][x]`), point-symmetric (square `(x, y)` mirrors

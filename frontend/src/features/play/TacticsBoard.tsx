@@ -2,7 +2,7 @@ import { AnimatePresence, motion, useAnimate, useIsPresent } from 'motion/react'
 import { createContext, useContext, useEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent, type RefObject } from 'react';
 import { createPortal } from 'react-dom';
 import type { Card, CardInstance, DiceRoll, GameView, Square, Terrain, TerrainPerk } from '../../shared/api/types';
-import { ABILITY_LABEL, attackLabel, diceRange, FEET_PER_SQUARE, formatDice, inAttackRange, isDeploySquare, key, PERK_LABEL, perkOf, rangeOf, reachable, SIZE, TERRAIN_COST, TERRAIN_META, terrainAt, type BoardPiece, type UnitActions, type UnitOrder } from '../../shared/game/board';
+import { ABILITY_LABEL, attackLabel, diceRange, FEET_PER_SQUARE, formatDice, inAttackRange, isDeploySquare, key, PERK_LABEL, perkOf, reachBadge, reachOf, reachText, reachable, SIZE, TERRAIN_COST, TERRAIN_META, terrainAt, type BoardPiece, type UnitActions, type UnitOrder } from '../../shared/game/board';
 import { ImpactBurst, shake, useHit } from '../../shared/ui/fx';
 import { COLOR_META } from '../../shared/ui/theme';
 import type { FoeGrab } from './useGame';
@@ -170,7 +170,7 @@ export function TacticsBoard({ game, cards, myAction, deployHint, deployPreview,
   );
   const targets = useMemo(() => {
     if (!dragUnit || dragUnit.attacked || dragUnit.summoningSick || drag?.order === 'move') return new Set<string>();
-    const range = rangeOf(game, cards[dragUnit.code], dragUnit);
+    const range = reachOf(game, cards[dragUnit.code], dragUnit);
     return new Set([foe.nexus, ...foeUnits.map((u) => u.pos!)].filter((s) => inAttackRange(dragUnit.pos!, s, range)).map(key));
   }, [dragUnit, cards, foe.nexus, foeUnits, drag?.order]);
 
@@ -178,7 +178,7 @@ export function TacticsBoard({ game, cards, myAction, deployHint, deployPreview,
   const hoverUnit = !drag && hover ? [...myUnits, ...foeUnits].find((u) => u.iid === hover) : undefined;
   const hoverRange = useMemo(() => {
     if (!hoverUnit) return new Set<string>();
-    const range = rangeOf(game, cards[hoverUnit.code], hoverUnit);
+    const range = reachOf(game, cards[hoverUnit.code], hoverUnit);
     const out = new Set<string>();
     for (let x = 0; x < SIZE; x++) for (let y = 0; y < SIZE; y++) if (inAttackRange(hoverUnit.pos!, { x, y }, range)) out.add(key({ x, y }));
     return out;
@@ -323,7 +323,7 @@ export function TacticsBoard({ game, cards, myAction, deployHint, deployPreview,
       return deployPreview?.key === k ? 'bg-emerald-400/40 ring-2 ring-inset ring-emerald-300' : 'bg-emerald-500/20 ring-1 ring-inset ring-emerald-500/40';
     if (foeHeld && foeGrab?.over && key(foeGrab.over) === k) return 'bg-orange-500/25 ring-2 ring-inset ring-orange-400/80';
     if (foeAttacker && key(foeArrow!.target) === k) return 'bg-rose-500/35 ring-2 ring-inset ring-rose-400';
-    if (!spellAim && hoverRange.has(k)) return 'bg-red-500/15';
+    if (!spellAim && hoverRange.has(k)) return 'bg-red-500/30 ring-1 ring-inset ring-red-500/40';
     return '';
   };
 
@@ -554,9 +554,9 @@ function Token({ unit, card, mine, ready, spent, lifted, lunge, perk }: TokenPro
       >
         ♥{unit.hp}
       </span>
-      {stats.range > 1 && (
-        <span className="absolute -bottom-[8%] -left-[6%] z-10 rounded bg-sky-900/90 px-[3px] text-[clamp(7px,1.1vh,10px)] font-bold text-sky-100 ring-1 ring-sky-400/50">
-          🏹{stats.range + (perk === 'range' ? 1 : 0)}
+      {reachBadge(stats, perk === 'range' && stats.range > 1 ? 1 : 0) && (
+        <span className="absolute -bottom-[8%] -left-[6%] z-10 whitespace-nowrap rounded bg-sky-900/90 px-[3px] text-[clamp(7px,1.1vh,10px)] font-bold text-sky-100 ring-1 ring-sky-400/50" title={reachText(stats)}>
+          {reachBadge(stats, perk === 'range' && stats.range > 1 ? 1 : 0)}
         </span>
       )}
       {/* Shield: a bubble around the token */}
@@ -705,7 +705,7 @@ export function UnitTooltip({ unit, card, mine, below, position, perk }: { unit:
         ⚔️ {formatDice(s.attack)}
         {bonus && <span className="text-amber-300">{bonus}</span>} <span className="text-neutral-500">({min}–{max} dmg)</span>
       </p>
-      <p className="text-neutral-300">{s.range > 1 ? `🏹 Ranged ${s.range} (straight lines)` : '🗡️ Melee (adjacent)'}</p>
+      <p className="text-neutral-300">{s.range > 1 ? '🏹' : '🗡️'} {reachText(s, perk === 'range' && s.range > 1 ? 1 : 0)}</p>
       <p className="text-neutral-300">
         👣 {s.speed} ft{mine && !unit.summoningSick ? <span className="text-neutral-500"> · {unit.movesLeft * FEET_PER_SQUARE} ft left</span> : null}
       </p>

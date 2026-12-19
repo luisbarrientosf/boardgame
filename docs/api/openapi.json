@@ -867,7 +867,15 @@
           },
           "range": {
             "type": "number",
-            "description": "1 = melee, 2-3 = ranged (straight lines)"
+            "description": "Max attack distance in squares (1 = melee); diamond pattern unless attackShape says otherwise"
+          },
+          "attackShape": {
+            "type": "string",
+            "description": "line (straight lines only) | diagonal (diagonals only); absent = diamond"
+          },
+          "minRange": {
+            "type": "number",
+            "description": "Minimum attack distance (2 = cannot hit adjacent squares)"
           },
           "attack": {
             "$ref": "#/components/schemas/DiceFormulaDto"

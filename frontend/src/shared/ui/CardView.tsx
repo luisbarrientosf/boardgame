@@ -1,7 +1,7 @@
 import { AnimatePresence, motion, useAnimate } from 'motion/react';
 import { memo, useEffect, type MouseEvent } from 'react';
 import type { Card } from '../api/types';
-import { ABILITY_LABEL, formatDice, PERK_LABEL, SPELL_LABEL, spellText, TERRAIN_META } from '../game/board';
+import { ABILITY_LABEL, formatDice, PERK_LABEL, reachBadge, reachText, SPELL_LABEL, spellText, TERRAIN_META } from '../game/board';
 import { ImpactBurst, shake, useHit } from './fx';
 import { ManaCost } from './ManaCost';
 import { openPreview } from './CardPreview';
@@ -95,7 +95,7 @@ export const CardView = memo(function CardView({ card, size = 'md', tapped, dama
         </div>
         <div className="mt-[3%] flex items-center justify-between text-neutral-400">
           <span className="truncate">
-            {isLand ? 'Basic Land' : unit ? `👣${unit.speed}ft ${unit.range > 1 ? `🏹${unit.range}` : '🗡️'}${unit.terrain ? ` ${TERRAIN_META[unit.terrain.type].icon}` : ''}` : card.spell ? `✦ ${SPELL_LABEL[card.spell.effect]}${card.spell.dice ? ` ${formatDice(card.spell.dice)}` : ''}` : 'Creature'}
+            {isLand ? 'Basic Land' : unit ? `👣${unit.speed}ft ${reachBadge(unit) || '🗡️'}${unit.terrain ? ` ${TERRAIN_META[unit.terrain.type].icon}` : ''}` : card.spell ? `✦ ${SPELL_LABEL[card.spell.effect]}${card.spell.dice ? ` ${formatDice(card.spell.dice)}` : ''}` : 'Creature'}
           </span>
           <span className={`h-1.5 w-1.5 shrink-0 rounded-full ${rarity.gem}`} />
         </div>
@@ -158,7 +158,7 @@ export function cardSummary(card: Card): string {
   if (card.spell) return `${card.name} — Spell (${card.manaCost}): ${spellText(card.spell)}`;
   const u = card.unit;
   if (!u) return card.name;
-  const parts = [`⚔ ${formatDice(u.attack)}`, `♥ ${u.hp} HP`, `👣 ${u.speed} ft`, u.range > 1 ? `🏹 range ${u.range}` : '🗡 melee'];
+  const parts = [`⚔ ${formatDice(u.attack)}`, `♥ ${u.hp} HP`, `👣 ${u.speed} ft`, reachText(u)];
   if (u.ability) parts.push(`✦ ${ABILITY_LABEL[u.ability.kind]} ${formatDice(u.ability.dice)} (${u.ability.cost})`);
   if (u.terrain) parts.push(`${TERRAIN_META[u.terrain.type].icon} ${TERRAIN_META[u.terrain.type].label}: ${PERK_LABEL[u.terrain.perk]}`);
   return `${card.name} (${card.manaCost}) — ${parts.join(' · ')}`;

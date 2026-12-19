@@ -1,5 +1,5 @@
 import { CardDefinition, parseManaCost, SpellStats } from '../../catalog/domain/card';
-import { inAttackRange, isDeploySquare, manhattan, sameSq, SIZE } from './board-geometry';
+import { AttackReach, inAttackRange, isDeploySquare, manhattan, sameSq, SIZE } from './board-geometry';
 import { CardLookup, GameEngine } from './game-engine';
 import { CardInstance, DEPLOY_DEPTH, GameAction, PlayerState, Square } from './game-state';
 
@@ -58,9 +58,9 @@ export function decideBotAction(engine: GameEngine, botId: string, card: CardLoo
 
     const move = pickMove(engine, me, enemy, unit);
     if (move) return { type: 'move', iid: unit.iid, ...move };
-    if (!unit.attacked && manhattan(unit.pos!, enemy.nexus) > engine.rangeOf(unit)) {
+    if (!unit.attacked && manhattan(unit.pos!, enemy.nexus) > engine.reachOf(unit).range) {
       if (abilityReady && ability.kind === 'empower_move') return { type: 'ability', iid: unit.iid };
-      if (unit.movesLeft <= 0 && manhattan(unit.pos!, enemy.nexus) <= engine.rangeOf(unit) + 3) {
+      if (unit.movesLeft <= 0 && manhattan(unit.pos!, enemy.nexus) <= engine.reachOf(unit).range + 3) {
         const haste = spellFor(engine, me, card, 'haste', unit);
         if (haste) return haste;
       }
@@ -139,13 +139,16 @@ function pickTarget(engine: GameEngine, enemy: PlayerState, targets: Square[]): 
 }
 
 /** Score of standing on a square: 0 when the enemy Nexus is in range, otherwise the distance to it. */
-function nexusScore(s: Square, enemyNexus: Square, range: number): number {
-  return inAttackRange(s, enemyNexus, range) ? 0 : manhattan(s, enemyNexus);
+function nexusScore(s: Square, enemyNexus: Square, reach: AttackReach): number {
+  if (inAttackRange(s, enemyNexus, reach)) return 0;
+  const d = manhattan(s, enemyNexus);
+  // Too close for units that cannot hit adjacent squares
+  return d < (reach.min ?? 1) ? d + 4 : d;
 }
 
 function pickMove(engine: GameEngine, me: PlayerState, enemy: PlayerState, unit: CardInstance): Square | null {
   if (unit.movesLeft <= 0) return null;
-  const range = engine.rangeOf(unit);
+  const range = engine.reachOf(unit);
   const options = [...engine.reachableFor(me, unit).entries()].map(([k, cost]) => {
     const [x, y] = k.split(',').map(Number);
     return { sq: { x, y }, cost };

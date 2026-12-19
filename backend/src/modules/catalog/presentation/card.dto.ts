@@ -19,8 +19,12 @@ export class UnitStatsDto {
   hp: number;
   /** Feet (D&D style), 1 square = 5 ft */
   speed: number;
-  /** 1 = melee, 2-3 = ranged (straight lines) */
+  /** Max attack distance in squares (1 = melee); diamond pattern unless attackShape says otherwise */
   range: number;
+  /** line (straight lines only) | diagonal (diagonals only); absent = diamond */
+  attackShape?: string;
+  /** Minimum attack distance (2 = cannot hit adjacent squares) */
+  minRange?: number;
   attack: DiceFormulaDto;
   ability?: UnitAbilityDto;
   terrain?: TerrainAffinityDto;

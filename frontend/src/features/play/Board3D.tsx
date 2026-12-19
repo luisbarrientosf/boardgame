@@ -4,7 +4,7 @@ import { motion } from 'motion/react';
 import { useEffect, useMemo, useRef, useState, type ComponentProps } from 'react';
 import * as THREE from 'three';
 import type { Card, CardInstance, DiceRoll, GameView, Square, TerrainPerk } from '../../shared/api/types';
-import { attackLabel, inAttackRange, isDeploySquare, key, perkOf, rangeOf, reachable, SIZE, TERRAIN_META, terrainAt, type BoardPiece, type TerrainMap, type UnitActions, type UnitOrder } from '../../shared/game/board';
+import { attackLabel, inAttackRange, isDeploySquare, key, perkOf, reachBadge, reachOf, reachable, SIZE, TERRAIN_META, terrainAt, type BoardPiece, type TerrainMap, type UnitActions, type UnitOrder } from '../../shared/game/board';
 import { ALL_SQUARES, boardPicker, SquareTooltip, UnitTooltip, type FoeArrow, type SpellAim } from './TacticsBoard';
 import type { FoeGrab } from './useGame';
 
@@ -128,7 +128,7 @@ export default function Board3D(props: Props) {
   );
   const targets = useMemo(() => {
     if (!dragUnit || dragUnit.attacked || dragUnit.summoningSick || drag?.order === 'move') return new Set<string>();
-    const range = rangeOf(game, cards[dragUnit.code], dragUnit);
+    const range = reachOf(game, cards[dragUnit.code], dragUnit);
     return new Set([foe.nexus, ...foeUnits.map((u) => u.pos!)].filter((s) => inAttackRange(dragUnit.pos!, s, range)).map(key));
   }, [dragUnit, cards, foe.nexus, foeUnits, drag?.order]);
 
@@ -231,7 +231,7 @@ export default function Board3D(props: Props) {
     }
     if (deployHint && isDeploySquare(me.homeRow, s) && !occupied.has(k)) return { color: deployPreview?.key === k ? '#6ee7b7' : '#065f46', glow: deployPreview?.key === k ? 0.8 : 0.35 };
     if (foeGrab?.over && key(foeGrab.over) === k && foeUnits.some((u) => u.iid === foeGrab.iid)) return { color: '#9a3412', glow: 0.7 };
-    if (!spellAim && hoverUnit && inAttackRange(hoverUnit.pos!, s, rangeOf(game, cards[hoverUnit.code], hoverUnit))) return { color: '#450a0a', glow: 0.25 };
+    if (!spellAim && hoverUnit && inAttackRange(hoverUnit.pos!, s, reachOf(game, cards[hoverUnit.code], hoverUnit))) return { color: '#450a0a', glow: 0.25 };
     const hex = TERRAIN_META[terrainAt(game.terrain, s)].hex;
     return { color: dark ? hex[0] : hex[1], glow: 0 };
   };
@@ -709,9 +709,9 @@ function Token3D({ unit, card, mine, ready, at, dimmed, hovered, lunge, lifted, 
         </mesh>
         {/* HP bar at the bottom (front edge), numbers on top */}
         <HpBar3D hp={unit.hp} max={stats.hp} y={0.08} z={0.5} />
-        {stats.range > 1 && (
+        {reachBadge(stats, perk === 'range' && stats.range > 1 ? 1 : 0) && (
           <Html position={[-0.6, 0.2, 0.2]} center zIndexRange={[10, 0]} style={{ pointerEvents: 'none' }}>
-            <span className="rounded bg-sky-900/90 px-1 text-[10px] font-bold text-sky-100">🏹{stats.range + (perk === 'range' ? 1 : 0)}</span>
+            <span className="whitespace-nowrap rounded bg-sky-900/90 px-1 text-[10px] font-bold text-sky-100">{reachBadge(stats, perk === 'range' && stats.range > 1 ? 1 : 0)}</span>
           </Html>
         )}
         {perk && stats.terrain && (

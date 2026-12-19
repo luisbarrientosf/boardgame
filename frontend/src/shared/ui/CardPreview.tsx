@@ -2,7 +2,7 @@ import { AnimatePresence, motion } from 'motion/react';
 import { useEffect } from 'react';
 import { create } from 'zustand';
 import type { Card } from '../api/types';
-import { ABILITY_LABEL, diceRange, FEET_PER_SQUARE, formatDice, PERK_LABEL, SPELL_LABEL, spellText, TERRAIN_COST, TERRAIN_META } from '../game/board';
+import { ABILITY_LABEL, diceRange, reachText, FEET_PER_SQUARE, formatDice, PERK_LABEL, SPELL_LABEL, spellText, TERRAIN_COST, TERRAIN_META } from '../game/board';
 import { CardView } from './CardView';
 import { Button } from './primitives';
 import { TiltGlare } from './TiltGlare';
@@ -135,7 +135,7 @@ export function CardPreview() {
               {card.unit && (
                 <ul className="space-y-1 rounded-lg border border-neutral-800 bg-neutral-900/70 p-3">
                   <li className="text-red-300">⚔️ Attack {formatDice(card.unit.attack)} <span className="text-neutral-500">({diceRange(card.unit.attack).join('–')} damage)</span></li>
-                  <li>{card.unit.range > 1 ? `🏹 Ranged: ${card.unit.range} squares in a straight line` : '🗡️ Melee: adjacent squares'}</li>
+                  <li>{card.unit.range > 1 ? '🏹' : '🗡️'} {reachText(card.unit)}</li>
                   <li>👣 Speed {card.unit.speed} ft ({card.unit.speed / FEET_PER_SQUARE} squares)</li>
                   <li className="text-emerald-300">♥ {card.unit.hp} HP</li>
                   {card.unit.ability && (

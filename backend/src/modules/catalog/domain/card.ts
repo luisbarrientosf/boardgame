@@ -54,8 +54,12 @@ export interface UnitStats {
   hp: number;
   /** Feet, D&D style: 1 square = 5 ft */
   speed: number;
-  /** 1 = melee (adjacent incl. diagonals); 2-3 = ranged in straight lines */
+  /** Max attack distance in squares (1 = melee). Default shape is a diamond (spec 008). */
   range: number;
+  /** Attack pattern: diamond (default), straight lines only, or diagonals only */
+  attackShape?: 'line' | 'diagonal';
+  /** Minimum distance (2 = cannot hit adjacent squares). Default 1. */
+  minRange?: number;
   attack: DiceFormula;
   ability?: UnitAbility;
   terrain?: TerrainAffinity;

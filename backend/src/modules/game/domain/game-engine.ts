@@ -2,7 +2,7 @@ import { randomUUID } from 'crypto';
 import { RuleViolationError } from '../../../shared/domain/domain-error';
 import { shuffle } from '../../../shared/domain/random';
 import { CardDefinition, DiceFormula, FEET_PER_SQUARE, formatDice, parseManaCost, SpellStats, UnitStats } from '../../catalog/domain/card';
-import { BoardPiece, effectiveRange, generateTerrain, inAttackRange, inBounds, isDeploySquare, key, reachable, sameSq, terrainAt } from './board-geometry';
+import { AttackReach, BoardPiece, effectiveRange, generateTerrain, inAttackRange, inBounds, isDeploySquare, key, reachable, sameSq, terrainAt } from './board-geometry';
 import {
   BOARD_SIZE,
   CardInstance,
@@ -159,8 +159,10 @@ export class GameEngine {
     return terrainAt(this.state.terrain, unit.pos) === home.type ? home.perk : null;
   }
 
-  rangeOf(unit: CardInstance): number {
-    return effectiveRange(this.unitStats(unit).range, this.perk(unit) === 'range');
+  /** Attack reach of a unit where it stands (terrain perk included). */
+  reachOf(unit: CardInstance): AttackReach {
+    const s = this.unitStats(unit);
+    return { range: effectiveRange(s.range, this.perk(unit) === 'range'), shape: s.attackShape, min: s.minRange };
   }
 
   /** Squares a spell in hand can target right now (spec 008). */
@@ -179,8 +181,8 @@ export class GameEngine {
   targetsFor(player: PlayerState, unit: CardInstance): Square[] {
     if (!unit.pos || unit.summoningSick || unit.attacked) return [];
     const enemy = this.opponentOf(player);
-    const range = this.rangeOf(unit);
-    return [enemy.nexus, ...this.units(enemy).map((u) => u.pos!)].filter((s) => inAttackRange(unit.pos!, s, range));
+    const reach = this.reachOf(unit);
+    return [enemy.nexus, ...this.units(enemy).map((u) => u.pos!)].filter((s) => inAttackRange(unit.pos!, s, reach));
   }
 
   canPay(player: PlayerState, notation: string): boolean {
@@ -317,7 +319,7 @@ export class GameEngine {
     const def = this.card(unit.code);
     if (unit.summoningSick) throw new RuleViolationError(`${def.name} was just deployed and cannot attack yet`);
     if (unit.attacked) throw new RuleViolationError(`${def.name} already attacked this turn`);
-    if (!inAttackRange(unit.pos!, target, this.rangeOf(unit))) throw new RuleViolationError('Target is out of range');
+    if (!inAttackRange(unit.pos!, target, this.reachOf(unit))) throw new RuleViolationError('Target is out of range');
     const enemy = this.opponentOf(player);
     const victim = this.units(enemy).find((u) => sameSq(u.pos!, target));
     const hitsNexus = sameSq(enemy.nexus, target);

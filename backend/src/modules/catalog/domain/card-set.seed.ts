@@ -144,6 +144,19 @@ const ABILITIES: Record<string, [AbilityKind, number, DiceSides, string]> = {
   G09: ['empower_attack', 1, 6, 'G'],
 };
 
+/** Attack patterns other than the default diamond (spec 008): [shape, minimum distance]. */
+const REACH: Record<string, ['line' | 'diagonal' | undefined, number | undefined]> = {
+  W07: ['line', undefined], // spear throws along rows and columns
+  U11: ['line', undefined], // broadside cannons
+  R11: ['line', undefined], // fire breath
+  B04: ['diagonal', undefined], // swoops in from the corners
+  B05: ['diagonal', undefined], // leaps
+  B11: ['diagonal', undefined],
+  U09: [undefined, 2], // storms from afar: cannot hit adjacent squares
+  R13: [undefined, 2], // slinger
+  G13: [undefined, 2], // archer
+};
+
 /** Terrain affinity (spec 008): stride through that terrain + a perk while standing on it. */
 const TERRAIN: Record<string, TerrainAffinity> = {
   W02: { type: 'plains', perk: 'attack' },
@@ -179,6 +192,7 @@ function unitStats(key: string, color: Color, power: number, toughness: number):
   speed = Math.max(5, Math.min(15, speed));
   const ability = ABILITIES[key];
   const terrain = TERRAIN[key];
+  const [attackShape, minRange] = REACH[key] ?? [undefined, undefined];
   return {
     hp: toughness * 2 + 2,
     speed,
@@ -186,6 +200,8 @@ function unitStats(key: string, color: Color, power: number, toughness: number):
     attack,
     ...(ability ? { ability: { kind: ability[0], dice: { base: 0, count: ability[1], sides: ability[2] }, cost: ability[3] } } : {}),
     ...(terrain ? { terrain } : {}),
+    ...(attackShape ? { attackShape } : {}),
+    ...(minRange ? { minRange } : {}),
   };
 }
 

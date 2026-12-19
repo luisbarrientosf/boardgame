@@ -42,8 +42,11 @@ export interface UnitStats {
   hp: number;
   /** Feet, 1 square = 5 ft */
   speed: number;
-  /** 1 = melee, 2-3 = ranged */
+  /** Max attack distance (1 = melee); diamond pattern unless attackShape says otherwise */
   range: number;
+  attackShape?: 'line' | 'diagonal';
+  /** 2 = cannot hit adjacent squares */
+  minRange?: number;
   attack: DiceFormula;
   ability?: { kind: AbilityKind; dice: DiceFormula; cost: string };
   /** Home terrain: pays 1 to enter it, perk while standing on it (spec 008) */

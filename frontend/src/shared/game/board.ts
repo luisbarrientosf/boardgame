@@ -98,10 +98,35 @@ export function perkOf(game: GameView, card: Card, unit: CardInstance): TerrainP
   return terrainAt(game.terrain, unit.pos) === home.type ? home.perk : null;
 }
 
-/** Attack range including the `range` terrain perk. */
-export function rangeOf(game: GameView, card: Card, unit: CardInstance): number {
-  const range = card.unit?.range ?? 1;
-  return range > 1 && perkOf(game, card, unit) === 'range' ? range + 1 : range;
+export interface AttackReach {
+  range: number;
+  shape?: 'diamond' | 'line' | 'diagonal';
+  min?: number;
+}
+
+/** Attack reach of a unit where it stands (the `range` terrain perk adds 1 to ranged units). */
+export function reachOf(game: GameView, card: Card, unit: CardInstance): AttackReach {
+  const u = card.unit;
+  const range = u?.range ?? 1;
+  return { range: range > 1 && perkOf(game, card, unit) === 'range' ? range + 1 : range, shape: u?.attackShape, min: u?.minRange };
+}
+
+/** Human description of a unit's attack reach, e.g. "Diamond, 2–3 squares (not adjacent)". */
+export function reachText(u: { range: number; attackShape?: 'line' | 'diagonal'; minRange?: number }, bonus = 0): string {
+  const max = u.range + bonus;
+  const min = u.minRange ?? 1;
+  if (max === 1) return u.attackShape === 'diagonal' ? 'Melee: the 4 diagonal squares only' : 'Melee: the 4 adjacent squares (no diagonals)';
+  const dist = min > 1 ? `${min}–${max} squares` : max === 1 ? 'adjacent' : `up to ${max} squares`;
+  const shape = u.attackShape === 'line' ? 'straight lines only' : u.attackShape === 'diagonal' ? 'diagonals only' : 'any direction (diamond)';
+  return `${max === 1 ? 'Melee' : 'Ranged'}: ${dist}, ${shape}${min > 1 ? ', not adjacent' : ''}`;
+}
+
+/** Short badge: 🏹3, 🏹3╋ (lines), 🏹2✕ (diagonals), 🏹2-3 (min range). Melee without a special shape: empty. */
+export function reachBadge(u: { range: number; attackShape?: 'line' | 'diagonal'; minRange?: number }, bonus = 0): string {
+  const max = u.range + bonus;
+  const shape = u.attackShape === 'line' ? '╋' : u.attackShape === 'diagonal' ? '✕' : '';
+  if (max <= 1) return shape ? `🗡${shape}` : '';
+  return `🏹${(u.minRange ?? 1) > 1 ? `${u.minRange}-` : ''}${max}${shape}`;
 }
 
 /** Squares a spell from your hand can target right now (mirror of the engine). */
@@ -147,12 +172,20 @@ export function spellText(spell: SpellStats): string {
   }
 }
 
-export function inAttackRange(from: Sq, target: Sq, range: number): boolean {
-  if (sameSq(from, target)) return false;
-  if (range <= 1) return chebyshev(from, target) === 1;
+/** Attack reach (spec 008): diamond by default (melee = 4 orthogonal neighbours); `line` or `diagonal` restrict it. */
+export function inAttackRange(from: Sq, target: Sq, reach: AttackReach): boolean {
   const dx = Math.abs(from.x - target.x);
   const dy = Math.abs(from.y - target.y);
-  return (dx === 0 || dy === 0) && dx + dy <= range;
+  if (!dx && !dy) return false;
+  let d: number;
+  if (reach.shape === 'line') {
+    if (dx && dy) return false;
+    d = dx + dy;
+  } else if (reach.shape === 'diagonal') {
+    if (dx !== dy) return false;
+    d = dx;
+  } else d = dx + dy;
+  return d >= (reach.min ?? 1) && d <= reach.range;
 }
 
 /** Columns ordered center-first, for picking deploy squares */
@@ -180,8 +213,8 @@ export function unitOptions(game: GameView, cards: Record<string, Card>, unit: C
   ];
   if (unit.movesLeft > 0) for (const [k, v] of reachable(unit.pos, me.id, unit.movesLeft, pieces, game.terrain, cards[unit.code].unit?.terrain?.type)) reach.set(k, v);
   if (!unit.attacked) {
-    const range = rangeOf(game, cards[unit.code], unit);
-    for (const s of [foe.nexus, ...foe.battlefield.filter((c) => c.pos).map((c) => c.pos!)]) if (inAttackRange(unit.pos, s, range)) targets.add(key(s));
+    const reach = reachOf(game, cards[unit.code], unit);
+    for (const s of [foe.nexus, ...foe.battlefield.filter((c) => c.pos).map((c) => c.pos!)]) if (inAttackRange(unit.pos, s, reach)) targets.add(key(s));
   }
   return { reach, targets };
 }

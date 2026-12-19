@@ -17,7 +17,7 @@ Lands stay off the board and still pay mana costs. Each player defends a **Nexus
 |---|---|
 | `hp` | Max hit points (`toughness × 2 + 2`). Shown as an HP bar on the token. Damage persists between turns. |
 | `speed` | D&D-style feet; **1 square = 5 ft**. 5–15 ft → **1–3 squares per turn** (most units 2, green and very tough units 1, fast units 3). |
-| `range` | `1` = melee (any adjacent square, diagonals included). `2`–`3` = ranged: same row or column, 1..range squares away. |
+| `range` | Max attack distance. Spec 008 replaced the shapes: a diamond by default (melee = 4 orthogonal neighbours), with per-card `attackShape` (line / diagonal) and `minRange`. |
 | `attack` | `base` (0–8) + `count` dice of `sides` (d4/d6/d8), e.g. `2+1d6`. |
 | `ability` | Optional: `heal`, `empower_attack` or `empower_move`, with a dice formula and a mana cost. |
 
