@@ -5,6 +5,7 @@ import { api } from '../../shared/api/http';
 import type { Card } from '../../shared/api/types';
 import { CardBack, CardView } from '../../shared/ui/CardView';
 import { Button } from '../../shared/ui/primitives';
+import { TiltGlare } from '../../shared/ui/TiltGlare';
 import { RARITY_META } from '../../shared/ui/theme';
 import { toast } from '../../shared/ui/toast';
 import { PackArt } from './StorePage';
@@ -14,17 +15,20 @@ const RARITY_ORDER = { common: 0, uncommon: 1, rare: 2, mythic: 3 };
 /** 3D flip card: front/back faces with backface-visibility, rotated via transform only. */
 function FlipCard({ card, revealed, onReveal, delay }: { card: Card; revealed: boolean; onReveal: () => void; delay: number }) {
   return (
-    <motion.div initial={{ opacity: 0, y: -80, scale: 0.5 }} animate={{ opacity: 1, y: 0, scale: 1 }} transition={{ delay, type: 'spring', stiffness: 260, damping: 22 }} className="perspective">
-      <motion.div className="preserve-3d relative" animate={{ rotateY: revealed ? 180 : 0 }} transition={{ duration: 0.55, ease: [0.2, 0.8, 0.2, 1] }} onClick={onReveal}>
-        <div className="backface-hidden cursor-pointer">
-          <div className={`relative rounded-[0.6rem] ${RARITY_META[card.rarity].glow}`}>
-            <CardBack size="md" />
+    <motion.div initial={{ opacity: 0, y: -80, scale: 0.5 }} animate={{ opacity: 1, y: 0, scale: 1 }} transition={{ delay, type: 'spring', stiffness: 260, damping: 22 }}>
+      {/* Tilt + pointer glare on the whole card, face down and face up */}
+      <TiltGlare tilt={0.8}>
+        <motion.div className="preserve-3d relative" animate={{ rotateY: revealed ? 180 : 0 }} transition={{ duration: 0.55, ease: [0.2, 0.8, 0.2, 1] }} onClick={onReveal}>
+          <div className="backface-hidden cursor-pointer">
+            <div className={`relative rounded-[0.6rem] ${RARITY_META[card.rarity].glow}`}>
+              <CardBack size="md" />
+            </div>
           </div>
-        </div>
-        <div className="backface-hidden absolute inset-0" style={{ transform: 'rotateY(180deg)' }}>
-          <CardView card={card} size="md" />
-        </div>
-      </motion.div>
+          <div className="backface-hidden absolute inset-0" style={{ transform: 'rotateY(180deg)' }}>
+            <CardView card={card} size="md" hover={false} />
+          </div>
+        </motion.div>
+      </TiltGlare>
       {revealed && card.rarity !== 'common' && (
         <motion.p initial={{ opacity: 0 }} animate={{ opacity: 1 }} className="mt-2 text-center text-xs font-bold uppercase tracking-wider text-amber-300">
           {RARITY_META[card.rarity].label}!
