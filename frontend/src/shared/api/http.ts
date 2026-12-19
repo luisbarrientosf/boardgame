@@ -43,7 +43,7 @@ export const api = {
   packTypes: () => request<PackType[]>('/store/pack-types'),
   buyPack: (packTypeId: string, quantity = 1) => post<{ coins: number; packs: Pack[] }>(`/store/pack-types/${packTypeId}/buy`, { quantity }),
   myPacks: () => request<Pack[]>('/store/packs'),
-  openPack: (packId: string) => post<{ cards: Card[] }>(`/store/packs/${packId}/open`),
+  openPack: (packId: string) => post<{ cards: Card[]; newCards?: boolean[] }>(`/store/packs/${packId}/open`),
 
   decks: () => request<Deck[]>('/decks'),
   deck: (id: string) => request<Deck>(`/decks/${id}`),

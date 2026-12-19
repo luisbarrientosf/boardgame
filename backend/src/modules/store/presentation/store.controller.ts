@@ -28,6 +28,8 @@ export class BuyPackResponseDto {
 }
 export class OpenPackResponseDto {
   cards: CardDto[];
+  /** Aligned with `cards`: true for the first copy of a card the player did not own before opening */
+  newCards: boolean[];
 }
 
 @ApiTags('store')
@@ -56,6 +58,6 @@ export class StoreController {
 
   @Post('packs/:packId/open')
   async open(@CurrentUser() user: AuthUser, @Param('packId', ParseUUIDPipe) packId: string): Promise<OpenPackResponseDto> {
-    return { cards: await this.store.open(user.id, packId) };
+    return this.store.open(user.id, packId);
   }
 }

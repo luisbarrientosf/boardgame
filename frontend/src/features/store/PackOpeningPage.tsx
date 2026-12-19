@@ -13,7 +13,7 @@ import { PackArt } from './StorePage';
 const RARITY_ORDER = { common: 0, uncommon: 1, rare: 2, mythic: 3 };
 
 /** 3D flip card: front/back faces with backface-visibility, rotated via transform only. */
-function FlipCard({ card, revealed, onReveal, delay }: { card: Card; revealed: boolean; onReveal: () => void; delay: number }) {
+function FlipCard({ card, isNew, revealed, onReveal, delay }: { card: Card; isNew: boolean; revealed: boolean; onReveal: () => void; delay: number }) {
   return (
     <motion.div initial={{ opacity: 0, y: -80, scale: 0.5 }} animate={{ opacity: 1, y: 0, scale: 1 }} transition={{ delay, type: 'spring', stiffness: 260, damping: 22 }}>
       {/* Tilt + pointer glare on the whole card, face down and face up */}
@@ -26,6 +26,17 @@ function FlipCard({ card, revealed, onReveal, delay }: { card: Card; revealed: b
           </div>
           <div className="backface-hidden absolute inset-0" style={{ transform: 'rotateY(180deg)' }}>
             <CardView card={card} size="md" hover={false} />
+            {/* First copy of a card the player did not own before */}
+            {isNew && revealed && (
+              <motion.span
+                initial={{ opacity: 0, scale: 0.3, rotate: -18 }}
+                animate={{ opacity: 1, scale: 1, rotate: -8 }}
+                transition={{ delay: 0.35, type: 'spring', stiffness: 420, damping: 16 }}
+                className="pointer-events-none absolute -left-2 top-[17%] z-10 rounded-md bg-gradient-to-b from-amber-300 to-amber-500 px-1.5 py-0.5 font-display text-[0.7rem] font-extrabold tracking-wider text-neutral-950 shadow-lg shadow-black/60 ring-1 ring-amber-100"
+              >
+                NEW
+              </motion.span>
+            )}
           </div>
         </motion.div>
       </TiltGlare>
@@ -41,7 +52,7 @@ function FlipCard({ card, revealed, onReveal, delay }: { card: Card; revealed: b
 export function PackOpeningPage() {
   const { packId } = useParams();
   const navigate = useNavigate();
-  const [cards, setCards] = useState<Card[] | null>(null);
+  const [cards, setCards] = useState<{ card: Card; isNew: boolean }[] | null>(null);
   const [stage, setStage] = useState<'sealed' | 'tearing' | 'open'>('sealed');
   const [revealed, setRevealed] = useState<Set<number>>(new Set());
   const requested = useRef(false);
@@ -52,8 +63,8 @@ export function PackOpeningPage() {
     requested.current = true;
     setStage('tearing');
     try {
-      const [{ cards }] = await Promise.all([api.openPack(packId!), new Promise((r) => setTimeout(r, 900))]);
-      setCards([...cards].sort((a, b) => RARITY_ORDER[a.rarity] - RARITY_ORDER[b.rarity]));
+      const [{ cards, newCards }] = await Promise.all([api.openPack(packId!), new Promise((r) => setTimeout(r, 900))]);
+      setCards(cards.map((card, i) => ({ card, isNew: !!newCards?.[i] })).sort((a, b) => RARITY_ORDER[a.card.rarity] - RARITY_ORDER[b.card.rarity]));
       setStage('open');
     } catch (err) {
       toast((err as Error).message, 'error');
@@ -87,8 +98,8 @@ export function PackOpeningPage() {
       ) : (
         <>
           <div className="flex max-w-5xl flex-wrap justify-center gap-4">
-            {cards!.map((card, i) => (
-              <FlipCard key={i} card={card} delay={i * 0.06} revealed={revealed.has(i)} onReveal={() => setRevealed((r) => new Set(r).add(i))} />
+            {cards!.map(({ card, isNew }, i) => (
+              <FlipCard key={i} card={card} isNew={isNew} delay={i * 0.06} revealed={revealed.has(i)} onReveal={() => setRevealed((r) => new Set(r).add(i))} />
             ))}
           </div>
           <div className="mt-10 flex gap-3">

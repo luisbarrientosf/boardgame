@@ -22,3 +22,4 @@ Source of truth: `backend/src/modules/catalog/domain/card-set.seed.ts` (seeded i
 - `/cards` grid of all creatures, owned count, filters (color, rarity, search), missing cards dimmed.
 - `/store` buy packs, list of unopened packs.
 - `/store/open/:packId` sealed pack → shake/tear animation → face-down cards → click to flip (3D) or "Reveal all"; rare/mythic glow.
+- Opening returns `newCards: boolean[]` aligned with `cards`: true for the first copy of a card the player did not own before opening. Flipped new cards show a **NEW** tag. Face-down and face-up cards tilt and catch a pointer glare.
