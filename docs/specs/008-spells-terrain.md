@@ -70,3 +70,11 @@ a target square: `cast {iid, x, y}` (same action as deploying). The card goes to
 - Spells in hand: drag onto a valid target (the arrow turns red/green) or press **Cast** in the large card and
   click a target. Valid targets glow; invalid squares do nothing.
 - Shielded tokens show a bubble/🛡️; affinity perks active on a token show the terrain icon.
+
+## 7. Gift decks
+Three ready-made 40-card decks built around spells and terrain (`catalog/domain/gift-decks.ts`):
+**Spellfire Peaks (R/W)**, **Deepwood Rivers (G/U)** and **Shadow Sands (B/R)** — 17 lands, 16 creatures, 7 spells each.
+- Every player gets each gift **once** (table `deck_gifts`): existing players on backend boot (plus any copies of the
+  cards they are missing), new players on registration (their starting collection already covers them).
+- Deleting a gift deck does not bring it back. New gifts = a new entry with a new `id`.
+- `npm run dev` now applies pending migrations and regenerates the Prisma client before starting the API.

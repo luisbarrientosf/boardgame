@@ -5,7 +5,7 @@
     "postinstall": "prisma generate",
     "build": "nest build",
     "start": "node dist/main",
-    "start:dev": "nest start --watch",
+    "start:dev": "prisma migrate deploy && prisma generate && nest start --watch",
     "typecheck": "tsc --noEmit",
     "db:migrate": "prisma migrate dev",
     "db:deploy": "prisma migrate deploy",

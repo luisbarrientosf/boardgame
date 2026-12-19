@@ -63,3 +63,11 @@ export abstract class DeckRepository {
   abstract update(id: string, data: Pick<Deck, 'name' | 'cards'>): Promise<Deck>;
   abstract delete(id: string): Promise<void>;
 }
+
+/** Remembers which gift decks (spec 008) each player already received. */
+export abstract class DeckGiftRepository {
+  /** Users that have not received this gift yet */
+  abstract usersWithout(giftId: string): Promise<string[]>;
+  /** Records the gift; false if it was already recorded (another instance got there first) */
+  abstract record(userId: string, giftId: string): Promise<boolean>;
+}

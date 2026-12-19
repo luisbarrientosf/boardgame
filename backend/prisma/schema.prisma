@@ -23,6 +23,7 @@ model User {
   packs       Pack[]
   decks       Deck[]
   resetTokens PasswordResetToken[]
+  deckGifts   DeckGift[]
 
   @@map("users")
 }
@@ -81,4 +82,15 @@ model Deck {
 
   @@index([userId])
   @@map("decks")
+}
+
+/// Ready-made decks already given to a player (spec 008), so each gift is granted once
+model DeckGift {
+  userId    String   @map("user_id") @db.Uuid
+  giftId    String   @map("gift_id") @db.VarChar(40)
+  grantedAt DateTime @default(now()) @map("granted_at") @db.Timestamptz
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@id([userId, giftId])
+  @@map("deck_gifts")
 }
