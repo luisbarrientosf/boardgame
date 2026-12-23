@@ -3,7 +3,11 @@
 > Resume protocol: read this file, then the spec of the next item. Update this file at the end of every
 > checkpoint (or run `/checkpoint` in Claude Code). Each checkpoint = one commit on `dev`.
 
-## Current status: tactics board (specs 007 + 008: spells, terrain) ready to try on branch `feature/tactics-board` ✅
+## Current status: visual overhaul (spec 009) on branch `claude/project-thread-cx2ekb`, built on `feature/tactics-board`
+
+**Resume point**: every screen is done. What is left is painting the remaining cards: `scripts/art/prompts.py` lists every
+image, `scripts/art/generate.py` paints only the ones missing in `frontend/public/art` (see `docs/art-direction.md`). A card
+without a painting falls back to its old emoji icon, so the game is always playable.
 
 ## Checkpoints
 
@@ -27,10 +31,16 @@
 | 16 | 2026-12-19 | **Spells, diamond movement and terrain** (spec 008): 4-direction movement (diamond reach), random point-symmetric terrain (plains / forest / sand / river / mountain) with movement costs and a first-step rule, terrain affinity on 22 creatures (5 new), 21 spells (damage, destroy, heal, empower, haste, shield), starter decks with 5 spells, bot v3 casts spells, 2D/3D terrain tiles and props, cast by dragging a spell onto its target or with Cast | done — 50 bot-vs-bot games without rejected actions (~39 turns, 45/50 end by Nexus); spell drag-and-cast and diamond reach checked in 2D and 3D |
 | 17 | 2026-12-19 | Flat damage by default, dice only on 20 wild/magical attackers; tokens, tooltip and the large card opened from a token show the real attack now (empower dice, terrain perk, HP, range perk) | done — 50 bot-vs-bot games without rejected actions (~43 turns, 40/50 end by Nexus); preview checked in headless Chrome |
 | 18 | 2026-12-19 | "Your turn" banner, match + turn clock, attack range preview after attacking (red frames over pieces, range from the move destination while dragging), 5 more gift decks (W/B, U/B, G/W, U/R, B/G) | done — vs-bot game in headless Chrome (banner, clock, hover/drag range after a UI attack); existing and new users get 10 valid decks |
+| 19 | 2026-12-22 | **Visual overhaul: base** (spec 009): local art pipeline (FLUX.2 klein, Apache 2.0), realm-metal card frame, full-art rares, foil, mana sigils, Cinzel + Alegreya, buttons, panels, title screen and lobby | done — checked in headless Chrome |
+| 20 | 2026-12-22 | Store, foil packs that tear open, collection and deck boxes | done — pack bought and opened in headless Chrome (desktop and 390×844) |
+| 21 | 2026-12-22 | 2D table: one painted battlefield, framed tokens, Nexus medals, turn/clock HUD, lacquer dice, tapered arrows | done — vs-bot games in headless Chrome |
+| 22 | 2026-12-22 | 3D table: sculpted terrain and Nexus, metal tokens with card art, light and intro camera | done — vs-bot turns in headless Chrome with software WebGL (real GPU smoothness not measured) |
+| 23 | 2026-12-23 | Battle effects per realm shared by both tables, spell reveal, synthesized sound with volume and mute | done — effect sheet and sound levels measured; nobody has listened to the mix yet |
+| 24 | 2026-12-23 | Polish: phone layouts, no tooltips over dice, dimming ends when the blow lands | see the full matches in the PR |
 
 ## Next steps (suggested order)
 
-1. **Feedback round with luis** on the tactics board (balance of speed/range/dice, Nexus HP, deploy rules), then merge `feature/tactics-board` into `dev`.
+1. **Feedback round with luis** on the visual overhaul (smoothness of the 3D table on a real GPU, sound mix), then merge it into `feature/tactics-board`, and that branch into `dev`.
 2. **More abilities** (spec first): area attacks, line-of-sight for ranged units, terrain-shaping spells. Games got longer with terrain (~39 turns): consider faster units or a smaller Nexus if luis finds them slow.
 3. **Retaliation / reactions** on the opponent's turn (needs a priority model).
 4. **Hardening** (see `security.md` backlog): refresh tokens in httpOnly cookies, rate limits on sockets, email verification.
