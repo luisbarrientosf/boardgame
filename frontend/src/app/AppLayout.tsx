@@ -61,7 +61,7 @@ export function AppLayout() {
 
   return (
     <div className="isolate min-h-dvh pb-20 md:pb-0">
-      <Scene src={uiArt(pathname.startsWith('/store') ? 'bg-store' : 'bg-hall')} dim={0.6} />
+      <Scene src={uiArt(pathname.startsWith('/store') ? 'bg-store' : 'bg-hall')} dim={0.4} />
       <header className="sticky top-0 z-30 bg-[linear-gradient(180deg,rgb(16_20_36/0.97),rgb(8_10_20/0.94))] shadow-[0_1px_0_rgb(236_200_119/0.55),0_3px_0_#05070e,0_4px_0_rgb(156_116_51/0.4),0_18px_30px_-12px_rgb(0_0_0/0.9)]">
         <nav className="mx-auto flex h-16 max-w-[88rem] items-center gap-3 px-3 sm:px-5" aria-label="Main">
           <NavLink to="/" className="mr-auto md:mr-6" aria-label="Arcane Clash, home">
