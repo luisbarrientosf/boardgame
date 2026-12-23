@@ -42,7 +42,7 @@ export function DeckBox({ deck, selected = false, className = '' }: { deck: Deck
             : `0 0 0 1.5px ${a.metal[1]}, 0 0 0 3px #05070e, 0 18px 28px -14px #000`,
         }}
       >
-        {champion && <img src={cardArt(champion.code)} alt="" loading="lazy" draggable={false} className="h-full w-full object-cover object-[50%_20%] transition-transform duration-700 group-hover:scale-[1.07]" />}
+        {champion && <img src={cardArt(champion.code)} alt="" loading="lazy" draggable={false} onError={(e) => (e.currentTarget.style.visibility = 'hidden')} className="h-full w-full object-cover object-[50%_20%] transition-transform duration-700 group-hover:scale-[1.07]" />}
         <div className="absolute inset-0" style={{ background: `linear-gradient(180deg, rgb(5 7 14 / 0.35), transparent 30%, transparent 45%, rgb(5 7 14 / 0.95) 88%), linear-gradient(120deg, ${a.glow}2e, transparent 45%, ${b.glow}2e)` }} />
         <div className="absolute inset-x-0 top-[5%] flex justify-center gap-1">
           {colors.map((c) => (
