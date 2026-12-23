@@ -545,7 +545,6 @@ interface TokenProps {
 function Token({ unit, card, mine, ready, spent, lifted, lunge, perk }: TokenProps) {
   const stats = card.unit!;
   const present = useIsPresent();
-  const color = COLOR_META[card.colors[0] ?? 'W'];
   const hit = useHit(unit.hp);
   const [scope, animate] = useAnimate<HTMLDivElement>();
   useEffect(() => {
@@ -562,7 +561,7 @@ function Token({ unit, card, mine, ready, spent, lifted, lunge, perk }: TokenPro
     <div className="relative h-full w-full">
       <div
         ref={scope}
-        className={`relative flex h-full w-full flex-col items-center justify-between overflow-hidden rounded-[18%] border-2 bg-gradient-to-b ${color.art} to-neutral-950 p-[6%] ${
+        className={`relative flex h-full w-full flex-col items-center justify-between overflow-hidden rounded-[18%] border-2 bg-gradient-to-b from-neutral-800 to-neutral-950 p-[6%] ${
           ready ? 'border-amber-100 shadow-[0_0_14px_2px_rgb(253_230_138/0.55)]' : `cursor-pointer border-black ${lifted ? 'shadow-[0_12px_30px_rgb(0_0_0/0.8)]' : 'shadow-[0_4px_10px_rgb(0_0_0/0.7)]'}`
         } ${spent ? 'opacity-45 grayscale-[70%] brightness-75' : ''}`}
       >

@@ -121,12 +121,12 @@ export function reachText(u: { range: number; attackShape?: 'line' | 'diagonal';
   return `${max === 1 ? 'Melee' : 'Ranged'}: ${dist}, ${shape}${min > 1 ? ', not adjacent' : ''}`;
 }
 
-/** Short badge: 🏹3, 🏹3╋ (lines), 🏹2✕ (diagonals), 🏹2-3 (min range). Melee without a special shape: empty. */
+/** Short badge: 3, 3╋ (lines), 2✕ (diagonals), 2-3 (min range). Melee without a special shape: empty. */
 export function reachBadge(u: { range: number; attackShape?: 'line' | 'diagonal'; minRange?: number }, bonus = 0): string {
   const max = u.range + bonus;
   const shape = u.attackShape === 'line' ? '╋' : u.attackShape === 'diagonal' ? '✕' : '';
-  if (max <= 1) return shape ? `🗡${shape}` : '';
-  return `🏹${(u.minRange ?? 1) > 1 ? `${u.minRange}-` : ''}${max}${shape}`;
+  if (max <= 1) return shape;
+  return `${(u.minRange ?? 1) > 1 ? `${u.minRange}-` : ''}${max}${shape}`;
 }
 
 /** Squares a spell from your hand can target right now (mirror of the engine). */

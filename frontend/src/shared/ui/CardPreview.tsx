@@ -1,9 +1,12 @@
 import { AnimatePresence, motion } from 'motion/react';
-import { useEffect } from 'react';
+import { ChevronLeft, ChevronRight } from 'lucide-react';
+import { useEffect, type ReactNode } from 'react';
 import { create } from 'zustand';
 import type { Card } from '../api/types';
 import { ABILITY_LABEL, attackLabel, attackRange, diceRange, reachText, FEET_PER_SQUARE, formatDice, PERK_LABEL, SPELL_LABEL, spellText, TERRAIN_COST, TERRAIN_META } from '../game/board';
 import { CardView } from './CardView';
+import { BowArrow, CardTypeIcon, Footprints, Heart, Sparkles, Sword, Swords, TerrainIcon } from './icons';
+import { ManaCost } from './ManaCost';
 import { Button } from './primitives';
 import { TiltGlare } from './TiltGlare';
 import { COLOR_META, RARITY_META } from './theme';
@@ -77,6 +80,110 @@ const ABILITY_HELP = {
   empower_move: 'Adds that many squares of movement this turn.',
 } as const;
 
+function Row({ icon, children, tone = 'text-parchment' }: { icon: ReactNode; children: ReactNode; tone?: string }) {
+  return (
+    <li className={`flex gap-3 ${tone}`}>
+      <span className="mt-[0.2em] shrink-0 [&_svg]:h-[1.1em] [&_svg]:w-[1.1em]">{icon}</span>
+      <span className="min-w-0">{children}</span>
+    </li>
+  );
+}
+const Hint = ({ children }: { children: ReactNode }) => <span className="block text-[0.86rem] leading-snug text-mist">{children}</span>;
+
+/** Everything the card does, in words, next to the large card. */
+function CardDetails({ card, live, note, actions, close }: { card: Card; live: PreviewLive | null; note: string | null; actions: PreviewAction[]; close: () => void }) {
+  const realm = COLOR_META[card.colors[0] ?? 'W'];
+  const rarity = RARITY_META[card.rarity];
+  const u = card.unit;
+  return (
+    <div className="w-[min(23rem,90vw)] space-y-4 text-[1.02rem]">
+      <div>
+        <h3 className="font-display text-[1.9rem] font-extrabold leading-tight" style={{ color: realm.metal[0], textShadow: `0 0 26px ${realm.glow}66` }}>
+          {card.name}
+        </h3>
+        <p className="mt-1 flex flex-wrap items-center gap-x-2.5 text-mist">
+          <span className="h-2.5 w-2.5 rotate-45" style={{ background: rarity.gem }} aria-hidden />
+          <span style={{ color: rarity.color }}>{rarity.label}</span>
+          <span>{card.type === 'land' ? 'Basic land' : card.type === 'spell' ? 'Spell' : 'Creature'} of {realm.name}</span>
+          {card.manaCost && <ManaCost cost={card.manaCost} s="sm" />}
+        </p>
+      </div>
+      <div className="rule-gold rule-left" />
+      {card.type === 'land' && <p>Tap it once per turn for one {realm.name} mana.</p>}
+      {u && (
+        <ul className="space-y-2">
+          <Row icon={<Swords />} tone="text-[#ff9c8c]">
+            <b>Attack {formatDice(u.attack)}</b> <span className="text-mist">{u.attack.count ? `${diceRange(u.attack).join('–')} damage` : 'fixed damage'}</span>
+            {live && live.bonus.length > 0 && (
+              <span className="block text-gold" data-live-attack>
+                Now {attackLabel(u.attack, live.bonus)}{' '}
+                <Hint>
+                  {attackRange(u.attack, live.bonus).join('–')} damage: {live.bonus.map((b) => `+${b.count}d${b.sides} ${b.why}`).join(', ')}
+                </Hint>
+              </span>
+            )}
+          </Row>
+          <Row icon={<Heart className="fill-current" strokeWidth={0} />} tone="text-[#8fe3ad]">
+            <b>{live ? `${live.hp} of ${u.hp}` : u.hp} HP</b>
+          </Row>
+          <Row icon={u.range > 1 ? <BowArrow /> : <Sword />}>{reachText(u, live?.rangeBonus ?? 0)}</Row>
+          <Row icon={<Footprints />}>
+            Moves {u.speed / FEET_PER_SQUARE} square{u.speed > FEET_PER_SQUARE ? 's' : ''} per turn
+          </Row>
+          {u.ability && (
+            <Row icon={<Sparkles />} tone="text-gold">
+              <span className="inline-flex flex-wrap items-center gap-2">
+                <b>
+                  {ABILITY_LABEL[u.ability.kind]} {formatDice(u.ability.dice)}
+                </b>
+                <ManaCost cost={u.ability.cost} s="sm" />
+              </span>
+              <Hint>{ABILITY_HELP[u.ability.kind]} Once per turn.</Hint>
+            </Row>
+          )}
+          {u.terrain && (
+            <Row icon={<TerrainIcon type={u.terrain.type} />}>
+              <b>{TERRAIN_META[u.terrain.type].label} native:</b> {PERK_LABEL[u.terrain.perk]}
+              <Hint>
+                While standing on {TERRAIN_META[u.terrain.type].label.toLowerCase()}. Entering it costs 1
+                {TERRAIN_COST[u.terrain.type] > 1 ? ` instead of ${TERRAIN_COST[u.terrain.type]}` : ''}.
+              </Hint>
+            </Row>
+          )}
+        </ul>
+      )}
+      {card.spell && (
+        <ul>
+          <Row icon={<CardTypeIcon card={card} />}>
+            <b>{SPELL_LABEL[card.spell.effect]}</b>
+            <span className="block">{spellText(card.spell)}</span>
+            {card.spell.dice && <Hint>Rolls {diceRange(card.spell.dice).join('–')}.</Hint>}
+          </Row>
+        </ul>
+      )}
+      <p className="font-book italic leading-snug text-[#b9ad94]">{card.flavor}</p>
+      {note && <p className="panel-inset rounded-md px-3 py-2 text-[0.92rem] text-mist">{note}</p>}
+      <div className="flex flex-wrap gap-3 pt-1">
+        {actions.map((a) => (
+          <Button
+            key={a.label}
+            variant={a.variant ?? 'primary'}
+            onClick={() => {
+              a.run();
+              close();
+            }}
+          >
+            {a.label}
+          </Button>
+        ))}
+        <Button variant="ghost" onClick={close}>
+          Close
+        </Button>
+      </div>
+    </div>
+  );
+}
+
 /** Large card view. Mounted once at the app root. */
 export function CardPreview() {
   const { card, actions, note, nav, live, go, close } = usePreview();
@@ -105,7 +212,7 @@ export function CardPreview() {
           animate={{ opacity: 1 }}
           exit={{ opacity: 0 }}
           onClick={close}
-          className={`fixed inset-0 z-[60] grid place-items-center bg-black/75 p-4 backdrop-blur-sm ${nav && nav.cards.length > 1 ? 'pb-36' : ''}`}
+          className={`fixed inset-0 z-[60] grid place-items-center bg-[radial-gradient(ellipse_at_center,rgb(16_20_38/0.86),rgb(2_3_8/0.96))] p-4 backdrop-blur-md ${nav && nav.cards.length > 1 ? 'pb-36' : ''}`}
         >
           <motion.div
             initial={{ scale: 0.6, y: 40 }}
@@ -113,7 +220,7 @@ export function CardPreview() {
             exit={{ scale: 0.8, opacity: 0 }}
             transition={{ type: 'spring', stiffness: 320, damping: 26 }}
             onClick={(e) => e.stopPropagation()}
-            className="flex flex-col items-center gap-5 md:flex-row md:items-start"
+            className="flex flex-col items-center gap-8 md:flex-row md:items-center"
           >
             <div className="relative">
               <motion.div key={nav ? nav.index : 'single'} initial={nav ? { opacity: 0, x: 24 } : false} animate={{ opacity: 1, x: 0 }} transition={{ duration: 0.18 }}>
@@ -124,77 +231,21 @@ export function CardPreview() {
                   <button
                     aria-label="Previous card"
                     onClick={() => go(nav.index - 1)}
-                    className="absolute -left-12 top-1/2 grid h-10 w-10 -translate-y-1/2 place-items-center rounded-full bg-neutral-900/90 text-xl text-neutral-200 ring-1 ring-neutral-700 hover:bg-neutral-800"
+                    className="absolute -left-12 top-1/2 grid h-10 w-10 -translate-y-1/2 place-items-center btn btn-ghost rounded-full"
                   >
-                    ‹
+                    <ChevronLeft className="h-5 w-5" aria-hidden />
                   </button>
                   <button
                     aria-label="Next card"
                     onClick={() => go(nav.index + 1)}
-                    className="absolute -right-12 top-1/2 grid h-10 w-10 -translate-y-1/2 place-items-center rounded-full bg-neutral-900/90 text-xl text-neutral-200 ring-1 ring-neutral-700 hover:bg-neutral-800"
+                    className="absolute -right-12 top-1/2 grid h-10 w-10 -translate-y-1/2 place-items-center btn btn-ghost rounded-full"
                   >
-                    ›
+                    <ChevronRight className="h-5 w-5" aria-hidden />
                   </button>
                 </>
               )}
             </div>
-            <div className="max-w-xs space-y-3 text-sm text-neutral-300">
-              <h3 className={`font-display text-2xl ${COLOR_META[card.colors[0] ?? 'W'].accent}`}>{card.name}</h3>
-              <p className="text-neutral-400">
-                {card.type === 'land' ? `Basic land · taps for {${card.produces}}` : `${card.type === 'spell' ? 'Spell' : 'Creature'} · mana value ${card.manaValue}`}
-              </p>
-              {card.unit && (
-                <ul className="space-y-1 rounded-lg border border-neutral-800 bg-neutral-900/70 p-3">
-                  <li className="text-red-300">
-                    ⚔️ Attack {formatDice(card.unit.attack)}{' '}
-                    <span className="text-neutral-500">
-                      {card.unit.attack.count ? `(${diceRange(card.unit.attack).join('–')} damage)` : '(fixed damage)'}
-                    </span>
-                    {live && live.bonus.length > 0 && (
-                      <span className="block text-amber-300" data-live-attack>
-                        Now: ⚔ {attackLabel(card.unit.attack, live.bonus)}{' '}
-                        <span className="text-neutral-500">({attackRange(card.unit.attack, live.bonus).join('–')} damage: {live.bonus.map((b) => `+${b.count}d${b.sides} ${b.why}`).join(', ')})</span>
-                      </span>
-                    )}
-                  </li>
-                  <li>{card.unit.range > 1 ? '🏹' : '🗡️'} {reachText(card.unit, live?.rangeBonus ?? 0)}</li>
-                  <li>👣 Speed {card.unit.speed} ft ({card.unit.speed / FEET_PER_SQUARE} squares)</li>
-                  <li className="text-emerald-300">♥ {live ? `${live.hp}/${card.unit.hp}` : card.unit.hp} HP</li>
-                  {card.unit.ability && (
-                    <li className="text-amber-200">
-                      ✦ {ABILITY_LABEL[card.unit.ability.kind]} {formatDice(card.unit.ability.dice)} for {card.unit.ability.cost}
-                      <span className="block text-xs text-neutral-500">{ABILITY_HELP[card.unit.ability.kind]} Once per turn.</span>
-                    </li>
-                  )}
-                  {card.unit.terrain && (
-                    <li className="text-lime-300">
-                      {TERRAIN_META[card.unit.terrain.type].icon} {TERRAIN_META[card.unit.terrain.type].label} native: {PERK_LABEL[card.unit.terrain.perk]}
-                      <span className="block text-xs text-neutral-500">
-                        While standing on {TERRAIN_META[card.unit.terrain.type].label.toLowerCase()}. Entering it costs 1 (others pay {TERRAIN_COST[card.unit.terrain.type]}).
-                      </span>
-                    </li>
-                  )}
-                </ul>
-              )}
-              {card.spell && (
-                <div className="space-y-1 rounded-lg border border-violet-900/70 bg-violet-950/40 p-3">
-                  <p className="font-semibold text-violet-200">✦ {SPELL_LABEL[card.spell.effect]}</p>
-                  <p>{spellText(card.spell)}</p>
-                  {card.spell.dice && <p className="text-xs text-neutral-500">Rolls {diceRange(card.spell.dice).join('–')}.</p>}
-                </div>
-              )}
-              <p className="text-neutral-400">{RARITY_META[card.rarity].label} · {COLOR_META[card.colors[0] ?? 'W'].name}</p>
-              <p className="italic text-neutral-500">“{card.flavor}”</p>
-              {note && <p className="text-xs text-neutral-500">ⓘ {note}</p>}
-              <div className="flex flex-wrap gap-2 pt-2">
-                {actions.map((a) => (
-                  <Button key={a.label} variant={a.variant ?? 'primary'} onClick={() => { a.run(); close(); }}>
-                    {a.label}
-                  </Button>
-                ))}
-                <Button variant="ghost" onClick={close}>Close</Button>
-              </div>
-            </div>
+            <CardDetails card={card} live={live} note={note} actions={actions} close={close} />
           </motion.div>
           {nav && nav.cards.length > 1 && (
             <motion.div
@@ -210,7 +261,7 @@ export function CardPreview() {
                   onClick={() => go(i)}
                   animate={{ y: i === nav.index ? -10 : 0, opacity: i === nav.index ? 1 : 0.55 }}
                   whileHover={{ y: -8, opacity: 1 }}
-                  className={`rounded-[0.6rem] ${i === nav.index ? 'ring-2 ring-amber-200 shadow-[0_0_16px_rgb(253_230_138/0.5)]' : ''}`}
+                  className={`rounded-[4.6%/3.3%] ${i === nav.index ? 'shadow-[0_0_0_2px_#ecc877,0_0_20px_rgb(236_200_119/0.6)]' : ''}`}
                   aria-label={c.name}
                 >
                   <CardView card={c} size="sm" preview={false} hover={false} />

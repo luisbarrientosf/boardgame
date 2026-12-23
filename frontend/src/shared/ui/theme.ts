@@ -1,17 +1,32 @@
 import type { Color, Rarity } from '../api/types';
 
-/** Sober palette: black card bodies, color only as accent (border, art tint, pips). */
-export const COLOR_META: Record<Color, { name: string; border: string; art: string; accent: string; pip: string; frame: string }> = {
-  W: { name: 'Dawn', border: 'border-amber-200/70', art: 'from-amber-200/30 via-amber-100/5', accent: 'text-amber-100', pip: 'bg-amber-100 text-amber-950', frame: 'from-amber-100 to-amber-300' },
-  U: { name: 'Tide', border: 'border-sky-400/70', art: 'from-sky-500/35 via-sky-400/5', accent: 'text-sky-200', pip: 'bg-sky-400 text-sky-950', frame: 'from-sky-300 to-blue-500' },
-  B: { name: 'Dusk', border: 'border-violet-400/60', art: 'from-violet-500/35 via-violet-400/5', accent: 'text-violet-200', pip: 'bg-zinc-600 text-zinc-50', frame: 'from-zinc-400 to-violet-600' },
-  R: { name: 'Ember', border: 'border-red-500/70', art: 'from-red-500/35 via-orange-400/5', accent: 'text-red-200', pip: 'bg-red-500 text-red-50', frame: 'from-orange-400 to-red-600' },
-  G: { name: 'Wild', border: 'border-emerald-500/70', art: 'from-emerald-500/35 via-lime-400/5', accent: 'text-emerald-200', pip: 'bg-emerald-500 text-emerald-950', frame: 'from-emerald-400 to-green-600' },
+export interface RealmTheme {
+  name: string;
+  /** Metal of the card frame: light, mid, dark */
+  metal: [string, string, string];
+  /** Card body behind the text (near black, tinted by the realm) */
+  body: string;
+  /** Glow used by effects of this realm */
+  glow: string;
+  accent: string;
+  pip: { from: string; to: string; ink: string };
+}
+
+/** The five realms. Black card bodies; the realm shows in the metal, the glow and the painting. */
+export const COLOR_META: Record<Color, RealmTheme> = {
+  W: { name: 'Dawn', metal: ['#fff1c9', '#d8b25e', '#7d5a20'], body: '#14100a', glow: '#ffdf8a', accent: 'text-amber-100', pip: { from: '#fffbe6', to: '#e2c47a', ink: '#5c4310' } },
+  U: { name: 'Tide', metal: ['#c8ecff', '#4a9ed6', '#17416d'], body: '#060f1a', glow: '#5cc4ff', accent: 'text-sky-200', pip: { from: '#a9e2ff', to: '#2b7fc0', ink: '#062a49' } },
+  B: { name: 'Dusk', metal: ['#dccbf7', '#8b65cb', '#35215a'], body: '#0e0917', glow: '#b087ff', accent: 'text-violet-200', pip: { from: '#b9a0e6', to: '#4d3480', ink: '#170b2e' } },
+  R: { name: 'Ember', metal: ['#ffd3a6', '#e2622f', '#751d10'], body: '#170806', glow: '#ff7a3d', accent: 'text-orange-200', pip: { from: '#ffb27a', to: '#cf4322', ink: '#43100a' } },
+  G: { name: 'Wild', metal: ['#d9f5c2', '#5bab57', '#1c4c2c'], body: '#07120a', glow: '#7ee06d', accent: 'text-emerald-200', pip: { from: '#bdeb9f', to: '#3c8a45', ink: '#0c2f17' } },
 };
 
-export const RARITY_META: Record<Rarity, { label: string; gem: string; shine: string; glow: string }> = {
-  common: { label: 'Common', gem: 'bg-neutral-400', shine: '', glow: '' },
-  uncommon: { label: 'Uncommon', gem: 'bg-slate-200', shine: '', glow: '' },
-  rare: { label: 'Rare', gem: 'bg-amber-400', shine: 'shine-rare', glow: 'glow-rare' },
-  mythic: { label: 'Mythic', gem: 'bg-orange-500', shine: 'shine-mythic', glow: 'glow-mythic' },
+export const RARITY_META: Record<Rarity, { label: string; gem: string; glow: string; color: string }> = {
+  common: { label: 'Common', gem: 'linear-gradient(135deg,#6b7280,#d1d5db 45%,#4b5563)', glow: '', color: '#aeb6c2' },
+  uncommon: { label: 'Uncommon', gem: 'linear-gradient(135deg,#5f86a8,#e8f6ff 45%,#3f6482)', glow: '', color: '#a9d8f5' },
+  rare: { label: 'Rare', gem: 'linear-gradient(135deg,#a8741a,#fff0b8 45%,#8a5a10)', glow: 'glow-rare', color: '#ffd66e' },
+  mythic: { label: 'Mythic', gem: 'linear-gradient(135deg,#d13a1c,#ffd08a 45%,#b0217a)', glow: 'glow-mythic', color: '#ff9a56' },
 };
+
+/** Rares, mythics and basic lands are printed full art: the painting covers the whole card. */
+export const isFullArt = (card: { rarity: Rarity; type: string }) => card.type === 'land' || card.rarity === 'rare' || card.rarity === 'mythic';

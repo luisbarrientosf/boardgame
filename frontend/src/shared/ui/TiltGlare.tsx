@@ -1,4 +1,4 @@
-import { motion, useMotionTemplate, useSpring, useTransform } from 'motion/react';
+import { motion, type MotionStyle, useMotionTemplate, useSpring, useTransform } from 'motion/react';
 import type { ReactNode } from 'react';
 
 /**
@@ -24,6 +24,9 @@ export function TiltGlare({ children, tilt = 1, className = '' }: { children: Re
   // A soft diagonal sheen that slides across as the card tilts
   const sheenPos = useTransform(gx, [0, 1], [0, 100]);
   const sheen = useMotionTemplate`linear-gradient(115deg, transparent 20%, rgb(255 255 255 / 0.07) ${sheenPos}%, transparent 80%)`;
+
+  // The card's foil layers (.holo in index.css) read these variables, so they shift as the card tilts
+  const foil = { '--px': gx, '--py': gy, '--holo': glareOpacity } as unknown as MotionStyle;
 
   const read = (e: React.PointerEvent<HTMLDivElement>) => {
     const r = e.currentTarget.getBoundingClientRect();
@@ -54,10 +57,10 @@ export function TiltGlare({ children, tilt = 1, className = '' }: { children: Re
         glareOpacity.set(0);
       }}
     >
-      <motion.div className="relative" style={{ rotateX, rotateY, transformStyle: 'preserve-3d' }}>
+      <motion.div className="relative" style={{ rotateX, rotateY, transformStyle: 'preserve-3d', ...foil }}>
         {children}
-        <motion.div className="pointer-events-none absolute inset-0 rounded-[0.6rem] mix-blend-screen" style={{ background: glare, opacity: glareOpacity, z: 2 }} />
-        <motion.div className="pointer-events-none absolute inset-0 rounded-[0.6rem] mix-blend-screen" style={{ background: sheen, opacity: glareOpacity, z: 2 }} />
+        <motion.div className="pointer-events-none absolute inset-0 rounded-[4.6%/3.3%] mix-blend-screen" style={{ background: glare, opacity: glareOpacity, z: 2 }} />
+        <motion.div className="pointer-events-none absolute inset-0 rounded-[4.6%/3.3%] mix-blend-screen" style={{ background: sheen, opacity: glareOpacity, z: 2 }} />
       </motion.div>
     </div>
   );
