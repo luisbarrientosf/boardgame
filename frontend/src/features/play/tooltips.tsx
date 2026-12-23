@@ -64,6 +64,7 @@ export function UnitTooltip({ unit, card, mine, below, position, perk }: { unit:
     <motion.div
       initial={{ opacity: 0, y: below ? -4 : 4 }}
       animate={{ opacity: 1, y: 0 }}
+      transition={{ delay: 0.25, duration: 0.15 }}
       className={`${BOX} w-56 ${position ?? `absolute left-1/2 -translate-x-1/2 ${below ? 'top-full mt-2' : 'bottom-full mb-2'}`}`}
     >
       <p className={`font-display text-[0.95rem] font-bold ${mine ? 'text-ally' : 'text-foe'}`}>{card.name}</p>

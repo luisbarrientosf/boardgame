@@ -167,7 +167,7 @@ export function BattleFx({ ref, cards }: { ref: Ref<BattleFxHandle>; cards: Reco
 
   return (
     <>
-      <canvas ref={canvas} className="pointer-events-none fixed inset-0 z-[35] h-full w-full" aria-hidden />
+      <canvas ref={canvas} className="pointer-events-none fixed inset-0 z-[46] h-full w-full" aria-hidden />
       <AnimatePresence>
         {cast && (
           <motion.div

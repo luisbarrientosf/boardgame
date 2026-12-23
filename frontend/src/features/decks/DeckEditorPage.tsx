@@ -80,7 +80,7 @@ export function DeckEditorPage() {
         <div className="mb-8">
           <CardFilters value={filters} onChange={setFilters} />
         </div>
-        <div className="grid grid-cols-[repeat(auto-fill,minmax(10.6rem,1fr))] justify-items-center gap-x-5 gap-y-9">
+        <div className="grid grid-cols-[repeat(auto-fill,minmax(min(10.6rem,42vw),1fr))] justify-items-center gap-x-5 gap-y-9">
           {applyFilters(pool, filters).map((card) => {
             const inDeck = entries[card.code] ?? 0;
             const full = inDeck >= limit(card);

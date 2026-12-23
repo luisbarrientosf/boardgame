@@ -52,7 +52,7 @@ export function CollectionPage() {
       ) : visible.length === 0 ? (
         <p className="py-16 text-center text-lg text-mist">No card matches these filters.</p>
       ) : (
-        <div className="grid grid-cols-[repeat(auto-fill,minmax(10.6rem,1fr))] justify-items-center gap-x-5 gap-y-9">
+        <div className="grid grid-cols-[repeat(auto-fill,minmax(min(10.6rem,42vw),1fr))] justify-items-center gap-x-5 gap-y-9">
           {visible.map((card) => (
             <div key={card.code} className={`relative ${owned[card.code] ? '' : 'opacity-55 grayscale-[85%] transition duration-300 hover:opacity-100 hover:grayscale-0'}`}>
               <CardView card={card} />

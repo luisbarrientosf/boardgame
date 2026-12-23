@@ -34,7 +34,7 @@ def export(key: str) -> None:
     if key.startswith('bg-'):
         im = im.crop((0, 0, w, int(h * 0.92)))
     elif not key.startswith('ter-'):
-        im = im.crop((0, 0, int(w * 0.94), int(h * 0.94)))
+        im = im.crop((0, 0, int(w * 0.94), int(h * 0.915)))
     is_card = key.startswith(CARD_PREFIXES)
     folder = ART / ('cards' if is_card else 'ui')
     folder.mkdir(parents=True, exist_ok=True)

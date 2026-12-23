@@ -52,7 +52,7 @@ export function GamePage() {
   // The board lags a little behind the server while 3D dice roll for an attack.
   const fx = useRef<BattleFxHandle>(null);
   const { game, lagging } = useDelayedGame(liveGame, fx);
-  const [showLog, setShowLog] = useState(() => window.innerWidth >= 1440);
+  const [showLog, setShowLog] = useState(() => window.innerWidth >= 1280);
   const [dragging, setDragging] = useState<CardInstance | null>(null);
   /** A land being dragged is over a valid drop zone (board or lands zone) */
   const [landTarget, setLandTarget] = useState(false);
@@ -312,6 +312,7 @@ export function GamePage() {
 
   const carriedSpell = carried ? cards[carried.code].spell : undefined;
   const boardProps = {
+    busy: lagging,
     unitActions,
     spellAim: carriedSpell && myAction ? { keys: new Set(spellTargets(game, cards, carriedSpell)), hostile: isHostileSpell(carriedSpell), over: deploySnap } : null,
     game,
@@ -351,29 +352,33 @@ export function GamePage() {
     <div className="relative isolate flex h-dvh flex-col overflow-hidden" onContextMenu={(e) => e.preventDefault()}>
       <Scene src={uiArt('bg-arena')} dim={0.4} embers={false} position="50% 60%" />
       {/* Game status: always at the top */}
-      <header className="relative z-10 flex h-14 shrink-0 items-center gap-5 bg-[linear-gradient(180deg,rgb(16_20_36/0.97),rgb(8_11_21/0.92))] px-5 shadow-[0_1px_0_#9c7433,0_2px_0_#05070e,0_8px_20px_rgb(0_0_0/0.5)]">
+      <header className="relative z-10 flex h-14 shrink-0 items-center gap-5 max-md:gap-2 max-md:px-2 bg-[linear-gradient(180deg,rgb(16_20_36/0.97),rgb(8_11_21/0.92))] px-5 shadow-[0_1px_0_#9c7433,0_2px_0_#05070e,0_8px_20px_rgb(0_0_0/0.5)]">
         <TurnTracker turn={game.turn} mine={myTurn} name={game.opponent.username} />
-        {game.clock && <MatchClock clock={game.clock} />}
+        {game.clock && <div className="hidden sm:block"><MatchClock clock={game.clock} /></div>}
         <AnimatePresence mode="wait">
           <motion.p key={prompt} initial={{ opacity: 0, y: -4 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0 }} transition={{ duration: 0.15 }} className="hidden min-w-0 flex-1 truncate text-center text-[0.9rem] text-parchment/85 md:block">
             {prompt}
           </motion.p>
         </AnimatePresence>
-        <div className="ml-auto flex items-center gap-1">
+        <div className="ml-auto flex shrink-0 items-center gap-1 max-md:gap-0">
           <ViewSwitch view={tableView} onToggle={toggleTableView} />
           <SoundButton />
-          <IconButton label="Battle log" active={showLog} onClick={() => setShowLog((s) => !s)}><ScrollText className="h-5 w-5" /></IconButton>
+          <span className="max-md:hidden">
+            <IconButton label="Battle log" active={showLog} onClick={() => setShowLog((s) => !s)}><ScrollText className="h-5 w-5" /></IconButton>
+          </span>
           {game.status === 'playing' && <IconButton label="Concede" onClick={() => confirm('Concede this game?') && send({ type: 'concede' })}><Flag className="h-5 w-5" /></IconButton>}
           <IconButton label="Back to lobby" onClick={() => navigate('/')}><House className="h-5 w-5" /></IconButton>
         </div>
       </header>
 
-      <main ref={mainRef} className="flex min-h-0 flex-1 gap-3 px-3 pt-2 xl:gap-5 xl:px-5">
+      <main ref={mainRef} className="flex min-h-0 flex-1 gap-3 px-3 pt-2 max-md:grid max-md:grid-cols-2 max-md:grid-rows-[auto_minmax(0,1fr)_auto] max-md:gap-2 max-md:px-2 xl:gap-5 xl:px-5">
         {/* Left column: the enemy on top, you at the bottom, lands beside each */}
-        <aside className="z-10 flex w-[11.5rem] shrink-0 flex-col gap-2.5 pb-3 pt-1 xl:w-[13.5rem]">
+        <aside className="z-10 flex w-[11.5rem] shrink-0 flex-col gap-2.5 pb-3 pt-1 max-md:contents xl:w-[13.5rem]">
           <PlayerBox player={game.opponent} active={!myTurn && game.status === 'playing'} awaiting={game.awaitingPlayerId === game.opponent.id} />
-          <LandsPanel lands={lands(game.opponent.battlefield)} lookup={cards} />
-          <div data-drop="lands" className={`mt-auto rounded-lg transition-[background-color,outline-color] ${landDrag ? `-m-1.5 p-1.5 outline-2 outline-dashed ${landTarget ? 'bg-[#6ff0b0]/25 outline-[#6ff0b0]' : 'bg-gold/10 outline-gold/60'}` : ''}`}>
+          <div className="max-md:hidden">
+            <LandsPanel lands={lands(game.opponent.battlefield)} lookup={cards} />
+          </div>
+          <div data-drop="lands" className={`mt-auto rounded-lg transition-[background-color,outline-color] max-md:order-4 max-md:mb-2 ${landDrag ? `-m-1.5 p-1.5 outline-2 outline-dashed ${landTarget ? 'bg-[#6ff0b0]/25 outline-[#6ff0b0]' : 'bg-gold/10 outline-gold/60'}` : ''}`}>
             {landDrag && <p className="mb-1 text-center text-[0.8rem] font-bold text-gold">Drop your land here</p>}
             <LandsPanel lands={lands(game.you.battlefield)} lookup={cards} onTap={myAction ? (l) => send({ type: 'tap_land', iid: l.iid }) : undefined} />
           </div>
@@ -381,7 +386,7 @@ export function GamePage() {
         </aside>
 
         {/* Center: opponent hand, board, your hand */}
-        <div className="flex min-w-0 flex-1 flex-col">
+        <div className="flex min-w-0 flex-1 flex-col max-md:order-3 max-md:col-span-2">
           <OpponentHand count={game.opponent.handCount} />
           <div data-board-area className={`relative grid min-h-0 flex-1 place-items-center ${is3d ? '' : 'p-[10px]'}`}>
             {is3d ? (
@@ -414,16 +419,16 @@ export function GamePage() {
         </div>
 
         {/* Right column: battle log, dice tray and the button that ends the turn */}
-        <aside className={`z-10 flex shrink-0 flex-col justify-end gap-3 pb-4 pt-1 transition-[width] duration-300 ${showLog ? 'w-[11.5rem] xl:w-[15.5rem]' : 'w-[9.5rem] xl:w-[11rem]'}`}>
+        <aside className={`z-10 flex shrink-0 flex-col justify-end gap-3 pb-4 pt-1 transition-[width] duration-300 max-md:order-5 max-md:w-full max-md:pb-2 ${showLog ? 'w-[11.5rem] xl:w-[15.5rem]' : 'w-[9.5rem] xl:w-[11rem]'}`}>
           {showLog && (
-            <motion.section initial={{ opacity: 0, x: 24 }} animate={{ opacity: 1, x: 0 }} className={`${SIDE_PANEL} flex min-h-0 flex-1 flex-col`}>
+            <motion.section initial={{ opacity: 0, x: 24 }} animate={{ opacity: 1, x: 0 }} className={`${SIDE_PANEL} flex min-h-0 flex-1 flex-col max-md:hidden`}>
               <h2 className="px-3 pb-1 pt-2.5 font-display text-[0.9rem] font-bold text-gold">Battle log</h2>
               <div className="min-h-0 flex-1">
                 <GameLog log={game.log} youId={me.id} />
               </div>
             </motion.section>
           )}
-          <section className={`${SIDE_PANEL} grid min-h-[8.5rem] shrink-0 place-items-center p-3`}>
+          <section className={`${SIDE_PANEL} grid min-h-[8.5rem] max-md:hidden shrink-0 place-items-center p-3`}>
             <DiceTray roll={game.lastRoll} mineId={me.id} cards={cards} game={game} />
           </section>
           <EndTurn mine={myTurn} disabled={!myAction || game.status !== 'playing'} idle={myAction && !Object.values(unitActions).some((a) => a.any) && !game.you.hand.some((c) => handHighlight(c))} onEnd={() => send({ type: 'end_turn' })} />
@@ -566,7 +571,7 @@ const SIDE_PANEL = 'rounded-xl bg-[linear-gradient(180deg,rgb(18_23_41/0.9),rgb(
 
 function IconButton({ label, onClick, active, children }: { label: string; onClick: () => void; active?: boolean; children: ReactNode }) {
   return (
-    <button onClick={onClick} title={label} aria-label={label} aria-pressed={active} className={`grid h-10 w-10 place-items-center rounded-md transition hover:bg-white/10 hover:text-gold ${active ? 'text-gold' : 'text-mist'}`}>
+    <button onClick={onClick} title={label} aria-label={label} aria-pressed={active} className={`grid h-10 w-10 place-items-center rounded-md transition hover:bg-white/10 hover:text-gold max-md:w-8 ${active ? 'text-gold' : 'text-mist'}`}>
       {children}
     </button>
   );
@@ -577,7 +582,7 @@ function ViewSwitch({ view, onToggle }: { view: '2d' | '3d'; onToggle: () => voi
   return (
     <button onClick={onToggle} title="Switch table view" className="panel-inset mr-1 flex items-center rounded-lg p-1 text-[0.8rem] font-extrabold">
       {(['2d', '3d'] as const).map((v) => (
-        <span key={v} className={`relative rounded-md px-3 py-1 transition-colors ${view === v ? 'text-[#2a1a05]' : 'text-mist'}`}>
+        <span key={v} className={`relative rounded-md px-3 py-1 transition-colors max-md:px-2 ${view === v ? 'text-[#2a1a05]' : 'text-mist'}`}>
           {view === v && <motion.span layoutId="view-pill" className="absolute inset-0 rounded-md bg-gradient-to-b from-[#fdeebd] to-[#c98f3a]" />}
           <span className="relative">{v.toUpperCase()}</span>
         </span>

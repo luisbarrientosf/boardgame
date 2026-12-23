@@ -16,7 +16,7 @@ export default function DiceOverlay({ roll, mineId }: { roll: DiceRoll | null; m
     // Flat damage (no dice, spec 008) skips the dice show: the board's damage number is enough.
     if (!roll || roll.seq === firstSeq.current || !roll.rolls.length) return;
     setShown(roll);
-    const t = setTimeout(() => setShown((s) => (s?.seq === roll.seq ? null : s)), 2600);
+    const t = setTimeout(() => setShown((s) => (s?.seq === roll.seq ? null : s)), 2300);
     return () => clearTimeout(t);
   }, [roll?.seq]); // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -25,12 +25,14 @@ export default function DiceOverlay({ roll, mineId }: { roll: DiceRoll | null; m
       {shown && (
         <motion.div
           key={shown.seq}
-          className="pointer-events-none fixed inset-0 z-[45] grid place-items-center bg-[radial-gradient(circle_at_center,rgb(5_7_18/0.75),transparent_48%)]"
+          className="pointer-events-none fixed inset-0 z-[45] grid place-items-center"
           initial={{ opacity: 0 }}
           animate={{ opacity: 1 }}
           exit={{ opacity: 0, transition: { duration: 0.35 } }}
         >
-          <div className="flex flex-col items-center">
+          {/* Dims the table only while the dice roll: the blow lands in full light */}
+          <motion.div className="absolute inset-0 bg-[radial-gradient(circle_at_center,rgb(5_7_18/0.7),transparent_50%)]" animate={{ opacity: [1, 1, 0.25] }} transition={{ duration: 1.3, times: [0, 0.8, 1] }} />
+          <div className="relative flex flex-col items-center">
             <div className="h-[220px] w-[min(520px,90vw)]">
               <Canvas camera={{ position: [0, 2.2, 6], fov: 40 }} dpr={[1, 2]} gl={{ alpha: true, antialias: true }}>
                 <ambientLight intensity={0.8} />
@@ -218,7 +220,7 @@ function Total({ roll, mine }: { roll: DiceRoll; mine: boolean }) {
   return (
     <div className={`-mt-6 flex min-h-[90px] flex-col items-center px-10 py-2 transition-opacity duration-300 ${step > 0 ? 'bg-[radial-gradient(closest-side,rgb(5_7_18/0.9),transparent)]' : ''}`}>
       <div className="flex items-center gap-2 font-display text-2xl font-extrabold text-parchment drop-shadow-[0_2px_6px_rgb(0_0_0)]">
-        {parts.map((p, i) => (
+        {parts.length > 1 && parts.map((p, i) => (
           <AnimatePresence key={i}>
             {step > i && (
               <motion.span initial={{ scale: 2, opacity: 0, y: -10 }} animate={{ scale: 1, opacity: 1, y: 0 }} className="flex items-center gap-2">

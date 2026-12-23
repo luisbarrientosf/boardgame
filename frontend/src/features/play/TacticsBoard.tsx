@@ -34,6 +34,8 @@ interface Props {
   foeGrab?: FoeGrab | null;
   /** What each of your units can still do this turn */
   unitActions?: Record<string, UnitActions>;
+  /** Dice are rolling or a blow is landing: no tooltips in the way */
+  busy?: boolean;
   /** A spell from your hand is being aimed: valid target squares and the one under the pointer */
   spellAim?: SpellAim | null;
 }
@@ -124,7 +126,7 @@ const previewInstance = (card: Card): CardInstance => ({
  * 9×9 tactics board (spec 007). Your side is always drawn at the bottom (the view is rotated 180° for the player on row 0).
  * Tokens live in an absolutely positioned layer and move with transforms, so movement animates smoothly.
  */
-export function TacticsBoard({ game, cards, myAction, deployHint, deployPreview, onMove, onAttack, onInspect, order, onOrderEnd, foeArrow, onGrab, foeGrab, unitActions, spellAim }: Props) {
+export function TacticsBoard({ game, cards, myAction, deployHint, deployPreview, onMove, onAttack, onInspect, order, onOrderEnd, foeArrow, onGrab, foeGrab, unitActions, spellAim, busy }: Props) {
   const me = game.you;
   const foe = game.opponent;
   const flip = me.homeRow === 0;
@@ -427,7 +429,7 @@ export function TacticsBoard({ game, cards, myAction, deployHint, deployPreview,
                     <Hand className="h-3 w-3" strokeWidth={2.6} aria-hidden /> held
                   </span>
                 )}
-                {hover === u.iid && !drag && <UnitTooltip unit={u} card={def} mine={mine} below={v.row < 2} perk={perkOf(game, def, u)} />}
+                {hover === u.iid && !drag && !busy && <UnitTooltip unit={u} card={def} mine={mine} below={v.row < 2} perk={perkOf(game, def, u)} />}
               </motion.div>
             );
           })}

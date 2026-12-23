@@ -27,7 +27,7 @@ export function DecksPage() {
       {!decks ? (
         <Spinner label="Fetching your decks" />
       ) : (
-        <div className="grid grid-cols-[repeat(auto-fill,minmax(12rem,1fr))] gap-x-9 gap-y-11">
+        <div className="grid grid-cols-[repeat(auto-fill,minmax(min(12rem,40vw),1fr))] gap-x-5 sm:gap-x-9 gap-y-11">
           <Link to="/decks/new" className="group relative grid aspect-[3/4] place-items-center rounded-md border-2 border-dashed border-gold/40 bg-night/50 text-center text-gold transition hover:border-gold hover:bg-gold/10">
             <span>
               <Plus className="mx-auto mb-2 h-10 w-10 transition group-hover:scale-125" strokeWidth={1.6} aria-hidden />

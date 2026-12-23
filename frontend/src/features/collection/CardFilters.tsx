@@ -51,7 +51,7 @@ export function CardFilters({ value, onChange }: { value: Filters; onChange: (f:
           </button>
         ))}
       </div>
-      <div className="flex gap-1" role="group" aria-label="Rarity">
+      <div className="flex flex-wrap gap-1" role="group" aria-label="Rarity">
         {(Object.keys(RARITY_META) as Rarity[]).map((r) => {
           const on = value.rarity === r;
           return (

@@ -35,6 +35,8 @@ interface Props {
   foeGrab?: FoeGrab | null;
   unitActions?: Record<string, UnitActions>;
   spellAim?: SpellAim | null;
+  /** Dice are rolling or a blow is landing: no tooltips in the way */
+  busy?: boolean;
 }
 
 const DRAG_THRESHOLD = 6;
@@ -47,7 +49,7 @@ interface Picker {
 }
 
 export default function Board3D(props: Props) {
-  const { game, cards, myAction, deployHint, deployPreview, onMove, onAttack, onInspect, order, onOrderEnd, foeArrow, onGrab, foeGrab, unitActions, spellAim } = props;
+  const { game, cards, myAction, deployHint, deployPreview, onMove, onAttack, onInspect, order, onOrderEnd, foeArrow, onGrab, foeGrab, unitActions, spellAim, busy } = props;
   const me = game.you;
   const foe = game.opponent;
   const flip = me.homeRow === 0;
@@ -371,7 +373,7 @@ export default function Board3D(props: Props) {
               dimmed={drag?.iid === u.iid && drag.moved}
               lunge={lunge(u)}
               lifted={!mine && foeGrab?.iid === u.iid}
-              hovered={hover === u.iid && !drag}
+              hovered={hover === u.iid && !drag && !busy}
               onHover={(h) => setHover((cur) => (h ? u.iid : cur === u.iid ? null : cur))}
               onPress={
                 canAct

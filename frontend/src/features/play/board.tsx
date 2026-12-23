@@ -28,7 +28,7 @@ function NexusLife({ life, mine }: { life: number; mine: boolean }) {
   return (
     <div className="relative shrink-0" data-target={mine ? 'me' : 'opponent'} title="Nexus HP: reduce the enemy Nexus to 0 to win">
       <motion.div key={`shake-${hit.id}`} animate={hit.id ? shake(hit.amount) : undefined} transition={{ duration: 0.45 }} className="relative">
-        <NexusMedal hp={life} mine={mine} className="w-[4.6rem]" />
+        <NexusMedal hp={life} mine={mine} className="w-[4.6rem] max-md:w-[3.6rem]" />
         <motion.span
           key={shown}
           initial={{ scale: hit.id ? 1.35 : 1 }}
@@ -87,7 +87,7 @@ const Count = ({ icon: Icon, value, label }: { icon: LucideIcon; value: number; 
 export function PlayerBox({ player, active, awaiting, you }: { player: PlayerView; active: boolean; awaiting: boolean; you?: boolean }) {
   return (
     <div
-      className={`relative w-full shrink-0 rounded-xl bg-[linear-gradient(180deg,rgb(24_30_52/0.94),rgb(10_13_25/0.94))] p-2.5 transition-shadow duration-300 ${
+      className={`relative w-full min-w-0 shrink-0 rounded-xl max-md:p-1.5 bg-[linear-gradient(180deg,rgb(24_30_52/0.94),rgb(10_13_25/0.94))] p-2.5 transition-shadow duration-300 ${
         active ? (you ? 'shadow-[0_0_0_1px_#05070e,0_0_0_2.5px_#59c7ff,0_0_26px_-4px_#59c7ff]' : 'shadow-[0_0_0_1px_#05070e,0_0_0_2.5px_#ff5d55,0_0_26px_-4px_#ff5d55]') : 'shadow-[0_0_0_1px_#05070e,0_0_0_2px_rgb(156_116_51/0.55),0_10px_20px_rgb(0_0_0/0.5)]'
       }`}
       data-awaiting={awaiting || undefined}
@@ -133,8 +133,8 @@ export function OpponentHand({ count }: { count: number }) {
 
 export function TurnTracker({ turn, mine, name }: { turn: number; mine: boolean; name: string }) {
   return (
-    <div className="flex shrink-0 items-center gap-3">
-      <span className="grid h-9 w-9 rotate-45 place-items-center rounded-[5px] bg-[linear-gradient(135deg,#f3d99a,#9c7433_55%,#ecc877)] shadow-[0_0_0_1px_#05070e,0_3px_8px_rgb(0_0_0/0.8)]" title={`Turn ${turn}`}>
+    <div className="flex min-w-0 items-center gap-3 md:shrink-0">
+      <span className="grid h-9 w-9 shrink-0 rotate-45 place-items-center rounded-[5px] bg-[linear-gradient(135deg,#f3d99a,#9c7433_55%,#ecc877)] shadow-[0_0_0_1px_#05070e,0_3px_8px_rgb(0_0_0/0.8)]" title={`Turn ${turn}`}>
         <span className="grid h-[1.85rem] w-[1.85rem] place-items-center rounded-[3px] bg-[#0b0f1d]">
           <span className="-rotate-45 font-display text-[0.95rem] font-black tabular-nums text-gold">{turn}</span>
         </span>
@@ -146,7 +146,7 @@ export function TurnTracker({ turn, mine, name }: { turn: number; mine: boolean;
           animate={{ opacity: 1, x: 0 }}
           exit={{ opacity: 0, x: 10 }}
           transition={{ duration: 0.2 }}
-          className={`font-display text-lg font-extrabold leading-none ${mine ? 'text-ally' : 'text-[#ff9b90]'}`}
+          className={`truncate font-display text-lg font-extrabold leading-none max-md:text-sm ${mine ? 'text-ally' : 'text-[#ff9b90]'}`}
         >
           {mine ? 'Your turn' : `${name}\u2019s turn`}
         </motion.span>
