@@ -18,6 +18,7 @@ import torch
 from diffusers import Flux2KleinPipeline
 from PIL import Image
 
+from focus import token_box
 from prompts import ORDER, P, size
 
 HERE = Path(__file__).parent
@@ -28,7 +29,7 @@ SEED = int(os.environ.get('SEED', '7'))
 
 
 def export(key: str) -> None:
-    """Crop the corner where the model may paint a fake signature, then save webp (plus a thumbnail for cards)."""
+    """Crop the corner where the model may paint a fake signature, then save webp (plus a thumbnail and a token portrait for cards)."""
     im = Image.open(OUT / f'{key}.png').convert('RGB')
     w, h = im.size
     if key.startswith('bg-'):
@@ -40,7 +41,10 @@ def export(key: str) -> None:
     folder.mkdir(parents=True, exist_ok=True)
     im.save(folder / f'{key}.webp', quality=84, method=6)
     if is_card:
-        (ART / 'thumbs').mkdir(parents=True, exist_ok=True)
+        for sub in ('thumbs', 'tokens'):
+            (ART / sub).mkdir(parents=True, exist_ok=True)
+        if not key.startswith('LND') and '-S' not in key:
+            im.crop(token_box(key, *im.size)).resize((256, 256), Image.LANCZOS).save(ART / 'tokens' / f'{key}.webp', quality=82, method=6)
         im.thumbnail((300, 600))
         im.save(ART / 'thumbs' / f'{key}.webp', quality=80, method=6)
 

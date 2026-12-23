@@ -24,4 +24,5 @@ and each realm brings one glow color. Nothing in the UI uses emoji: use `shared/
 - `frontend/public/art/cards/<code>.webp` (full), `art/thumbs/<code>.webp` (300 px: tokens, hand, lists), `art/ui/*.webp`.
 - Made with **FLUX.2 [klein] 4B** (Apache 2.0, runs on CPU), 4 steps, seed 7. Prompts and sizes: `scripts/art/prompts.py`;
   generator: `scripts/art/generate.py`.
-- A new card needs a prompt there and its two files. Until then the card shows its emoji (`card.art`) as a fallback.
+- A new card needs a prompt there and its files (full painting, thumbnail and, for creatures, the token portrait framed in
+  `scripts/art/focus.py`). Until then the card shows its emoji (`card.art`) as a fallback.

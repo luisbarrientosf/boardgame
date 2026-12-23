@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import type { Card } from '../../../shared/api/types';
-import { cardThumb } from '../../../shared/ui/art';
+import { tokenArt } from '../../../shared/ui/art';
 import { COLOR_META } from '../../../shared/ui/theme';
 import { loadImage } from '../terrainPainter';
 
@@ -44,13 +44,11 @@ export function artTexture(card: Card): THREE.CanvasTexture {
     vignette(ctx, s);
   });
   tex.anisotropy = 8;
-  void loadImage(cardThumb(card.code)).then((img) => {
+  void loadImage(tokenArt(card.code)).then((img) => {
     if (!img) return;
     const s = 320;
     const ctx = (tex.image as HTMLCanvasElement).getContext('2d')!;
-    // Same framing as the 2D token: cover, looking at the upper part of the painting
-    const side = Math.min(img.width, img.height) * 0.9;
-    ctx.drawImage(img, (img.width - side) / 2, (img.height - side) * 0.2, side, side, 0, 0, s, s);
+    ctx.drawImage(img, 0, 0, s, s);
     vignette(ctx, s);
     tex.needsUpdate = true;
   });

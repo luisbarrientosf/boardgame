@@ -2,7 +2,7 @@ import { Shield } from 'lucide-react';
 import { motion, useAnimate, useIsPresent } from 'motion/react';
 import { createContext, useContext, useEffect, useState, type RefObject } from 'react';
 import type { Card, CardInstance, DiceRoll, TerrainPerk } from '../../shared/api/types';
-import { cardThumb } from '../../shared/ui/art';
+import { tokenArt } from '../../shared/ui/art';
 import { ImpactBurst, shake, useHit } from '../../shared/ui/fx';
 import { COLOR_META } from '../../shared/ui/theme';
 import { AsleepDisc, AttackPlate, HpPlate, MovesPlate, PerkDisc, ReachPlate } from './badges';
@@ -36,7 +36,7 @@ export function TokenArt({ card, className = '' }: { card: Card; className?: str
       {missing ? (
         <span className="text-[clamp(0.9rem,3.6vh,2.2rem)] leading-none">{card.art}</span>
       ) : (
-        <img src={cardThumb(card.code)} alt="" draggable={false} onError={() => setMissing(true)} className="absolute inset-0 h-full w-full scale-[1.12] object-cover object-[50%_22%]" />
+        <img src={tokenArt(card.code)} alt="" draggable={false} onError={() => setMissing(true)} className="absolute inset-0 h-full w-full object-cover" />
       )}
     </span>
   );
@@ -172,7 +172,7 @@ function DestroyedToken({ card, unit }: { card: Card; unit: CardInstance }) {
             left: `${sh.col * 25}%`,
             top: `${sh.row * 33}%`,
             clipPath: i % 2 ? 'polygon(0 0, 100% 18%, 62% 100%, 12% 70%)' : 'polygon(18% 0, 100% 40%, 80% 100%, 0 78%)',
-            backgroundImage: `linear-gradient(rgb(150 20 14 / 0.35), rgb(150 20 14 / 0.35)), url(${cardThumb(card.code)})`,
+            backgroundImage: `linear-gradient(rgb(150 20 14 / 0.35), rgb(150 20 14 / 0.35)), url(${tokenArt(card.code)})`,
             backgroundColor: '#7a1c18',
             backgroundSize: '400% 300%',
             backgroundPosition: `${sh.col * 33.3}% ${sh.row * 50}%`,
