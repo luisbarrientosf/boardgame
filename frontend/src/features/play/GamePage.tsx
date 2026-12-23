@@ -387,7 +387,9 @@ export function GamePage() {
 
         {/* Center: opponent hand, board, your hand */}
         <div className="flex min-w-0 flex-1 flex-col max-md:order-3 max-md:col-span-2">
-          <OpponentHand count={game.opponent.handCount} />
+          <div className="max-md:hidden">
+            <OpponentHand count={game.opponent.handCount} />
+          </div>
           <div data-board-area className={`relative grid min-h-0 flex-1 place-items-center ${is3d ? '' : 'p-[10px]'}`}>
             {is3d ? (
               <Suspense fallback={<Spinner label="Setting the table…" />}>
@@ -543,7 +545,9 @@ function HandCard({ instance, card, offset, count, highlight, onOpen, active, di
   // Fan: outer cards lean out and sink a little; big hands overlap more
   const rotate = offset * Math.min(3, 16 / count);
   const sink = offset * offset * Math.min(1.3, 9 / count);
-  const overlap = count > 6 ? `calc(-${Math.min(3.6, 0.4 + (count - 6) * 0.55)}rem)` : '-0.35rem';
+  const natural = count > 6 ? -Math.min(3.6, 0.4 + (count - 6) * 0.55) : -0.35;
+  // On narrow screens the cards overlap as much as needed to fit the row (card width = 5/7 of the hand height)
+  const overlap = `min(${natural}rem, calc((100% - 1rem) / ${count * 2} - clamp(5.6rem, 18.5vh, 11.5rem) * 5 / 14))`;
   return (
     <motion.div
       layout

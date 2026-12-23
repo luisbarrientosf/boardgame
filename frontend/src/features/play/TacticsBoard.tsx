@@ -342,7 +342,7 @@ export function TacticsBoard({ game, cards, myAction, deployHint, deployPreview,
 
   return (
     <RollContext.Provider value={rollRef}>
-    <div ref={boardRef} data-board className="relative aspect-square h-full max-h-full max-w-full select-none">
+    <div ref={boardRef} data-board className="relative aspect-square h-full max-h-full max-md:h-[min(100%,calc(100vw-2.4rem))] max-w-full select-none">
       {/* Carved frame around the painted map */}
       <div className="board-frame pointer-events-none absolute -inset-[9px] rounded-[10px]" />
       {/* Cells */}
