@@ -309,3 +309,40 @@
     animation: none;
   }
 }
+
+/* ---------- battlefield ---------- */
+/* Unit that can still act: a breathing light behind the token (opacity only) */
+.token-ready {
+  box-shadow: 0 0 0 2px rgb(255 240 190 / 0.9), 0 0 20px 6px rgb(255 200 90 / 0.75);
+  animation: pulse-glow 1.5s ease-in-out infinite;
+}
+/* Square highlights */
+.cell-ally {
+  background: radial-gradient(circle, rgb(90 230 160 / 0.1), rgb(70 220 150 / 0.42));
+  box-shadow: inset 0 0 0 1.5px rgb(150 255 200 / 0.6);
+}
+.cell-ally-over {
+  background: radial-gradient(circle, rgb(170 255 210 / 0.55), rgb(60 230 150 / 0.6));
+  box-shadow: inset 0 0 0 3px rgb(215 255 230 / 0.95), 0 0 18px rgb(80 240 160 / 0.8);
+}
+.cell-foe {
+  background: radial-gradient(circle, rgb(255 80 60 / 0.16), rgb(255 60 44 / 0.5));
+  box-shadow: inset 0 0 0 1.5px rgb(255 160 140 / 0.75);
+}
+.cell-foe-over {
+  background: radial-gradient(circle, rgb(255 190 170 / 0.55), rgb(255 60 44 / 0.68));
+  box-shadow: inset 0 0 0 3px rgb(255 228 218 / 0.95), 0 0 18px rgb(255 80 60 / 0.8);
+}
+.cell-range {
+  background: rgb(255 60 44 / 0.22);
+  box-shadow: inset 0 0 0 1px rgb(255 140 120 / 0.4);
+}
+.cell-held {
+  background: rgb(255 160 60 / 0.3);
+  box-shadow: inset 0 0 0 2px rgb(255 190 110 / 0.9);
+}
+/* Dark wood and gold frame of the board */
+.board-frame {
+  background: linear-gradient(145deg, #4a3417, #1a1209 30%, #2c1f0f 60%, #120c06);
+  box-shadow: 0 0 0 1px #050308, 0 0 0 2.5px #b98a42, 0 0 0 4px #1a1006, 0 26px 60px -10px rgb(0 0 0 / 0.95), inset 0 0 0 1px rgb(255 226 160 / 0.35), inset 0 0 0 9px rgb(10 7 4 / 0.35);
+}

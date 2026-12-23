@@ -23,7 +23,7 @@ const SIZES: Record<CardSize, { box: string; compact: boolean }> = {
   xl: { box: 'h-[min(36rem,80vh)]', compact: false },
   land: { box: 'h-[clamp(2.9rem,8vh,5rem)]', compact: true },
   field: { box: 'h-[clamp(4.2rem,12.5vh,8rem)]', compact: true },
-  hand: { box: 'h-[clamp(6rem,20vh,12.5rem)]', compact: true },
+  hand: { box: 'h-[clamp(5.6rem,18.5vh,11.5rem)]', compact: true },
 };
 
 export type Highlight = 'playable' | 'selected' | 'attacking' | 'blocking' | 'target' | null;

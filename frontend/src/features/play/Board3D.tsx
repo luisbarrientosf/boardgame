@@ -5,7 +5,8 @@ import { useEffect, useMemo, useRef, useState, type ComponentProps } from 'react
 import * as THREE from 'three';
 import type { Card, CardInstance, DiceRoll, GameView, Square, TerrainPerk } from '../../shared/api/types';
 import { attackLabel, inAttackRange, isDeploySquare, key, moveRegion, outlineEdges, perkOf, reachBadge, reachOf, reachable, SIZE, TERRAIN_META, terrainAt, type BoardPiece, type TerrainMap, type UnitActions, type UnitOrder } from '../../shared/game/board';
-import { ALL_SQUARES, boardPicker, SquareTooltip, UnitTooltip, type FoeArrow, type SpellAim } from './TacticsBoard';
+import { ALL_SQUARES, boardPicker, type FoeArrow, type SpellAim } from './TacticsBoard';
+import { SquareTooltip, UnitTooltip } from './tooltips';
 import type { FoeGrab } from './useGame';
 
 /**
