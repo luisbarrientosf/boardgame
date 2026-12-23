@@ -1,3 +1,4 @@
+import { SoundButton } from '../shared/ui/SoundButton';
 import { BookOpen, Gem, Layers, LogOut, Swords } from 'lucide-react';
 import { motion } from 'motion/react';
 import { useEffect, useState } from 'react';
@@ -93,6 +94,7 @@ export function AppLayout() {
           <div className="flex items-center gap-3 md:ml-auto">
             <Coins amount={coins} />
             <span className="hidden font-bold lg:inline">{user?.username}</span>
+            <SoundButton />
             <button
               onClick={() => {
                 disconnectSocket();

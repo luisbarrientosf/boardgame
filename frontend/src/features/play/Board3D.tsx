@@ -10,6 +10,7 @@ import { squareTexture } from './board3d/materials';
 import { Nexus3D } from './board3d/Nexus3D';
 import { ELEVATION, HALF, TableFrame, Terrain3D } from './board3d/Terrain3D';
 import { GhostToken, Token3D } from './board3d/Token3D';
+import { squareLocator } from './fx/BattleFx';
 import { ALL_SQUARES, boardPicker, type FoeArrow, type SpellAim } from './TacticsBoard';
 import { SQUARE_TIP_DELAY_MS, SquareTooltip } from './tooltips';
 import type { FoeGrab } from './useGame';
@@ -85,10 +86,17 @@ export default function Board3D(props: Props) {
   // Hand cards dragged from the DOM snap through this picker while the 3D board is mounted.
   useEffect(() => {
     boardPicker.current = snap;
+    squareLocator.current = (sq) => {
+      const at = toWorld(sq);
+      const c = picker.current?.screen(at) ?? { x: 0, y: 0 };
+      const side = picker.current?.screen(at.clone().setX(at.x + 1)) ?? c;
+      return { ...c, size: Math.hypot(side.x - c.x, side.y - c.y) };
+    };
     // Dev-only hook so smoke tests can find squares on the canvas.
     if (import.meta.env.DEV) (window as unknown as { __board3d?: unknown }).__board3d = { cell: (x: number, y: number) => picker.current?.screen(toWorld({ x, y })) };
     return () => {
       boardPicker.current = null;
+      squareLocator.current = null;
     };
   });
 

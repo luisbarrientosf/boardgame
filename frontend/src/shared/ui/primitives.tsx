@@ -1,3 +1,4 @@
+import { playSfx } from '../audio/sfx';
 import { useState, type ButtonHTMLAttributes, type InputHTMLAttributes, type ReactNode } from 'react';
 
 type Variant = 'primary' | 'ghost' | 'danger' | 'success';
@@ -9,7 +10,10 @@ export function Button({ variant = 'primary', size = 'md', className = '', onCli
   return (
     <button
       {...props}
-      onClick={onClick}
+      onClick={(e) => {
+        playSfx('click');
+        onClick?.(e);
+      }}
       className={`btn inline-flex items-center justify-center gap-2 rounded-[7px] font-display font-bold leading-none tracking-wide disabled:opacity-45 disabled:saturate-50 ${VARIANTS[variant]} ${BTN_SIZE[size]} ${className}`}
     />
   );

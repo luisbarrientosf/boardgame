@@ -1,3 +1,4 @@
+import { playSfx } from '../../shared/audio/sfx';
 import { motion, type Variants } from 'motion/react';
 import { useEffect, useRef, useState, type CSSProperties } from 'react';
 import { useNavigate, useParams } from 'react-router';
@@ -142,6 +143,7 @@ export function PackOpeningPage() {
     if (requested.current) return;
     requested.current = true;
     setStage('tearing');
+    playSfx('tear');
     try {
       const [{ cards, newCards }] = await Promise.all([api.openPack(packId!), new Promise((r) => setTimeout(r, TEAR_MS))]);
       setCards(cards.map((card, i) => ({ card, isNew: !!newCards?.[i] })).sort((a, b) => RARITY_ORDER[a.card.rarity] - RARITY_ORDER[b.card.rarity]));
@@ -160,8 +162,14 @@ export function PackOpeningPage() {
     });
   }, [packId, navigate]);
 
+  const reveal = (i: number) => {
+    const rarity = cards?.[i]?.card.rarity;
+    playSfx('flip');
+    if (rarity === 'rare' || rarity === 'mythic') playSfx(rarity);
+    setRevealed((r) => new Set(r).add(i));
+  };
   /** Turn the remaining cards one after another, the best one last */
-  const revealAll = () => cards?.forEach((_, i) => !revealed.has(i) && setTimeout(() => setRevealed((r) => new Set(r).add(i)), i * 160));
+  const revealAll = () => cards?.forEach((_, i) => !revealed.has(i) && setTimeout(() => reveal(i), i * 160));
   const allRevealed = cards && revealed.size === cards.length;
 
   const style = packStyle(packType);
@@ -210,7 +218,7 @@ export function PackOpeningPage() {
         <>
           <div className={`flex flex-wrap justify-center gap-x-6 gap-y-3 ${cards!.length > 5 ? 'max-w-[66rem]' : ''}`}>
             {cards!.map(({ card, isNew }, i) => (
-              <FlipCard key={i} card={card} isNew={isNew} index={i} total={cards!.length} revealed={revealed.has(i)} onReveal={() => setRevealed((r) => new Set(r).add(i))} />
+              <FlipCard key={i} card={card} isNew={isNew} index={i} total={cards!.length} revealed={revealed.has(i)} onReveal={() => reveal(i)} />
             ))}
           </div>
           <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} transition={{ delay: 1 }} className="relative z-10 mt-7 flex flex-wrap justify-center gap-4">

@@ -5,6 +5,7 @@ import { useNavigate, useParams } from 'react-router';
 import type { Card, CardInstance, Square } from '../../shared/api/types';
 import { ABILITY_LABEL, attackLabel, formatDice, liveBonusDice, perkOf, TERRAIN_META, isDeploySquare, isHostileSpell, key, spellTargets, unitOptions, type UnitActions, type UnitOrder } from '../../shared/game/board';
 import { canAfford, canAffordCost } from '../../shared/game/mana';
+import { playSfx } from '../../shared/audio/sfx';
 import { useAuth } from '../../shared/store/auth';
 import { useCatalog } from '../../shared/store/catalog';
 import { useSettings } from '../../shared/store/settings';
@@ -14,12 +15,14 @@ import { CardView, type Highlight } from '../../shared/ui/CardView';
 import { shake, useHit } from '../../shared/ui/fx';
 import { Button, CoinIcon, Spinner } from '../../shared/ui/primitives';
 import { uiArt } from '../../shared/ui/art';
+import { SoundButton } from '../../shared/ui/SoundButton';
 import { Embers, Scene } from '../../shared/ui/Scene';
 import { toast } from '../../shared/ui/toast';
 import { GameLog, LandsPanel, OpponentHand, PlayerBox, MatchClock, TurnBanner, TurnTracker } from './board';
 import { cellUnderPointer, TacticsBoard, type FoeArrow } from './TacticsBoard';
 import { DiceTray } from './DiceTray';
 import { ArrowsLayer } from './ArrowsLayer';
+import { BattleFx, type BattleFxHandle } from './fx/BattleFx';
 import { useDelayedGame, useGame, useGrab } from './useGame';
 
 const DiceOverlay = lazy(() => import('./DiceOverlay'));
@@ -47,7 +50,8 @@ export function GamePage() {
   const { room, game: liveGame, error, pending, send } = useGame(code);
   const { foeGrab, sendGrab } = useGrab(code);
   // The board lags a little behind the server while 3D dice roll for an attack.
-  const { game, lagging } = useDelayedGame(liveGame);
+  const fx = useRef<BattleFxHandle>(null);
+  const { game, lagging } = useDelayedGame(liveGame, fx);
   const [showLog, setShowLog] = useState(() => window.innerWidth >= 1440);
   const [dragging, setDragging] = useState<CardInstance | null>(null);
   /** A land being dragged is over a valid drop zone (board or lands zone) */
@@ -117,15 +121,6 @@ export function GamePage() {
     const t = setTimeout(() => setFoeArrow((a) => (a?.seq === liveRoll.seq ? null : a)), 2800);
     return () => clearTimeout(t);
   }, [liveRoll?.seq]); // eslint-disable-line react-hooks/exhaustive-deps
-  // The opponent's spells: a short notice (the log has the details)
-  const seenLog = useRef<number | null>(null);
-  useEffect(() => {
-    if (!liveGame) return;
-    const last = liveGame.log.at(-1)?.seq ?? 0;
-    if (seenLog.current !== null)
-      for (const l of liveGame.log) if (l.seq > seenLog.current && l.type === 'spell' && l.playerId !== me.id) toast(l.message, 'info');
-    seenLog.current = last;
-  }, [liveGame?.version]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {
     if (!returning) return;
     const t = setTimeout(() => setReturning(null), returning.land ? 700 : 450);
@@ -366,6 +361,7 @@ export function GamePage() {
         </AnimatePresence>
         <div className="ml-auto flex items-center gap-1">
           <ViewSwitch view={tableView} onToggle={toggleTableView} />
+          <SoundButton />
           <IconButton label="Battle log" active={showLog} onClick={() => setShowLog((s) => !s)}><ScrollText className="h-5 w-5" /></IconButton>
           {game.status === 'playing' && <IconButton label="Concede" onClick={() => confirm('Concede this game?') && send({ type: 'concede' })}><Flag className="h-5 w-5" /></IconButton>}
           <IconButton label="Back to lobby" onClick={() => navigate('/')}><House className="h-5 w-5" /></IconButton>
@@ -468,6 +464,7 @@ export function GamePage() {
       <Suspense fallback={null}>
         <DiceOverlay roll={liveGame?.lastRoll ?? null} mineId={me.id} />
       </Suspense>
+      <BattleFx ref={fx} cards={cards} />
       <TurnBanner turn={game.turn} mine={myTurn} playing={game.status === 'playing'} foe={game.opponent.username} />
       <DamageVignette life={game.you.life} shakeRef={mainRef} />
       <GameOver won={game.winnerId === me.id} vsBot={!!room.vsBot} show={showGameOver} reason={game.endReason} onExit={() => navigate('/')} />
@@ -514,6 +511,7 @@ function HandCard({ instance, card, offset, count, highlight, onOpen, active, di
         dragging = true;
         document.body.style.cursor = 'grabbing';
         onDragChange(true);
+        playSfx('pick');
       }
       if (dragging) onDragMove({ x: ev.clientX, y: ev.clientY });
     };

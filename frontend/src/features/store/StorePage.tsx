@@ -1,3 +1,4 @@
+import { playSfx } from '../../shared/audio/sfx';
 import { AnimatePresence, motion } from 'motion/react';
 import { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router';
@@ -26,6 +27,7 @@ export function StorePage() {
     try {
       const result = await api.buyPack(type.id);
       setCoins(result.coins);
+      playSfx('coins');
       setPacks((p) => [...p, ...result.packs]);
       toast(`${type.name} added to your packs`, 'success');
     } catch (err) {
