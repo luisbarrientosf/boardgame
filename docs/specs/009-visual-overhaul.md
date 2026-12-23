@@ -1,6 +1,6 @@
 # 009 — Visual overhaul ("AAA" pass)
 
-Status: in progress on branch `claude/project-thread-cx2ekb` (from `feature/tactics-board`).
+Status: done on branch `claude/project-thread-cx2ekb` (from `feature/tactics-board`).
 
 ## Goal
 The finish of a top commercial card game (Magic: Arena and Pokémon TCG Live are the quality bar), with Arcane Clash's

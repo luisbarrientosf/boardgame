@@ -5,9 +5,9 @@
 
 ## Current status: visual overhaul (spec 009) on branch `claude/project-thread-cx2ekb`, built on `feature/tactics-board`
 
-**Resume point**: every screen is done. What is left is painting the remaining cards: `scripts/art/prompts.py` lists every
-image, `scripts/art/generate.py` paints only the ones missing in `frontend/public/art` (see `docs/art-direction.md`). A card
-without a painting falls back to its old emoji icon, so the game is always playable.
+**Resume point**: spec 009 is complete, including the 107 paintings. Next: luis's feedback, then merge. A new card needs a
+prompt in `scripts/art/prompts.py` and a run of `scripts/art/generate.py` (see `docs/art-direction.md`); until then it shows its
+old emoji icon.
 
 ## Checkpoints
 
@@ -37,6 +37,7 @@ without a painting falls back to its old emoji icon, so the game is always playa
 | 22 | 2026-12-22 | 3D table: sculpted terrain and Nexus, metal tokens with card art, light and intro camera | done — vs-bot turns in headless Chrome with software WebGL (real GPU smoothness not measured) |
 | 23 | 2026-12-23 | Battle effects per realm shared by both tables, spell reveal, synthesized sound with volume and mute | done — effect sheet and sound levels measured; nobody has listened to the mix yet |
 | 24 | 2026-12-23 | Polish: phone layouts, no tooltips over dice, dimming ends when the blow lands, held cards use the live turn state | done — full 2D match, 3D actions and 3D end of match, victory/defeat with two players in headless Chrome |
+| 25 | 2026-12-23 | All 107 paintings (91 cards, 5 terrains, 2 Nexus, card back, 2 packs, 6 backgrounds) generated and reviewed on contact sheets | done |
 
 ## Next steps (suggested order)
 
