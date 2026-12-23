@@ -36,7 +36,7 @@ without a painting falls back to its old emoji icon, so the game is always playa
 | 21 | 2026-12-22 | 2D table: one painted battlefield, framed tokens, Nexus medals, turn/clock HUD, lacquer dice, tapered arrows | done — vs-bot games in headless Chrome |
 | 22 | 2026-12-22 | 3D table: sculpted terrain and Nexus, metal tokens with card art, light and intro camera | done — vs-bot turns in headless Chrome with software WebGL (real GPU smoothness not measured) |
 | 23 | 2026-12-23 | Battle effects per realm shared by both tables, spell reveal, synthesized sound with volume and mute | done — effect sheet and sound levels measured; nobody has listened to the mix yet |
-| 24 | 2026-12-23 | Polish: phone layouts, no tooltips over dice, dimming ends when the blow lands | see the full matches in the PR |
+| 24 | 2026-12-23 | Polish: phone layouts, no tooltips over dice, dimming ends when the blow lands, held cards use the live turn state | done — full 2D match, 3D actions and 3D end of match, victory/defeat with two players in headless Chrome |
 
 ## Next steps (suggested order)
 
