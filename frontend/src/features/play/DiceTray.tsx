@@ -1,6 +1,6 @@
 import { Dices } from 'lucide-react';
 import { AnimatePresence, motion } from 'motion/react';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import type { Card, DiceRoll, GameView } from '../../shared/api/types';
 
 /** Dice tray: tumbling dice, then the result. Re-mounts for every new roll. */
@@ -28,9 +28,10 @@ export function rollLabel(roll: DiceRoll, spell?: Card): string {
 function DiceResult({ roll, name, mine, label }: { roll: DiceRoll; name: string; mine: boolean; label: string }) {
   const [tumbling, setTumbling] = useState(true);
   const [faces, setFaces] = useState(roll.rolls.map(() => 1));
-  const sides = Number(roll.formula.match(/d(\d)/)?.[1] ?? 6);
+  // Sides of each die, in rolling order ("2+1d8+2d6" gives 8, 6, 6)
+  const sides = useMemo(() => [...roll.formula.matchAll(/(\d+)d(\d+)/g)].flatMap(([, n, d]) => Array<number>(Number(n)).fill(Number(d))), [roll.formula]);
   useEffect(() => {
-    const spin = setInterval(() => setFaces(roll.rolls.map(() => 1 + Math.floor(Math.random() * sides))), 60);
+    const spin = setInterval(() => setFaces(roll.rolls.map((_, i) => 1 + Math.floor(Math.random() * (sides[i] ?? 6)))), 60);
     const stop = setTimeout(() => {
       clearInterval(spin);
       setTumbling(false);
