@@ -13,7 +13,7 @@ export const MAP_PX = CELL * SIZE;
 const BASE: Record<Terrain, string> = { plains: '#4c5a2c', forest: '#1f4a2a', sand: '#b58a4a', river: '#2b6c96', mountain: '#6d6a68' };
 /** Paint order: ground level first, tall things last so their shadow falls on the rest. */
 const LAYERS: { type: Terrain; scale: number; grow: number; shadow: number; edge?: string; tone?: string }[] = [
-  { type: 'sand', scale: 0.8, grow: 0.09, shadow: 0 },
+  { type: 'sand', scale: 0.8, grow: 0.09, shadow: 0, tone: 'brightness(0.88) saturate(0.78)' },
   { type: 'river', scale: 0.8, grow: 0.04, shadow: 0, edge: '#2a2113' },
   { type: 'mountain', scale: 0.4, grow: 0.05, shadow: 20 },
   { type: 'forest', scale: 0.5, grow: 0.07, shadow: 16, tone: 'brightness(1.65) saturate(1.1)' },
