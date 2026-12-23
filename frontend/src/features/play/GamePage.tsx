@@ -507,6 +507,11 @@ const HAND_DRAG_THRESHOLD = 6;
  * arrow points at where it will be played, like "Play" in the preview. A press without movement opens the preview.
  */
 function HandCard({ instance, card, offset, count, highlight, onOpen, active, dimmed, onDragChange, onDragMove, hidden, onDrop }: HandCardProps) {
+  // A press can outlive several renders (the turn may start while you hold the card): always call the latest handlers
+  const live = useRef({ onDragMove, onDrop });
+  useEffect(() => {
+    live.current = { onDragMove, onDrop };
+  });
   const press = (e: React.PointerEvent) => {
     if (e.button !== 0) return;
     e.preventDefault();
@@ -520,7 +525,7 @@ function HandCard({ instance, card, offset, count, highlight, onOpen, active, di
         onDragChange(true);
         playSfx('pick');
       }
-      if (dragging) onDragMove({ x: ev.clientX, y: ev.clientY });
+      if (dragging) live.current.onDragMove({ x: ev.clientX, y: ev.clientY });
     };
     const up = (ev: PointerEvent) => {
       window.removeEventListener('pointermove', move);
@@ -529,7 +534,7 @@ function HandCard({ instance, card, offset, count, highlight, onOpen, active, di
       document.body.style.cursor = '';
       if (!dragging) return onOpen();
       onDragChange(false);
-      onDrop({ x: ev.clientX, y: ev.clientY });
+      live.current.onDrop({ x: ev.clientX, y: ev.clientY });
     };
     const cancel = () => {
       window.removeEventListener('pointermove', move);
