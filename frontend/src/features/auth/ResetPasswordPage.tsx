@@ -27,17 +27,17 @@ export function ResetPasswordPage() {
   return (
     <AuthShell title="Choose a new password" subtitle="The link is valid for 30 minutes and can be used once.">
       {!token ? (
-        <p className="text-sm text-red-400">This link is missing its token. Request a new one.</p>
+        <p className="text-sm text-foe">This link is missing its token. Request a new one.</p>
       ) : (
         <form onSubmit={submit} className="space-y-4">
           <PasswordField label="New password" autoComplete="new-password" required minLength={8} value={password} onChange={(e) => setPassword(e.target.value)} />
           <PasswordField label="Repeat password" autoComplete="new-password" required value={confirm} onChange={(e) => setConfirm(e.target.value)} />
-          {error && <p className="text-sm text-red-400">{error}</p>}
+          {error && <p className="text-sm text-foe">{error}</p>}
           <Button className="w-full">Update password</Button>
         </form>
       )}
       <p className="mt-6 text-center text-sm">
-        <Link to="/forgot-password" className="text-slate-400 hover:text-amber-300">Request a new link</Link>
+        <Link to="/forgot-password" className="text-mist hover:text-gold">Request a new link</Link>
       </p>
     </AuthShell>
   );

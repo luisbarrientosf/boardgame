@@ -1,9 +1,10 @@
+import { motion } from 'motion/react';
 import { useEffect, useMemo, useState } from 'react';
 import { api } from '../../shared/api/http';
 import { useCatalog } from '../../shared/store/catalog';
 import { CardView } from '../../shared/ui/CardView';
 import { PageTitle, Spinner } from '../../shared/ui/primitives';
-import { applyFilters, CardFilters, emptyFilters } from './CardFilters';
+import { applyFilters, CardFilters, CopiesTag, emptyFilters } from './CardFilters';
 
 export function CollectionPage() {
   const catalog = useCatalog((s) => s.list);
@@ -15,34 +16,47 @@ export function CollectionPage() {
     api.collection().then((c) => setOwned(Object.fromEntries(c.cards.map((x) => [x.cardCode, x.quantity]))));
   }, []);
 
-  const creatures = useMemo(() => catalog.filter((c) => c.type !== 'land').sort((a, b) => a.code.localeCompare(b.code)), [catalog]);
-  const visible = applyFilters(creatures, filters).filter((c) => showMissing || owned?.[c.code]);
-  const uniqueOwned = owned ? creatures.filter((c) => owned[c.code]).length : 0;
+  const collectible = useMemo(() => catalog.filter((c) => c.type !== 'land').sort((a, b) => a.code.localeCompare(b.code)), [catalog]);
+  const visible = applyFilters(collectible, filters).filter((c) => showMissing || owned?.[c.code]);
+  const uniqueOwned = owned ? collectible.filter((c) => owned[c.code]).length : 0;
 
   return (
     <>
       <PageTitle
-        title="My Cards"
-        subtitle={`${uniqueOwned} / ${creatures.length} creatures collected · basic lands are free and unlimited`}
+        title="Collection"
+        subtitle="Click a card to see it up close. Basic lands are free and unlimited."
         actions={
-          <div className="flex flex-wrap items-center gap-4">
-            <CardFilters value={filters} onChange={setFilters} />
-            <label className="flex items-center gap-2 text-sm text-slate-400">
-              <input type="checkbox" checked={showMissing} onChange={(e) => setShowMissing(e.target.checked)} /> Show missing
-            </label>
-          </div>
+          owned && (
+            <div className="w-64">
+              <p className="mb-1.5 flex justify-between">
+                <span className="text-mist">Cards found</span>
+                <b className="font-display tabular-nums text-gold">
+                  {uniqueOwned} / {collectible.length}
+                </b>
+              </p>
+              <div className="panel-inset h-2.5 overflow-hidden rounded-full">
+                <motion.div className="h-full origin-left rounded-full bg-[linear-gradient(90deg,#9c7433,#ffe9ad)]" initial={{ scaleX: 0 }} animate={{ scaleX: uniqueOwned / Math.max(1, collectible.length) }} transition={{ duration: 1, ease: [0.16, 1, 0.3, 1] }} />
+              </div>
+            </div>
+          )
         }
       />
+      <div className="mb-9 flex flex-wrap items-center gap-x-6 gap-y-3">
+        <CardFilters value={filters} onChange={setFilters} />
+        <label className="flex cursor-pointer items-center gap-2 text-mist">
+          <input type="checkbox" className="h-4 w-4 accent-[#ecc877]" checked={showMissing} onChange={(e) => setShowMissing(e.target.checked)} /> Show missing
+        </label>
+      </div>
       {!owned ? (
-        <Spinner label="Loading collection…" />
+        <Spinner label="Opening the binder" />
+      ) : visible.length === 0 ? (
+        <p className="py-16 text-center text-lg text-mist">No card matches these filters.</p>
       ) : (
-        <div className="grid grid-cols-[repeat(auto-fill,minmax(8.5rem,1fr))] justify-items-center gap-5">
+        <div className="grid grid-cols-[repeat(auto-fill,minmax(min(10.6rem,40vw),1fr))] justify-items-center gap-x-3 gap-y-9 sm:gap-x-5">
           {visible.map((card) => (
-            <div key={card.code} className="relative">
-              <CardView card={card} dimmed={!owned[card.code]} />
-              <span className={`absolute -right-2 -top-2 rounded-full px-2 py-0.5 text-xs font-bold ring-1 ${owned[card.code] ? 'bg-amber-400 text-slate-950 ring-amber-200' : 'bg-slate-800 text-slate-500 ring-slate-700'}`}>
-                ×{owned[card.code] ?? 0}
-              </span>
+            <div key={card.code} className={`relative ${owned[card.code] ? '' : 'opacity-55 grayscale-[85%] transition duration-300 hover:opacity-100 hover:grayscale-0'}`}>
+              <CardView card={card} />
+              <CopiesTag muted={!owned[card.code]}>{owned[card.code] ? `×${owned[card.code]}` : 'Missing'}</CopiesTag>
             </div>
           ))}
         </div>

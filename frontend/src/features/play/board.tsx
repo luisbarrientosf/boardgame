@@ -1,11 +1,16 @@
+import { BookOpen, Crown, Droplet, Dices, Footprints, Hand, Hourglass, Layers, Mountain, ShieldHalf, Skull, Sparkles, Swords, WandSparkles, Zap, type LucideIcon } from 'lucide-react';
 import { AnimatePresence, motion } from 'motion/react';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import type { Card, CardInstance, Color, GameView, LogEntry, ManaPool, PlayerView } from '../../shared/api/types';
-import { CardBack, CardView, type CardSize, type Highlight } from '../../shared/ui/CardView';
+import { cardThumb } from '../../shared/ui/art';
+import { CardBack } from '../../shared/ui/CardView';
 import { ImpactBurst, shake, useCountTo, useHit } from '../../shared/ui/fx';
 import { ManaPip } from '../../shared/ui/ManaCost';
+import { COLOR_META } from '../../shared/ui/theme';
+import { NEXUS_MAX, NexusMedal } from './NexusPiece';
 
-export function LifeOrb({ life, target }: { life: number; target: string }) {
+/** The Nexus medal of the HUD: crystal, life ring and a big number that counts down on damage. */
+function NexusLife({ life, mine }: { life: number; mine: boolean }) {
   const shown = useCountTo(life);
   const hit = useHit(life);
   const previous = useRef(life);
@@ -19,38 +24,26 @@ export function LifeOrb({ life, target }: { life: number; target: string }) {
     const t = setTimeout(() => setDeltas((d) => d.filter((x) => x.id !== id)), 1600);
     return () => clearTimeout(t);
   }, [life]);
-  const counting = shown !== life;
-  const low = shown <= 5;
+  const low = shown <= NEXUS_MAX / 4;
   return (
-    <div className="relative" data-target={target}>
+    <div className="relative shrink-0" data-target={mine ? 'me' : 'opponent'} title="Nexus HP: reduce the enemy Nexus to 0 to win">
       <motion.div key={`shake-${hit.id}`} animate={hit.id ? shake(hit.amount) : undefined} transition={{ duration: 0.45 }} className="relative">
-        <motion.div
+        <NexusMedal hp={life} mine={mine} className="w-[4.6rem] max-md:w-[3.6rem]" />
+        <motion.span
           key={shown}
-          initial={{ scale: counting || hit.id ? 1.22 : 1 }}
+          initial={{ scale: hit.id ? 1.35 : 1 }}
           animate={{ scale: 1 }}
           transition={{ type: 'spring', stiffness: 520, damping: 14 }}
-          className={`relative grid h-10 w-10 place-items-center overflow-hidden rounded-full border-2 bg-neutral-900 font-display text-lg font-extrabold tabular-nums ${low ? 'border-red-500 text-red-400' : 'border-neutral-600 text-neutral-100'} ${counting ? 'text-red-300' : ''}`}
+          className="absolute inset-x-0 bottom-[2%] text-center font-display text-[1.75rem] font-black leading-none tabular-nums"
+          style={{ color: low ? '#ffb0a8' : '#fff', textShadow: `0 0 4px #000, 0 2px 0 #000, 0 3px 7px #000, 0 0 16px ${low ? '#ff3b30' : mine ? '#59c7ff' : '#ff5d55'}` }}
         >
-          {hit.id > 0 && (
-            <motion.span
-              key={hit.id}
-              className="absolute inset-0 bg-red-500"
-              initial={{ opacity: 0.75 }}
-              animate={{ opacity: 0 }}
-              transition={{ duration: 0.6 }}
-            />
-          )}
-          <span className="relative">{shown}</span>
-        </motion.div>
+          {shown}
+        </motion.span>
         {low && shown > 0 && (
-          <motion.span
-            className="pointer-events-none absolute inset-0 rounded-full ring-2 ring-red-500/70"
-            animate={{ scale: [1, 1.35], opacity: [0.7, 0] }}
-            transition={{ duration: 1.1, repeat: Infinity, ease: 'easeOut' }}
-          />
+          <motion.span className="pointer-events-none absolute inset-0 rounded-full ring-2 ring-[#ff5d55]" animate={{ scale: [1, 1.3], opacity: [0.8, 0] }} transition={{ duration: 1.1, repeat: Infinity, ease: 'easeOut' }} />
         )}
       </motion.div>
-      {hit.id > 0 && <ImpactBurst key={`burst-${hit.id}`} scale={Math.min(1 + hit.amount * 0.12, 1.8)} />}
+      {hit.id > 0 && <ImpactBurst key={`burst-${hit.id}`} scale={Math.min(1 + hit.amount * 0.1, 1.6)} />}
       <AnimatePresence>
         {deltas.map((d) => (
           <motion.span
@@ -59,7 +52,7 @@ export function LifeOrb({ life, target }: { life: number; target: string }) {
             animate={{ opacity: [0, 1, 1, 0], y: [-6, -22, -36, -52], scale: [0.4, 1.5, 1.2, 1] }}
             exit={{ opacity: 0 }}
             transition={{ duration: 1.5, times: [0, 0.15, 0.6, 1] }}
-            className={`pointer-events-none absolute left-1/2 top-0 z-40 -ml-4 w-8 text-center font-display text-2xl font-extrabold drop-shadow-[0_2px_4px_rgb(0_0_0/0.9)] ${d.value < 0 ? 'text-red-400' : 'text-emerald-400'}`}
+            className={`pointer-events-none absolute left-1/2 top-0 z-40 -ml-6 w-12 text-center font-display text-3xl font-black [text-shadow:0_2px_4px_#000] ${d.value < 0 ? 'text-foe' : 'text-[#7fe0a0]'}`}
           >
             {d.value > 0 ? `+${d.value}` : d.value}
           </motion.span>
@@ -69,127 +62,95 @@ export function LifeOrb({ life, target }: { life: number; target: string }) {
   );
 }
 
-export function ManaPoolView({ pool }: { pool: ManaPool }) {
+function ManaPoolView({ pool }: { pool: ManaPool }) {
   const entries = (Object.keys(pool) as Color[]).filter((c) => pool[c] > 0);
   if (!entries.length) return null;
   return (
-    <span className="flex flex-wrap items-center gap-x-2 rounded-full bg-black/40 px-2 py-0.5">
+    <motion.div initial={{ opacity: 0, height: 0 }} animate={{ opacity: 1, height: 'auto' }} className="panel-inset mt-2 flex flex-wrap items-center gap-x-2.5 rounded-md px-2 py-1" title="Mana ready to spend">
       {entries.map((c) => (
-        <motion.span key={c} initial={{ scale: 0 }} animate={{ scale: 1 }} className="flex items-center gap-0.5 text-sm font-bold">
-          <ManaPip color={c} /> ×{pool[c]}
+        <motion.span key={c} initial={{ scale: 0 }} animate={{ scale: 1 }} className="flex items-center gap-1 font-bold tabular-nums">
+          <ManaPip color={c} s="sm" /> {pool[c]}
         </motion.span>
       ))}
-    </span>
+    </motion.div>
   );
 }
 
-export const NEXUS_MAX = 25;
+const Count = ({ icon: Icon, value, label }: { icon: LucideIcon; value: number; label: string }) => (
+  <span className="flex items-center gap-1 tabular-nums" title={`${label}: ${value}`}>
+    <Icon className="h-3.5 w-3.5 text-gold-deep" strokeWidth={2.2} aria-hidden />
+    {value}
+  </span>
+);
 
-/** Compact player box shown to the left of each hand. */
+/** Player plate: Nexus medal, name, deck and pile counts. The rim lights up during that player's turn. */
 export function PlayerBox({ player, active, awaiting, you }: { player: PlayerView; active: boolean; awaiting: boolean; you?: boolean }) {
-  const hasMana = (Object.keys(player.manaPool) as Color[]).some((c) => player.manaPool[c] > 0);
   return (
     <div
-      className={`flex w-44 shrink-0 flex-col gap-1.5 rounded-lg border p-2 transition-colors ${awaiting ? 'border-amber-400/60 bg-neutral-900 shadow-[0_0_12px_-4px_rgb(251_191_36/0.5)]' : 'border-neutral-800 bg-neutral-900/70'}`}
+      className={`relative w-full min-w-0 shrink-0 rounded-xl max-md:p-1.5 bg-[linear-gradient(180deg,rgb(24_30_52/0.94),rgb(10_13_25/0.94))] p-2.5 transition-shadow duration-300 ${
+        active ? (you ? 'shadow-[0_0_0_1px_#05070e,0_0_0_2.5px_#59c7ff,0_0_26px_-4px_#59c7ff]' : 'shadow-[0_0_0_1px_#05070e,0_0_0_2.5px_#ff5d55,0_0_26px_-4px_#ff5d55]') : 'shadow-[0_0_0_1px_#05070e,0_0_0_2px_rgb(156_116_51/0.55),0_10px_20px_rgb(0_0_0/0.5)]'
+      }`}
+      data-awaiting={awaiting || undefined}
     >
-      <div className="min-w-0">
-        <p className="flex items-center gap-1.5 text-sm font-semibold">
-          <span className="truncate">{player.username}</span>
-          {active && <span className="shrink-0 rounded bg-amber-400/15 px-1 text-[9px] font-bold uppercase text-amber-300">Turn</span>}
-        </p>
-        <p className="truncate text-[11px] text-neutral-500">{you ? 'You · ' : ''}{player.deckName}</p>
-      </div>
-      {/* The Nexus is the only life that matters: it decides the game */}
-      <div className="flex items-center gap-2" title="Nexus HP: reduce the enemy Nexus to 0 to win">
-        <LifeOrb life={player.life} target={you ? 'me' : 'opponent'} />
+      <div className="flex items-center gap-2.5">
+        <NexusLife life={player.life} mine={!!you} />
         <div className="min-w-0 flex-1">
-          <p className="text-[10px] font-semibold uppercase tracking-wide text-violet-300">🔮 Nexus</p>
-          <div className="mt-0.5 h-1.5 overflow-hidden rounded-full bg-black/70">
-            <motion.div
-              className={`h-full origin-left ${player.life / NEXUS_MAX > 0.5 ? 'bg-violet-400' : player.life / NEXUS_MAX > 0.25 ? 'bg-amber-400' : 'bg-red-500'}`}
-              animate={{ scaleX: Math.max(0, player.life / NEXUS_MAX) }}
-              transition={{ type: 'spring', stiffness: 140, damping: 20 }}
-            />
+          <p className={`truncate font-display text-[0.95rem] font-bold leading-tight ${you ? 'text-ally' : 'text-[#ff9b90]'}`}>{player.username}</p>
+          <p className="truncate text-[0.75rem] leading-tight text-mist" title={player.deckName}>{player.deckName}</p>
+          <div className="mt-1.5 flex justify-between text-[0.8rem] font-bold">
+            <Count icon={Layers} value={player.libraryCount} label="Library" />
+            <Count icon={Hand} value={player.handCount} label="Hand" />
+            <Count icon={Skull} value={player.graveyard.length} label="Graveyard" />
           </div>
         </div>
       </div>
-      <div className="flex justify-between text-xs text-neutral-400">
-        <span title="Library">📚 {player.libraryCount}</span>
-        <span title="Hand">🂠 {player.handCount}</span>
-        <span title="Graveyard">🪦 {player.graveyard.length}</span>
-      </div>
-      <div className="flex h-6 items-center">
-        {hasMana ? <ManaPoolView pool={player.manaPool} /> : <span className="text-[11px] text-neutral-700">No mana floating</span>}
-      </div>
-    </div>
-  );
-}
-
-interface ZoneProps {
-  cards: CardInstance[];
-  lookup: Record<string, Card>;
-  size: CardSize;
-  highlight?: (c: CardInstance) => Highlight;
-  onClick?: (c: CardInstance) => (() => void) | undefined;
-  badge?: (c: CardInstance) => string | undefined;
-  empty?: string;
-}
-
-export function Zone({ cards, lookup, size, highlight, onClick, badge, empty }: ZoneProps) {
-  return (
-    <div className="flex min-h-0 flex-wrap items-center justify-center gap-2">
-      <AnimatePresence mode="popLayout">
-        {cards.map((c) => (
-          <motion.div
-            key={c.iid}
-            layout
-            initial={{ opacity: 0, scale: 0.6 }}
-            animate={{ opacity: 1, scale: 1 }}
-            exit={{ opacity: [1, 1, 0], scale: [1, 1.15, 0.3], rotate: [0, -8, 24], y: [0, -6, 18], transition: { duration: 0.5, times: [0, 0.3, 1] } }}
-            transition={{ type: 'spring', stiffness: 380, damping: 30 }}
-            className={c.tapped ? 'mx-[2.5%]' : ''}
-          >
-            <CardView
-              card={lookup[c.code]}
-              size={size}
-              iid={c.iid}
-              tapped={c.tapped}
-              highlight={highlight?.(c) ?? null}
-              onClick={onClick?.(c)}
-              badge={badge?.(c)}
-            />
-          </motion.div>
-        ))}
-      </AnimatePresence>
-      {!cards.length && empty && <span className="text-xs text-neutral-700">{empty}</span>}
+      <ManaPoolView pool={player.manaPool} />
     </div>
   );
 }
 
 export function OpponentHand({ count }: { count: number }) {
   return (
-    <div className="flex h-[clamp(1.8rem,5vh,3rem)] shrink-0 justify-center overflow-visible">
-      {Array.from({ length: count }, (_, i) => (
-        <motion.div key={i} layout initial={{ y: -20, opacity: 0 }} animate={{ y: 0, opacity: 1 }} className="-mx-[0.6rem] -mt-[1.2rem]" style={{ rotate: (i - (count - 1) / 2) * -3 }}>
-          <CardBack size="land" />
-        </motion.div>
-      ))}
+    <div className="flex h-[clamp(1.6rem,4.6vh,2.8rem)] shrink-0 justify-center overflow-visible" title={`${count} cards in the enemy hand`}>
+      {Array.from({ length: count }, (_, i) => {
+        const off = i - (count - 1) / 2;
+        return (
+          <motion.div
+            key={i}
+            layout
+            initial={{ y: -40, opacity: 0 }}
+            animate={{ y: -Math.abs(off) * 2.5, opacity: 1, rotate: off * -3 }}
+            transition={{ type: 'spring', stiffness: 380, damping: 28, delay: i * 0.03 }}
+            className="-mx-[0.75rem] -mt-[1.5rem]"
+          >
+            <CardBack size="land" />
+          </motion.div>
+        );
+      })}
     </div>
   );
 }
 
 export function TurnTracker({ turn, mine, name }: { turn: number; mine: boolean; name: string }) {
   return (
-    <div className="flex shrink-0 items-center gap-2 rounded-full bg-neutral-900 py-0.5 pl-3 pr-0.5 ring-1 ring-neutral-800">
-      <span className="text-xs text-neutral-500">Turn {turn}</span>
-      <motion.span
-        key={`${turn}`}
-        initial={{ scale: 0.6, opacity: 0 }}
-        animate={{ scale: 1, opacity: 1 }}
-        className={`rounded-full px-3 py-1 text-xs font-bold ${mine ? 'bg-amber-400 text-neutral-950' : 'bg-neutral-800 text-neutral-300'}`}
-      >
-        {mine ? 'Your turn' : `${name}'s turn`}
-      </motion.span>
+    <div className="flex min-w-0 items-center gap-3 md:shrink-0">
+      <span className="grid h-9 w-9 shrink-0 rotate-45 place-items-center rounded-[5px] bg-[linear-gradient(135deg,#f3d99a,#9c7433_55%,#ecc877)] shadow-[0_0_0_1px_#05070e,0_3px_8px_rgb(0_0_0/0.8)]" title={`Turn ${turn}`}>
+        <span className="grid h-[1.85rem] w-[1.85rem] place-items-center rounded-[3px] bg-[#0b0f1d]">
+          <span className="-rotate-45 font-display text-[0.95rem] font-black tabular-nums text-gold">{turn}</span>
+        </span>
+      </span>
+      <AnimatePresence mode="wait" initial={false}>
+        <motion.span
+          key={turn}
+          initial={{ opacity: 0, x: -10 }}
+          animate={{ opacity: 1, x: 0 }}
+          exit={{ opacity: 0, x: 10 }}
+          transition={{ duration: 0.2 }}
+          className={`truncate font-display text-lg font-extrabold leading-none max-md:text-sm ${mine ? 'text-ally' : 'text-[#ff9b90]'}`}
+        >
+          {mine ? 'Your turn' : `${name}\u2019s turn`}
+        </motion.span>
+      </AnimatePresence>
     </div>
   );
 }
@@ -214,50 +175,82 @@ export function MatchClock({ clock }: { clock: NonNullable<GameView['clock']> })
   }, [clock.finishedAt]);
   const at = clock.finishedAt ?? now + skew;
   return (
-    <div className="flex shrink-0 items-center gap-2 rounded-full bg-neutral-900 px-3 py-1 text-xs tabular-nums ring-1 ring-neutral-800" data-match-clock title="Match time · time in this turn">
-      <span className="text-neutral-200">⏱ {mmss(at - clock.startedAt)}</span>
-      {!clock.finishedAt && <span className="text-neutral-500">turn {mmss(at - clock.turnStartedAt)}</span>}
+    <div className="flex shrink-0 items-center gap-1.5 text-[0.85rem] tabular-nums" data-match-clock title="Match time and time in this turn">
+      <Hourglass className="h-3.5 w-3.5 text-gold-deep" aria-hidden />
+      <span className="font-bold">{mmss(at - clock.startedAt)}</span>
+      {!clock.finishedAt && <span className="text-mist">turn {mmss(at - clock.turnStartedAt)}</span>}
     </div>
   );
 }
 
-/** "Your turn" banner in the middle of the screen for a couple of seconds whenever your turn starts. */
-export function TurnBanner({ turn, mine, playing }: { turn: number; mine: boolean; playing: boolean }) {
-  const [shown, setShown] = useState<number | null>(null);
+/** Ribbon across the middle of the screen for a couple of seconds whenever a turn starts. */
+export function TurnBanner({ turn, mine, playing, foe }: { turn: number; mine: boolean; playing: boolean; foe: string }) {
+  const [shown, setShown] = useState<{ turn: number; mine: boolean } | null>(null);
   useEffect(() => {
-    if (!mine || !playing) return;
-    setShown(turn);
-    const t = setTimeout(() => setShown((s) => (s === turn ? null : s)), 1900);
+    if (!playing) return setShown(null);
+    setShown({ turn, mine });
+    const t = setTimeout(() => setShown((s) => (s?.turn === turn ? null : s)), mine ? 1700 : 1000);
     return () => clearTimeout(t);
   }, [turn, mine, playing]);
+  const glow = shown?.mine ? '#59c7ff' : '#ff5d55';
   return (
     <AnimatePresence>
-      {shown !== null && (
-        <motion.div
-          key={shown}
-          data-turn-banner
-          className="pointer-events-none fixed inset-0 z-40 grid place-items-center"
-          initial={{ opacity: 0 }}
-          animate={{ opacity: 1 }}
-          exit={{ opacity: 0, transition: { duration: 0.35 } }}
-        >
-          <motion.div
-            initial={{ scale: 1.6, opacity: 0, y: 10 }}
-            animate={{ scale: 1, opacity: 1, y: 0 }}
-            exit={{ scale: 0.9, opacity: 0 }}
-            transition={{ type: 'spring', stiffness: 260, damping: 18 }}
-            className="flex flex-col items-center rounded-2xl bg-black/65 px-12 py-5 ring-1 ring-amber-400/40 backdrop-blur-sm"
-          >
-            <span className="font-display text-5xl font-extrabold tracking-wide text-amber-300 drop-shadow-[0_3px_10px_rgb(0_0_0)]">Your turn</span>
-            <span className="mt-1 text-sm tracking-widest text-neutral-300">TURN {shown}</span>
-          </motion.div>
+      {shown && (
+        <motion.div key={shown.turn} data-turn-banner className="pointer-events-none fixed inset-0 z-40 grid place-items-center" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0, transition: { duration: 0.3 } }}>
+          <div className="relative grid w-full place-items-center py-7">
+            <motion.div
+              className="absolute inset-0"
+              style={{ background: 'linear-gradient(90deg, transparent, rgb(6 9 20 / 0.92) 28%, rgb(6 9 20 / 0.92) 72%, transparent)' }}
+              initial={{ scaleY: 0 }}
+              animate={{ scaleY: 1 }}
+              exit={{ scaleY: 0 }}
+              transition={{ duration: 0.22 }}
+            />
+            {['top-0', 'bottom-0'].map((p) => (
+              <motion.span
+                key={p}
+                className={`absolute ${p} h-[2px] w-[72%]`}
+                style={{ background: `linear-gradient(90deg, transparent, #ecc877, #fff6d8, #ecc877, transparent)`, boxShadow: `0 0 16px ${glow}` }}
+                initial={{ scaleX: 0 }}
+                animate={{ scaleX: 1 }}
+                transition={{ duration: 0.4, ease: 'easeOut' }}
+              />
+            ))}
+            <motion.span
+              className={`relative font-display font-black leading-none tracking-[0.08em] ${shown.mine ? 'text-metal text-[clamp(2.6rem,6vw,4.6rem)]' : 'text-[clamp(1.6rem,3.6vw,2.7rem)] text-[#ffb9b0]'}`}
+              initial={{ scale: 1.5, opacity: 0, x: shown.mine ? -40 : 40 }}
+              animate={{ scale: 1, opacity: 1, x: 0 }}
+              transition={{ type: 'spring', stiffness: 260, damping: 20 }}
+            >
+              {shown.mine ? 'Your turn' : `${foe}\u2019s turn`}
+            </motion.span>
+          </div>
         </motion.div>
       )}
     </AnimatePresence>
   );
 }
 
-const LOG_ICON: Record<string, string> = { turn: '⏳', land: '🌄', mana: '💧', cast: '✨', move: '👣', ability: '🎲', attack: '⚔️', block: '🛡️', damage: '💥', death: '💀', draw: '🂠', phase: '➡️', end: '🏆', spell: '🔮' };
+const LOG_ICON: Record<string, LucideIcon> = {
+  turn: Hourglass,
+  land: Mountain,
+  mana: Droplet,
+  cast: Sparkles,
+  move: Footprints,
+  ability: Dices,
+  attack: Swords,
+  block: ShieldHalf,
+  damage: Zap,
+  death: Skull,
+  draw: BookOpen,
+  end: Crown,
+  spell: WandSparkles,
+};
+
+function LogIcon({ type }: { type: string }) {
+  const Icon = LOG_ICON[type] ?? Sparkles;
+  return <Icon className="mt-[0.15em] h-3.5 w-3.5 shrink-0 opacity-75" aria-hidden />;
+}
 
 export function GameLog({ log, youId }: { log: LogEntry[]; youId: string }) {
   const ref = useRef<HTMLUListElement>(null);
@@ -281,24 +274,31 @@ export function GameLog({ log, youId }: { log: LogEntry[]; youId: string }) {
     else setUnread((n) => n + fresh);
   }, [lastSeq]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => toBottom(false), []); // eslint-disable-line react-hooks/exhaustive-deps
-  const lastTop = useRef(0);
+  // Only the reader stops the following (wheel, touch or scrollbar): the capped list also moves by itself
+  const reading = useRef(false);
   const onScroll = () => {
     const el = ref.current;
     if (!el) return;
-    // Only a scroll up (the reader) stops following; our own smooth scrolling only goes down
     if (el.scrollHeight - el.scrollTop - el.clientHeight < 24) {
       atBottom.current = true;
+      reading.current = false;
       setUnread(0);
-    } else if (el.scrollTop < lastTop.current - 2) atBottom.current = false;
-    lastTop.current = el.scrollTop;
+    } else if (reading.current) atBottom.current = false;
   };
+  const read = () => (reading.current = true);
   return (
     <div className="relative h-full">
-      <ul ref={ref} onScroll={onScroll} className="h-full space-y-1 overflow-y-auto p-3 text-xs">
+      <ul ref={ref} onScroll={onScroll} onWheel={read} onPointerDown={read} className="h-full space-y-1 overflow-y-auto px-3 pb-3 text-[0.8rem] leading-snug">
         {log.map((l) => (
-          <motion.li key={l.seq} initial={{ opacity: 0, x: 10 }} animate={{ opacity: 1, x: 0 }} className={`rounded px-2 py-1 ${l.playerId === youId ? 'bg-sky-500/10 text-sky-200' : l.playerId ? 'bg-rose-500/10 text-rose-200' : 'bg-white/5 text-amber-200'}`}>
-            <span className="mr-1">{LOG_ICON[l.type] ?? '•'}</span>
-            {l.message}
+          <motion.li key={l.seq} initial={{ opacity: 0, x: 10 }} animate={{ opacity: 1, x: 0 }} className={
+              l.type === 'turn'
+                ? `flex items-center gap-2 pb-0.5 pt-2 font-display text-[0.72rem] font-bold ${l.playerId === youId ? 'text-ally' : 'text-[#ff9b90]'}`
+                : `flex gap-2 rounded-md border-l-2 bg-white/[0.035] px-2 py-1 ${l.playerId === youId ? 'border-ally/70' : l.playerId ? 'border-foe/70' : 'border-gold/70 text-gold'}`
+            }
+          >
+            <LogIcon type={l.type} />
+            <span className="min-w-0">{l.message}</span>
+            {l.type === 'turn' && <span className="h-px flex-1 bg-current opacity-25" />}
           </motion.li>
         ))}
       </ul>
@@ -306,25 +306,25 @@ export function GameLog({ log, youId }: { log: LogEntry[]; youId: string }) {
         <button
           type="button"
           onClick={() => toBottom()}
-          className="absolute bottom-2 left-1/2 -translate-x-1/2 rounded-full bg-amber-400 px-3 py-1 text-[11px] font-bold text-neutral-950 shadow-lg hover:bg-amber-300"
+          className="absolute bottom-2 left-1/2 -translate-x-1/2 rounded-full bg-gold px-3 py-1 text-xs font-bold text-[#2a1a05] shadow-lg hover:brightness-110"
         >
-          ↓ {unread} new
+          {unread} new
         </button>
       )}
     </div>
   );
 }
 
-/** Lands grouped by color: one chip per color with untapped/total. Clicking a chip taps one untapped land of that color. */
+/** Lands grouped by color: a painted strip per color with one gem per land (lit = untapped). Clicking it taps one land. */
 export function LandsPanel({ lands, lookup, onTap }: { lands: CardInstance[]; lookup: Record<string, Card>; onTap?: (land: CardInstance) => void }) {
   const groups = new Map<Color, CardInstance[]>();
   for (const l of lands) {
     const c = lookup[l.code]?.produces;
     if (c) groups.set(c, [...(groups.get(c) ?? []), l]);
   }
-  if (!groups.size) return <p className="text-xs text-neutral-700">No lands</p>;
+  if (!groups.size) return <p className="rounded-md px-2 py-1.5 text-[0.8rem] text-mist/60 ring-1 ring-white/10">No lands yet</p>;
   return (
-    <div className="flex flex-wrap gap-1.5">
+    <div className="flex flex-col gap-1.5">
       {[...groups.entries()].map(([color, list]) => {
         const untapped = list.filter((l) => !l.tapped);
         const card = lookup[list[0].code];
@@ -333,16 +333,25 @@ export function LandsPanel({ lands, lookup, onTap }: { lands: CardInstance[]; lo
           <motion.button
             key={color}
             layout
+            initial={{ opacity: 0, x: -20 }}
+            animate={{ opacity: 1, x: 0 }}
             type="button"
             disabled={!canTap}
             onClick={() => canTap && onTap!(untapped[0])}
-            title={`${card.name}: ${untapped.length} untapped of ${list.length}${canTap ? ' — click to tap one for mana' : ''}`}
-            className={`flex items-center gap-1 rounded-lg border-2 bg-neutral-900 px-1.5 py-1 text-xs transition ${canTap ? 'cursor-pointer border-amber-100/80 shadow-[0_0_10px_rgb(253_230_138/0.35)] hover:bg-neutral-800' : 'cursor-default border-black'}`}
+            title={`${card.name}: ${untapped.length} untapped of ${list.length}${canTap ? '. Click to tap one for mana' : ''}`}
+            className={`relative flex min-h-[2.3rem] items-center gap-1.5 overflow-hidden rounded-md px-1.5 py-1 text-left ${canTap ? 'shadow-[0_0_0_1px_#05070e,0_0_0_2px_#ecc877] hover:brightness-125' : 'cursor-default shadow-[0_0_0_1px_#05070e,0_0_0_2px_rgb(120_110_90/0.5)]'} transition`}
+            style={{ background: COLOR_META[color].body }}
           >
-            <span className="text-base leading-none">{card.art}</span>
-            <ManaPip color={color} />
-            <span className="font-bold tabular-nums text-neutral-200">{untapped.length}</span>
-            <span className="text-neutral-500">/{list.length}</span>
+            <img src={cardThumb(card.code)} alt="" className="absolute inset-0 h-full w-full object-cover object-[50%_45%] opacity-70" onError={(e) => (e.currentTarget.style.display = 'none')} />
+            <span className="absolute inset-0 bg-gradient-to-r from-black/45 via-black/25 to-black/75" />
+            <span className="relative flex min-w-0 flex-1 flex-wrap items-center gap-[3px]">
+              {list.map((l, i) => (
+                <motion.span key={l.iid} layout initial={{ scale: 0 }} animate={{ scale: 1 }} className={i < untapped.length ? 'drop-shadow-[0_0_5px_rgb(255_240_190/0.7)]' : 'brightness-[0.4] saturate-50'}>
+                  <ManaPip color={color} s="sm" />
+                </motion.span>
+              ))}
+            </span>
+            <span className="relative font-display text-[0.95rem] font-black tabular-nums text-white [text-shadow:0_1px_3px_#000]">{untapped.length}</span>
           </motion.button>
         );
       })}

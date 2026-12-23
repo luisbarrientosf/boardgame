@@ -46,12 +46,12 @@ export const stepCost = (map: TerrainMap, s: Sq, home?: Terrain) => {
   return t === home ? 1 : TERRAIN_COST[t];
 };
 
-export const TERRAIN_META: Record<Terrain, { label: string; icon: string; /** 2D tile classes (dark / light checker) */ tile: [string, string]; /** 3D tile colors */ hex: [string, string] }> = {
-  plains: { label: 'Plains', icon: '🌾', tile: ['bg-neutral-900/40', 'bg-neutral-800/40'], hex: ['#1b1d1a', '#232620'] },
-  forest: { label: 'Forest', icon: '🌲', tile: ['bg-emerald-950/80', 'bg-emerald-900/50'], hex: ['#0f2a19', '#14341f'] },
-  sand: { label: 'Sand', icon: '🏜️', tile: ['bg-amber-900/45', 'bg-amber-800/40'], hex: ['#4a3518', '#56401e'] },
-  river: { label: 'River', icon: '🌊', tile: ['bg-sky-900/70', 'bg-sky-800/55'], hex: ['#123a5c', '#164468'] },
-  mountain: { label: 'Mountain', icon: '⛰️', tile: ['bg-stone-700/70', 'bg-stone-600/60'], hex: ['#47423d', '#524c46'] },
+export const TERRAIN_META: Record<Terrain, { label: string }> = {
+  plains: { label: 'Plains' },
+  forest: { label: 'Forest' },
+  sand: { label: 'Sand' },
+  river: { label: 'River' },
+  mountain: { label: 'Mountain' },
 };
 
 export const PERK_LABEL: Record<TerrainPerk, string> = { attack: '+1d4 attack', guard: '−2 damage taken', range: '+1 range' };
@@ -121,12 +121,12 @@ export function reachText(u: { range: number; attackShape?: 'line' | 'diagonal';
   return `${max === 1 ? 'Melee' : 'Ranged'}: ${dist}, ${shape}${min > 1 ? ', not adjacent' : ''}`;
 }
 
-/** Short badge: 🏹3, 🏹3╋ (lines), 🏹2✕ (diagonals), 🏹2-3 (min range). Melee without a special shape: empty. */
+/** Short badge: 3, 3╋ (lines), 2✕ (diagonals), 2-3 (min range). Melee without a special shape: empty. */
 export function reachBadge(u: { range: number; attackShape?: 'line' | 'diagonal'; minRange?: number }, bonus = 0): string {
   const max = u.range + bonus;
   const shape = u.attackShape === 'line' ? '╋' : u.attackShape === 'diagonal' ? '✕' : '';
-  if (max <= 1) return shape ? `🗡${shape}` : '';
-  return `🏹${(u.minRange ?? 1) > 1 ? `${u.minRange}-` : ''}${max}${shape}`;
+  if (max <= 1) return shape;
+  return `${(u.minRange ?? 1) > 1 ? `${u.minRange}-` : ''}${max}${shape}`;
 }
 
 /** Squares a spell from your hand can target right now (mirror of the engine). */

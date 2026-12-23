@@ -34,12 +34,12 @@ export function LoginPage() {
       <form onSubmit={submit} className="space-y-4">
         <Field label="Email" type="email" autoComplete="email" required value={email} onChange={(e) => setEmail(e.target.value)} />
         <PasswordField label="Password" autoComplete="current-password" required value={password} onChange={(e) => setPassword(e.target.value)} />
-        {error && <p className="text-sm text-red-400">{error}</p>}
+        {error && <p className="text-sm text-foe">{error}</p>}
         <Button className="w-full" disabled={busy}>{busy ? 'Logging in…' : 'Log in'}</Button>
       </form>
       <div className="mt-6 flex justify-between text-sm">
-        <Link to="/forgot-password" className="text-slate-400 hover:text-amber-300">Forgot password?</Link>
-        <Link to="/register" className="font-medium text-amber-300 hover:text-amber-200">Create account</Link>
+        <Link to="/forgot-password" className="text-mist hover:text-gold">Forgot password?</Link>
+        <Link to="/register" className="font-bold text-gold hover:text-[#fff0c0]">Create account</Link>
       </div>
     </AuthShell>
   );

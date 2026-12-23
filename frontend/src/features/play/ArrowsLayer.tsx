@@ -10,7 +10,9 @@ export interface ArrowSpec {
 
 interface Drawn {
   key: string;
-  d: string;
+  body: string;
+  head: string;
+  spine: string;
   color: string;
 }
 
@@ -28,14 +30,44 @@ if (typeof window !== 'undefined')
 
 const center = (r: DOMRect) => ({ x: r.left + r.width / 2, y: r.top + r.height / 2 });
 
-/** Quadratic curve bending to the side, like a thrown arc. */
-function curve(a: { x: number; y: number }, b: { x: number; y: number }): string {
-  const mx = (a.x + b.x) / 2;
-  const my = (a.y + b.y) / 2;
+type Point = { x: number; y: number };
+
+/** Curved, tapered arrow (thin at the source, wide at the head), like a thrown arc. Returns its body, head and spine. */
+function arrowShape(a: Point, b: Point): { body: string; head: string; spine: string } {
   const dx = b.x - a.x;
   const dy = b.y - a.y;
-  const bend = 0.28;
-  return `M ${a.x} ${a.y} Q ${mx - dy * bend} ${my + dx * bend} ${b.x} ${b.y}`;
+  const len = Math.hypot(dx, dy) || 1;
+  const bend = 0.22;
+  const c = { x: (a.x + b.x) / 2 - dy * bend, y: (a.y + b.y) / 2 + dx * bend };
+  const at = (t: number): Point => ({ x: (1 - t) ** 2 * a.x + 2 * (1 - t) * t * c.x + t * t * b.x, y: (1 - t) ** 2 * a.y + 2 * (1 - t) * t * c.y + t * t * b.y });
+  const normal = (t: number): Point => {
+    const tx = 2 * (1 - t) * (c.x - a.x) + 2 * t * (b.x - c.x);
+    const ty = 2 * (1 - t) * (c.y - a.y) + 2 * t * (b.y - c.y);
+    const l = Math.hypot(tx, ty) || 1;
+    return { x: -ty / l, y: tx / l };
+  };
+  const headLen = Math.min(26, len * 0.4);
+  const end = Math.max(0.2, 1 - headLen / (len * 1.05));
+  const STEPS = 18;
+  const left: string[] = [];
+  const right: string[] = [];
+  for (let i = 0; i <= STEPS; i++) {
+    const t = (i / STEPS) * end;
+    const p = at(t);
+    const n = normal(t);
+    const w = 2 + (i / STEPS) * 5;
+    left.push(`${(p.x + n.x * w).toFixed(1)} ${(p.y + n.y * w).toFixed(1)}`);
+    right.unshift(`${(p.x - n.x * w).toFixed(1)} ${(p.y - n.y * w).toFixed(1)}`);
+  }
+  const base = at(end);
+  const n = normal(end);
+  const back = at(Math.max(0, end - 7 / len));
+  const w = Math.min(16, 6 + headLen * 0.4);
+  return {
+    body: `M ${left.join(' L ')} L ${right.join(' L ')} Z`,
+    head: `M ${b.x} ${b.y} L ${back.x + n.x * w} ${back.y + n.y * w} L ${base.x} ${base.y} L ${back.x - n.x * w} ${back.y - n.y * w} Z`,
+    spine: `M ${a.x} ${a.y} Q ${c.x} ${c.y} ${b.x} ${b.y}`,
+  };
 }
 
 /**
@@ -54,7 +86,7 @@ export function ArrowsLayer({ arrows, revision }: { arrows: ArrowSpec[]; revisio
       const toRect = a.to === 'pointer' ? null : document.querySelector(a.to)?.getBoundingClientRect();
       if (!from || (a.to !== 'pointer' && !toRect)) continue;
       const to = toRect ? center(toRect) : lastPointer;
-      next.push({ key: `${a.from}>${a.to}`, d: curve(center(from), to), color: a.color });
+      next.push({ key: `${a.from}>${a.to}`, ...arrowShape(center(from), to), color: a.color });
     }
     setDrawn(next);
   };
@@ -91,17 +123,12 @@ export function ArrowsLayer({ arrows, revision }: { arrows: ArrowSpec[]; revisio
   if (!drawn.length) return null;
   return (
     <svg className="pointer-events-none fixed inset-0 z-30 h-full w-full" aria-hidden>
-      <defs>
-        {[...new Set(drawn.map((d) => d.color))].map((c) => (
-          <marker key={c} id={`head-${c.replace('#', '')}`} viewBox="0 0 10 10" refX="7" refY="5" markerWidth="5" markerHeight="5" orient="auto-start-reverse">
-            <path d="M 0 0 L 10 5 L 0 10 z" fill={c} />
-          </marker>
-        ))}
-      </defs>
       {drawn.map((a) => (
-        <g key={a.key}>
-          <path d={a.d} fill="none" stroke="black" strokeOpacity={0.55} strokeWidth={9} strokeLinecap="round" />
-          <path d={a.d} fill="none" stroke={a.color} strokeWidth={4.5} strokeLinecap="round" className="arrow-dash" markerEnd={`url(#head-${a.color.replace('#', '')})`} />
+        <g key={a.key} strokeLinejoin="round">
+          <path d={`${a.body} ${a.head}`} fill={a.color} stroke={a.color} strokeWidth={9} opacity={0.28} />
+          <path d={`${a.body} ${a.head}`} fill={a.color} stroke="#0a0d18" strokeWidth={3} paintOrder="stroke" />
+          {/* Light running along the arrow */}
+          <path d={a.spine} fill="none" stroke="#fff" strokeOpacity={0.75} strokeWidth={2.5} strokeLinecap="round" className="arrow-dash" />
         </g>
       ))}
     </svg>

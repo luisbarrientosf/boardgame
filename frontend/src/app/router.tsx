@@ -1,4 +1,4 @@
-import { createBrowserRouter, Navigate } from 'react-router';
+import { createBrowserRouter, Navigate, type RouteObject } from 'react-router';
 import { ForgotPasswordPage } from '../features/auth/ForgotPasswordPage';
 import { LoginPage } from '../features/auth/LoginPage';
 import { RegisterPage } from '../features/auth/RegisterPage';
@@ -10,9 +10,23 @@ import { GamePage } from '../features/play/GamePage';
 import { LobbyPage } from '../features/play/LobbyPage';
 import { PackOpeningPage } from '../features/store/PackOpeningPage';
 import { StorePage } from '../features/store/StorePage';
+import { Button } from '../shared/ui/primitives';
 import { AppLayout, GuestOnly, RequireAuth } from './AppLayout';
 
-export const router = createBrowserRouter([
+/** Last resort when a screen crashes: keep the player in the game's world and offer a way back. */
+function CrashScreen() {
+  return (
+    <div className="grid min-h-dvh place-items-center px-4 text-center">
+      <div>
+        <h1 className="text-metal font-display text-4xl font-extrabold">This screen broke</h1>
+        <p className="mb-6 mt-2 text-mist">Your cards and matches are safe. Go back to the lobby and try again.</p>
+        <Button onClick={() => window.location.assign('/')}>Back to the lobby</Button>
+      </div>
+    </div>
+  );
+}
+
+const routes: RouteObject[] = [
   {
     element: <GuestOnly />,
     children: [
@@ -41,4 +55,6 @@ export const router = createBrowserRouter([
     ],
   },
   { path: '*', element: <Navigate to="/" replace /> },
-]);
+];
+
+export const router = createBrowserRouter([{ errorElement: <CrashScreen />, children: routes }]);

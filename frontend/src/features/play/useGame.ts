@@ -1,7 +1,8 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState, type RefObject } from 'react';
 import { getSocket } from '../../shared/api/socket';
 import type { GameAction, GameView, Room, Square } from '../../shared/api/types';
 import { toast } from '../../shared/ui/toast';
+import { FLIGHT_MS, type BattleFxHandle } from './fx/BattleFx';
 
 /** Subscribes to a room over Socket.IO and exposes the redacted game view + an action sender. */
 export function useGame(code: string) {
@@ -106,7 +107,7 @@ export const DICE_SUSPENSE_MS = 1250;
  * Plays incoming game states in order. When a state brings a new attack roll, the board keeps
  * showing the previous state for DICE_SUSPENSE_MS (the dice are rolling), then applies it.
  */
-export function useDelayedGame(live: GameView | null) {
+export function useDelayedGame(live: GameView | null, fx?: RefObject<BattleFxHandle | null>) {
   const [shown, setShown] = useState<GameView | null>(live);
   const [lagging, setLagging] = useState(false);
   const queue = useRef<GameView[]>([]);
@@ -118,21 +119,26 @@ export function useDelayedGame(live: GameView | null) {
     const next = queue.current.shift();
     if (!next) return setLagging(false);
     const prev = current.current;
-    const newAttack = !!prev && !!next.lastRoll && (next.lastRoll.kind === 'attack' || next.lastRoll.kind === 'spell') && next.lastRoll.rolls.length > 0 && next.lastRoll.seq !== prev.lastRoll?.seq;
-    if (!newAttack) {
+    const show = () => {
       current.current = next;
       setShown(next);
-      return pump();
-    }
+      // After the paint, so new pieces are already measurable
+      if (prev && prev.id === next.id) requestAnimationFrame(() => fx?.current?.applied(prev, next));
+      pump();
+    };
+    const roll = next.lastRoll;
+    const strikes = !!prev && prev.id === next.id && !!roll && roll.seq !== prev.lastRoll?.seq && (roll.kind === 'attack' || roll.kind === 'spell');
+    if (!strikes) return show();
+    // Dice need time to land; flat damage only waits for the swing or the projectile
+    const wait = roll.rolls.length ? DICE_SUSPENSE_MS : FLIGHT_MS;
     busy.current = true;
     setLagging(true);
+    fx?.current?.strike(prev, next, wait);
     setTimeout(() => {
       busy.current = false;
-      current.current = next;
-      setShown(next);
-      pump();
-    }, DICE_SUSPENSE_MS);
-  }, []);
+      show();
+    }, wait);
+  }, [fx]);
 
   useEffect(() => {
     if (!live) return;

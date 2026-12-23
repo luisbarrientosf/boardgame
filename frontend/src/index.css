@@ -1,12 +1,27 @@
 @import 'tailwindcss';
+@import '@fontsource-variable/cinzel/index.css';
+@import '@fontsource/alegreya/400.css';
+@import '@fontsource/alegreya/400-italic.css';
+@import '@fontsource/alegreya/700.css';
+@import '@fontsource/alegreya-sans/400.css';
+@import '@fontsource/alegreya-sans/500.css';
+@import '@fontsource/alegreya-sans/700.css';
+@import '@fontsource/alegreya-sans/800.css';
 
+/* Art direction: docs/art-direction.md — ink-blue night, aged gold metal, one glow color per realm. */
 @theme {
-  --font-display: 'Cinzel', serif;
-  --font-sans: 'Inter', system-ui, sans-serif;
-  --color-night: #070a12;
-  --color-panel: #0f1422;
-  --color-edge: #1e2638;
-  --color-gold: #f5c451;
+  --font-display: 'Cinzel Variable', 'Cinzel', serif;
+  --font-sans: 'Alegreya Sans', system-ui, sans-serif;
+  --font-book: 'Alegreya', Georgia, serif;
+  --color-night: #070912;
+  --color-panel: #0d1120;
+  --color-edge: #2b3045;
+  --color-gold: #ecc877;
+  --color-gold-deep: #9c7433;
+  --color-parchment: #ece3d0;
+  --color-mist: #a3abc0;
+  --color-ally: #59c7ff;
+  --color-foe: #ff5d55;
 }
 
 @layer base {
@@ -15,18 +30,32 @@
   #root {
     min-height: 100%;
   }
+  html {
+    font-size: 17px;
+    scrollbar-color: #5b4a2a transparent;
+    scrollbar-width: thin;
+  }
   body {
-    background:
-      radial-gradient(ellipse at 20% -10%, rgb(124 58 237 / 0.18), transparent 50%),
-      radial-gradient(ellipse at 90% 110%, rgb(245 158 11 / 0.12), transparent 45%),
-      var(--color-night);
-    background-attachment: fixed;
+    background: var(--color-night);
+    color: var(--color-parchment);
+  }
+  h1,
+  h2,
+  h3 {
+    text-wrap: balance;
   }
   button {
     cursor: pointer;
   }
   button:disabled {
     cursor: not-allowed;
+  }
+  :focus-visible {
+    outline: 2px solid var(--color-gold);
+    outline-offset: 3px;
+  }
+  ::selection {
+    background: rgb(236 200 119 / 0.35);
   }
 }
 
@@ -40,7 +69,105 @@
   backface-visibility: hidden;
 }
 
-/* ---------- card effects (transform/opacity only => GPU composited) ---------- */
+/* ---------- metal, panels and buttons ---------- */
+
+/* Engraved gold lettering */
+@utility text-metal {
+  background: linear-gradient(180deg, #fff6d8 8%, #ecc877 42%, #a87a34 58%, #f3d99a 92%);
+  background-clip: text;
+  -webkit-background-clip: text;
+  color: transparent;
+  filter: drop-shadow(0 1px 0 rgb(0 0 0 / 0.7)) drop-shadow(0 3px 10px rgb(0 0 0 / 0.6));
+}
+
+/* Lacquered panel with a double gold line and corner studs (border-image, 9-slice) */
+@utility panel-ornate {
+  border: 14px solid transparent;
+  border-image: url('/ui/frame.svg') 28 fill / 14px / 0 stretch;
+  filter: drop-shadow(0 24px 30px rgb(0 0 0 / 0.55));
+}
+@utility panel-inset {
+  background: linear-gradient(180deg, rgb(4 6 13 / 0.75), rgb(10 13 25 / 0.6));
+  box-shadow: inset 0 0 0 1px rgb(236 200 119 / 0.16), inset 0 2px 10px rgb(0 0 0 / 0.6);
+}
+
+.btn {
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+  transition: transform 0.15s ease, filter 0.2s ease;
+}
+.btn::after {
+  content: '';
+  position: absolute;
+  inset: 0 auto 0 0;
+  z-index: -1;
+  width: 45%;
+  background: linear-gradient(90deg, transparent, rgb(255 255 255 / 0.5), transparent);
+  transform: translateX(-180%) skewX(-20deg);
+}
+.btn:not(:disabled):hover {
+  filter: brightness(1.1) saturate(1.08);
+  transform: translateY(-1px);
+}
+.btn:not(:disabled):hover::after {
+  transform: translateX(330%) skewX(-20deg);
+  transition: transform 0.65s ease;
+}
+.btn:not(:disabled):active {
+  transform: translateY(1px) scale(0.985);
+}
+.btn-gold {
+  color: #2a1a05;
+  background: linear-gradient(180deg, #fdeebd, #e6bb62 45%, #bd8532 55%, #dcae58);
+  box-shadow: 0 0 0 1px #3b270b, 0 0 0 2px #e9c987, 0 0 0 3px #2a1a05, inset 0 1px 0 rgb(255 255 255 / 0.75), 0 8px 18px -6px rgb(0 0 0 / 0.9);
+  text-shadow: 0 1px 0 rgb(255 255 255 / 0.35);
+}
+.btn-ghost {
+  color: var(--color-parchment);
+  background: linear-gradient(180deg, rgb(43 51 80 / 0.85), rgb(18 23 41 / 0.9));
+  box-shadow: 0 0 0 1px #05070e, 0 0 0 2px rgb(156 116 51 / 0.75), inset 0 1px 0 rgb(255 255 255 / 0.13), 0 6px 14px -6px rgb(0 0 0 / 0.9);
+}
+.btn-ghost::after {
+  background: linear-gradient(90deg, transparent, rgb(255 255 255 / 0.16), transparent);
+}
+.btn-danger {
+  color: #ffe9e2;
+  background: linear-gradient(180deg, #e8644a, #b02a1f 48%, #861813 55%, #ad2c20);
+  box-shadow: 0 0 0 1px #2a0704, 0 0 0 2px #e79a78, 0 0 0 3px #2a0704, inset 0 1px 0 rgb(255 255 255 / 0.4), 0 8px 18px -6px rgb(0 0 0 / 0.9);
+}
+.btn-success {
+  color: #f0fff0;
+  background: linear-gradient(180deg, #6fd38a, #2f9159 48%, #1d6b40 55%, #2f8f58);
+  box-shadow: 0 0 0 1px #05210f, 0 0 0 2px #b9e6a8, 0 0 0 3px #05210f, inset 0 1px 0 rgb(255 255 255 / 0.45), 0 8px 18px -6px rgb(0 0 0 / 0.9);
+}
+
+/* Thin gold rule with a diamond in the middle, for section titles */
+.rule-gold {
+  height: 9px;
+  background:
+    linear-gradient(90deg, transparent, rgb(236 200 119 / 0.65) 30%, rgb(236 200 119 / 0.65) 70%, transparent) center / 100% 1px no-repeat;
+  position: relative;
+}
+.rule-gold::after {
+  content: '';
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 7px;
+  height: 7px;
+  background: var(--color-gold);
+  transform: translate(-50%, -50%) rotate(45deg);
+  box-shadow: 0 0 0 3px var(--color-night), 0 0 10px rgb(236 200 119 / 0.8);
+}
+.rule-left {
+  background: linear-gradient(90deg, rgb(236 200 119 / 0.7), transparent) center / 100% 1px no-repeat;
+}
+.rule-left::after {
+  left: 4px;
+}
+
+/* ---------- cards ---------- */
 @keyframes sweep {
   0%, 55% {
     transform: translateX(-160%) skewX(-18deg);
@@ -62,37 +189,75 @@
     stroke-dashoffset: -24;
   }
 }
+@keyframes drift {
+  to {
+    transform: translate3d(var(--dx, 20px), -110vh, 0);
+    opacity: 0;
+  }
+}
+@keyframes float-y {
+  0%, 100% {
+    transform: translateY(0);
+  }
+  50% {
+    transform: translateY(-10px);
+  }
+}
+@keyframes spin-slow {
+  to {
+    transform: rotate(360deg);
+  }
+}
 
-/* Shine sweep for rare (gold) and mythic (holographic) cards */
-.shine-rare::after,
-.shine-mythic::after {
+/* A printed card. Every measure inside is in cqw (1% of the card's width), so one layout serves all sizes. */
+.card-face {
+  container-type: inline-size;
+  border-radius: 4.6% / 3.3%;
+}
+.card-metal {
+  background: linear-gradient(150deg, var(--m1), var(--m2) 22%, var(--m3) 48%, var(--m2) 70%, var(--m1) 88%, var(--m2));
+}
+.card-metal-mythic {
+  background: conic-gradient(from 210deg, #ffb36b, #ff6f91, #b98cff, #6fc7ff, #8ff0c0, #ffe08a, #ffb36b);
+}
+.card-plate {
+  background: linear-gradient(180deg, color-mix(in srgb, var(--m3) 62%, #05060b), color-mix(in srgb, var(--m3) 22%, #05060b));
+  box-shadow: inset 0 0 0 0.45cqw color-mix(in srgb, var(--m2) 85%, transparent), inset 0 1.1cqw 1.6cqw rgb(255 255 255 / 0.1), 0 0.8cqw 1.6cqw rgb(0 0 0 / 0.6);
+}
+
+/* Foil layers. In TiltGlare they follow the pointer through --px / --py (0..1); otherwise they rest. */
+.holo {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  border-radius: inherit;
+  mix-blend-mode: color-dodge;
+  opacity: calc(0.07 + var(--holo, 0) * 0.33);
+}
+.holo-rare {
+  background: linear-gradient(112deg, transparent 8%, rgb(255 205 100 / 0.5) 18%, transparent 27%, rgb(255 238 180 / 0.65) 42%, transparent 52%, rgb(255 205 100 / 0.5) 66%, transparent 76%, rgb(255 238 180 / 0.5) 90%)
+    calc(var(--px, 0.3) * 100%) 0 / 260% 100% no-repeat;
+}
+.holo-mythic {
+  background: linear-gradient(118deg, #ff5a82, #ffd25a 12%, #5af0aa 24%, #50aaff 36%, #be6eff 48%, #ff5a82 60%, #ffd25a 72%, #5af0aa 84%, #50aaff)
+    calc(var(--px, 0.3) * 100%) calc(var(--py, 0.3) * 100%) / 300% 300% no-repeat;
+}
+
+/* Light sweep on rare and mythic cards (transform only) */
+.sheen {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  border-radius: inherit;
+  pointer-events: none;
+}
+.sheen::after {
   content: '';
   position: absolute;
   inset: -10% auto -10% 0;
-  width: 45%;
-  pointer-events: none;
-  animation: sweep 3.6s ease-in-out infinite;
-  will-change: transform;
-}
-.shine-rare::after {
-  background: linear-gradient(90deg, transparent, rgb(253 224 71 / 0.28), rgb(255 255 255 / 0.35), transparent);
-}
-.shine-mythic::after {
-  background: linear-gradient(90deg, transparent, rgb(244 114 182 / 0.3), rgb(250 204 21 / 0.35), rgb(56 189 248 / 0.3), transparent);
-  animation-duration: 2.6s;
-}
-/* Kept for the store pack art */
-.foil {
-  position: relative;
-}
-.foil::after {
-  content: '';
-  position: absolute;
-  inset: 0 auto 0 0;
-  width: 40%;
-  background: linear-gradient(90deg, transparent, rgb(255 255 255 / 0.35), transparent);
-  animation: sweep 3s ease-in-out infinite;
-  pointer-events: none;
+  width: 38%;
+  background: linear-gradient(90deg, transparent, rgb(255 246 214 / 0.34), transparent);
+  animation: sweep 5s ease-in-out infinite;
 }
 
 /* Outer glows live on a pseudo element so only its opacity animates */
@@ -102,19 +267,31 @@
   content: '';
   position: absolute;
   inset: 0;
-  border-radius: 0.6rem;
+  border-radius: 4.6% / 3.3%;
   pointer-events: none;
 }
 .glow-playable::before {
-  box-shadow: 0 0 0 2px rgb(255 247 220 / 0.95), 0 0 18px 3px rgb(253 230 138 / 0.6);
+  box-shadow: 0 0 0 2px rgb(150 226 255 / 0.95), 0 0 20px 4px rgb(80 190 255 / 0.65);
   animation: pulse-glow 1.6s ease-in-out infinite;
 }
 .glow-rare::before {
-  box-shadow: 0 0 16px 1px rgb(250 204 21 / 0.45);
+  box-shadow: 0 0 22px 2px rgb(255 205 95 / 0.55);
 }
 .glow-mythic::before {
-  box-shadow: 0 0 20px 3px rgb(249 115 22 / 0.55);
+  box-shadow: 0 0 28px 5px rgb(255 122 70 / 0.65);
   animation: pulse-glow 2.4s ease-in-out infinite;
+}
+.foil {
+  position: relative;
+}
+.foil::after {
+  content: '';
+  position: absolute;
+  inset: 0 auto 0 0;
+  width: 40%;
+  background: linear-gradient(90deg, transparent, rgb(255 255 255 / 0.35), transparent);
+  animation: sweep 3.4s ease-in-out infinite;
+  pointer-events: none;
 }
 
 .arrow-dash {
@@ -123,12 +300,49 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .shine-rare::after,
-  .shine-mythic::after,
+  .sheen::after,
   .foil::after,
   .glow-playable::before,
   .glow-mythic::before,
-  .arrow-dash {
+  .arrow-dash,
+  .ember {
     animation: none;
   }
+}
+
+/* ---------- battlefield ---------- */
+/* Unit that can still act: a breathing light behind the token (opacity only) */
+.token-ready {
+  box-shadow: 0 0 0 2px rgb(255 240 190 / 0.9), 0 0 20px 6px rgb(255 200 90 / 0.75);
+  animation: pulse-glow 1.5s ease-in-out infinite;
+}
+/* Square highlights */
+.cell-ally {
+  background: radial-gradient(circle, rgb(90 230 160 / 0.1), rgb(70 220 150 / 0.42));
+  box-shadow: inset 0 0 0 1.5px rgb(150 255 200 / 0.6);
+}
+.cell-ally-over {
+  background: radial-gradient(circle, rgb(170 255 210 / 0.55), rgb(60 230 150 / 0.6));
+  box-shadow: inset 0 0 0 3px rgb(215 255 230 / 0.95), 0 0 18px rgb(80 240 160 / 0.8);
+}
+.cell-foe {
+  background: radial-gradient(circle, rgb(255 80 60 / 0.16), rgb(255 60 44 / 0.5));
+  box-shadow: inset 0 0 0 1.5px rgb(255 160 140 / 0.75);
+}
+.cell-foe-over {
+  background: radial-gradient(circle, rgb(255 190 170 / 0.55), rgb(255 60 44 / 0.68));
+  box-shadow: inset 0 0 0 3px rgb(255 228 218 / 0.95), 0 0 18px rgb(255 80 60 / 0.8);
+}
+.cell-range {
+  background: rgb(255 60 44 / 0.22);
+  box-shadow: inset 0 0 0 1px rgb(255 140 120 / 0.4);
+}
+.cell-held {
+  background: rgb(255 160 60 / 0.3);
+  box-shadow: inset 0 0 0 2px rgb(255 190 110 / 0.9);
+}
+/* Dark wood and gold frame of the board */
+.board-frame {
+  background: linear-gradient(145deg, #4a3417, #1a1209 30%, #2c1f0f 60%, #120c06);
+  box-shadow: 0 0 0 1px #050308, 0 0 0 2.5px #b98a42, 0 0 0 4px #1a1006, 0 26px 60px -10px rgb(0 0 0 / 0.95), inset 0 0 0 1px rgb(255 226 160 / 0.35), inset 0 0 0 9px rgb(10 7 4 / 0.35);
 }

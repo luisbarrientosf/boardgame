@@ -36,11 +36,11 @@ export function RegisterPage() {
         <Field label="Email" type="email" autoComplete="email" required value={form.email} onChange={update('email')} />
         <Field label="Username" autoComplete="username" required pattern="[A-Za-z0-9_]{3,24}" title="3-24 letters, numbers or underscores" value={form.username} onChange={update('username')} />
         <PasswordField label="Password" autoComplete="new-password" required minLength={8} placeholder="8+ characters, a letter and a number" value={form.password} onChange={update('password')} />
-        {error && <p className="text-sm text-red-400">{error}</p>}
+        {error && <p className="text-sm text-foe">{error}</p>}
         <Button className="w-full" disabled={busy}>{busy ? 'Creating…' : 'Create account'}</Button>
       </form>
-      <p className="mt-6 text-center text-sm text-slate-400">
-        Already have an account? <Link to="/login" className="font-medium text-amber-300 hover:text-amber-200">Log in</Link>
+      <p className="mt-6 text-center text-sm text-mist">
+        Already have an account? <Link to="/login" className="font-bold text-gold hover:text-[#fff0c0]">Log in</Link>
       </p>
     </AuthShell>
   );

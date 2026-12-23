@@ -1,28 +1,14 @@
+import { playSfx } from '../../shared/audio/sfx';
 import { AnimatePresence, motion } from 'motion/react';
 import { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router';
 import { api } from '../../shared/api/http';
 import type { Pack, PackType } from '../../shared/api/types';
 import { useWallet } from '../../shared/store/wallet';
-import { Button, PageTitle, Spinner } from '../../shared/ui/primitives';
+import { Button, CoinIcon, PageTitle, SectionTitle, Spinner } from '../../shared/ui/primitives';
+import { TiltGlare } from '../../shared/ui/TiltGlare';
 import { toast } from '../../shared/ui/toast';
-
-const PACK_STYLE: Record<string, { gradient: string; icon: string }> = {
-  'genesis-booster': { gradient: 'from-violet-600 via-indigo-700 to-sky-700', icon: '✦' },
-  'genesis-vault': { gradient: 'from-amber-400 via-orange-600 to-rose-700', icon: '♛' },
-};
-
-export function PackArt({ type, className = '' }: { type: string; className?: string }) {
-  const style = PACK_STYLE[type] ?? PACK_STYLE['genesis-booster'];
-  return (
-    <div className={`foil relative grid place-items-center overflow-hidden rounded-xl bg-gradient-to-br shadow-2xl ring-2 ring-white/20 ${style.gradient} ${className}`}>
-      <div className="text-center">
-        <div className="font-display text-5xl text-white/90 drop-shadow-lg">{style.icon}</div>
-        <div className="mt-2 font-display text-xs tracking-[0.3em] text-white/80">GENESIS</div>
-      </div>
-    </div>
-  );
-}
+import { PackArt, packStyle } from './PackArt';
 
 export function StorePage() {
   const [types, setTypes] = useState<PackType[] | null>(null);
@@ -41,6 +27,7 @@ export function StorePage() {
     try {
       const result = await api.buyPack(type.id);
       setCoins(result.coins);
+      playSfx('coins');
       setPacks((p) => [...p, ...result.packs]);
       toast(`${type.name} added to your packs`, 'success');
     } catch (err) {
@@ -52,48 +39,56 @@ export function StorePage() {
 
   return (
     <>
-      <PageTitle title="Pack Store" subtitle="Win matches to earn coins: 100 per victory, 25 per defeat." />
-      {!types ? (
-        <Spinner />
-      ) : (
-        <div className="grid gap-6 md:grid-cols-2">
-          {types.map((t) => (
-            <motion.div key={t.id} whileHover={{ y: -4 }} className="flex gap-5 rounded-2xl border border-edge bg-panel/80 p-5">
-              <PackArt type={t.id} className="h-44 w-32 shrink-0" />
-              <div className="flex flex-col">
-                <h3 className="font-display text-xl font-semibold">{t.name}</h3>
-                <p className="mt-1 flex-1 text-sm text-slate-400">{t.description}</p>
-                <Button className="mt-4 self-start" disabled={buying === t.id || (coins ?? 0) < t.price} onClick={() => buy(t)}>
-                  Buy for 🪙 {t.price}
-                </Button>
-              </div>
-            </motion.div>
-          ))}
-        </div>
+      <PageTitle title="Store" subtitle="Packs are paid with coins you win in matches: 100 for a victory, 25 for a defeat." />
+
+      {packs.length > 0 && (
+        <section className="mb-12">
+          <SectionTitle className="mb-6">{packs.length === 1 ? 'One pack waiting to be opened' : `${packs.length} packs waiting to be opened`}</SectionTitle>
+          <div className="flex flex-wrap gap-5">
+            <AnimatePresence>
+              {packs.map((p, i) => (
+                <motion.button
+                  key={p.id}
+                  initial={{ opacity: 0, scale: 0.6, y: 30 }}
+                  animate={{ opacity: 1, scale: 1, y: 0 }}
+                  transition={{ type: 'spring', stiffness: 260, damping: 20, delay: Math.min(i, 10) * 0.03 }}
+                  whileHover={{ y: -12, rotate: -2.5, scale: 1.05 }}
+                  onClick={() => navigate(`/store/open/${p.id}`)}
+                  style={{ filter: `drop-shadow(0 0 16px ${packStyle(p.packType).glow}66)` }}
+                  aria-label={`Open ${packStyle(p.packType).label}`}
+                >
+                  <PackArt type={p.packType} className="w-28" />
+                </motion.button>
+              ))}
+            </AnimatePresence>
+          </div>
+        </section>
       )}
 
-      <h2 className="mb-4 mt-10 font-display text-xl text-gold">My unopened packs ({packs.length})</h2>
-      {packs.length === 0 ? (
-        <p className="text-sm text-slate-500">No packs yet. Buy one above!</p>
+      {!types ? (
+        <Spinner label="Opening the shop" />
       ) : (
-        <div className="flex flex-wrap gap-4">
-          <AnimatePresence>
-            {packs.map((p, i) => (
-              <motion.button
-                key={p.id}
-                initial={{ opacity: 0, scale: 0.6, y: 20 }}
-                animate={{ opacity: 1, scale: 1, y: 0 }}
-                transition={{ delay: Math.min(i, 10) * 0.03 }}
-                whileHover={{ y: -8, rotate: -2 }}
-                onClick={() => navigate(`/store/open/${p.id}`)}
-                className="group relative"
-                title="Open pack"
-              >
-                <PackArt type={p.packType} className="h-36 w-26" />
-                <span className="absolute inset-x-0 bottom-2 text-center text-xs font-bold text-white opacity-0 transition group-hover:opacity-100">OPEN</span>
-              </motion.button>
-            ))}
-          </AnimatePresence>
+        <div className="grid gap-x-10 gap-y-14 lg:grid-cols-2">
+          {types.map((t, i) => {
+            const style = packStyle(t.id);
+            const short = (coins ?? 0) < t.price;
+            return (
+              <motion.section key={t.id} initial={{ opacity: 0, y: 30 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.6, delay: i * 0.1, ease: [0.16, 1, 0.3, 1] }} className="relative flex flex-col items-center gap-8 sm:flex-row">
+                <div className="pointer-events-none absolute left-0 top-1/2 h-[26rem] w-[26rem] max-w-full -translate-x-[14%] -translate-y-1/2 rounded-full opacity-45" style={{ background: `radial-gradient(circle, ${style.glow}, transparent 66%)` }} aria-hidden />
+                <TiltGlare className="relative shrink-0 [filter:drop-shadow(0_30px_30px_rgb(0_0_0/0.7))]">
+                  <PackArt type={t.id} className="w-60" />
+                </TiltGlare>
+                <div className="relative max-w-sm text-center sm:text-left">
+                  <h2 className="text-metal font-display text-4xl font-extrabold leading-tight">{t.name}</h2>
+                  <p className="mb-6 mt-3 text-lg leading-snug [text-shadow:0_2px_6px_#000]">{t.description}</p>
+                  <Button size="lg" disabled={buying === t.id || short} onClick={() => buy(t)}>
+                    Buy for {t.price} <CoinIcon className="h-6 w-6" />
+                  </Button>
+                  {short && <p className="mt-4 text-mist">You need {t.price - (coins ?? 0)} more coins.</p>}
+                </div>
+              </motion.section>
+            );
+          })}
         </div>
       )}
     </>

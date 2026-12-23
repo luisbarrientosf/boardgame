@@ -1,13 +1,17 @@
+import { Minus, Plus } from 'lucide-react';
+import { motion } from 'motion/react';
 import { useEffect, useMemo, useState } from 'react';
 import { useNavigate, useParams } from 'react-router';
 import { api } from '../../shared/api/http';
 import type { Card, Deck } from '../../shared/api/types';
 import { useCatalog } from '../../shared/store/catalog';
 import { CardView } from '../../shared/ui/CardView';
-import { ManaCost } from '../../shared/ui/ManaCost';
-import { Button, Panel, Spinner } from '../../shared/ui/primitives';
+import { cardThumb } from '../../shared/ui/art';
+import { openPreview } from '../../shared/ui/CardPreview';
+import { ManaCost, ManaPip } from '../../shared/ui/ManaCost';
+import { Button, inputClass, PageTitle, Panel, Spinner } from '../../shared/ui/primitives';
 import { toast } from '../../shared/ui/toast';
-import { applyFilters, CardFilters, emptyFilters } from '../collection/CardFilters';
+import { applyFilters, CardFilters, CopiesTag, emptyFilters } from '../collection/CardFilters';
 
 const MAX_COPIES = 4;
 
@@ -67,62 +71,93 @@ export function DeckEditorPage() {
     }
   }
 
-  if (!owned) return <Spinner />;
+  if (!owned) return <Spinner label="Laying out your cards" />;
 
   return (
-    <div className="grid gap-6 lg:grid-cols-[1fr_22rem]">
-      <section>
-        <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
-          <h2 className="font-display text-xl text-gold">Your pool</h2>
+    <div className="grid gap-9 lg:grid-cols-[minmax(0,1fr)_24rem]">
+      <section className="min-w-0">
+        <PageTitle title={id ? 'Edit deck' : 'New deck'} subtitle="Click a card to add it. Right click shows it up close." />
+        <div className="mb-8">
           <CardFilters value={filters} onChange={setFilters} />
         </div>
-        <div className="grid grid-cols-[repeat(auto-fill,minmax(8.5rem,1fr))] justify-items-center gap-4">
+        <div className="grid grid-cols-[repeat(auto-fill,minmax(min(10.6rem,40vw),1fr))] justify-items-center gap-x-3 gap-y-9 sm:gap-x-5">
           {applyFilters(pool, filters).map((card) => {
             const inDeck = entries[card.code] ?? 0;
             const full = inDeck >= limit(card);
             return (
               <div key={card.code} className="relative">
-                <CardView card={card} onClick={full ? undefined : () => add(card)} dimmed={full} title={`Add ${card.name}`} />
-                <span className="absolute -right-2 -top-2 rounded-full bg-slate-900 px-2 py-0.5 text-xs font-bold ring-1 ring-edge">
-                  {inDeck}/{card.type === 'land' ? '∞' : limit(card)}
-                </span>
+                <CardView card={card} onClick={full ? undefined : () => add(card)} preview={false} dimmed={full} title={full ? `No more copies of ${card.name}` : `Add ${card.name}`} />
+                <CopiesTag muted={!inDeck}>{card.type === 'land' ? `${inDeck}` : `${inDeck} / ${limit(card)}`}</CopiesTag>
               </div>
             );
           })}
         </div>
       </section>
 
-      <aside className="lg:sticky lg:top-20 lg:self-start">
-        <Panel className="space-y-4">
-          <input value={name} maxLength={40} onChange={(e) => setName(e.target.value)} className="w-full rounded-lg border border-edge bg-night/70 px-3 py-2 font-display text-lg outline-none focus:border-amber-400/60" />
-          <div className="flex justify-between text-sm">
-            <span className={total >= 40 ? 'text-emerald-400' : 'text-amber-400'}>{total} / 40+ cards</span>
-            <span className="text-slate-400">{lands} lands ({total ? Math.round((lands / total) * 100) : 0}%)</span>
+      <aside className="lg:sticky lg:top-24 lg:self-start">
+        <Panel className="px-4 py-4">
+          <input value={name} maxLength={40} aria-label="Deck name" onChange={(e) => setName(e.target.value)} className={`${inputClass} font-display text-lg font-bold`} />
+          <div className="mt-4 flex items-baseline justify-between">
+            <span>
+              <b className={`font-display text-2xl tabular-nums ${total >= 40 ? 'text-gold' : 'text-foe'}`}>{total}</b> <span className="text-mist">of 40 cards</span>
+            </span>
+            <span className="text-mist">
+              {lands} lands ({total ? Math.round((lands / total) * 100) : 0}%)
+            </span>
           </div>
-          <div className="flex h-16 items-end gap-1.5" title="Mana curve (creatures)">
+          {/* Mana curve: how many cards cost 1, 2, 3… */}
+          <div className="mt-3 flex h-20 items-end gap-2" role="img" aria-label={`Mana curve: ${curve.map((n, i) => `${n} cards of cost ${i === 5 ? '6 or more' : i + 1}`).join(', ')}`}>
             {curve.map((n, i) => (
-              <div key={i} className="flex flex-1 flex-col items-center gap-1">
-                <div className="w-full rounded-t bg-gradient-to-t from-violet-600 to-amber-400 transition-[height]" style={{ height: `${(n / maxCurve) * 48}px` }} />
-                <span className="text-[10px] text-slate-500">{i === 5 ? '6+' : i + 1}</span>
+              <div key={i} className="flex h-full flex-1 flex-col items-center justify-end gap-1">
+                <span className="text-xs font-bold leading-none text-mist">{n || ''}</span>
+                <motion.div className="w-full rounded-t-sm bg-[linear-gradient(180deg,#ffe9ad,#9c7433)]" animate={{ height: `${Math.max(2, (n / maxCurve) * 42)}px` }} transition={{ type: 'spring', stiffness: 260, damping: 24 }} />
+                <ManaPip color="C" amount={i + 1} s="sm" />
               </div>
             ))}
           </div>
-          <ul className="max-h-[45vh] space-y-1 overflow-y-auto pr-1">
+          <ul className="mt-4 max-h-[calc(100dvh-29rem)] min-h-40 space-y-1 overflow-y-auto pr-1">
             {deckCards.map(({ card, qty }) => (
-              <li key={card.code} className="flex items-center gap-2 rounded-md bg-white/5 px-2 py-1 text-sm">
-                <span className="w-6 font-bold text-amber-300">{qty}×</span>
-                <span className="flex-1 truncate">{card.art} {card.name}</span>
-                <ManaCost cost={card.manaCost} s="sm" />
-                <button onClick={() => sub(card.code)} className="px-1 text-slate-500 hover:text-red-400" aria-label={`Remove ${card.name}`}>−</button>
-                <button onClick={() => add(card)} className="px-1 text-slate-500 hover:text-emerald-400" aria-label={`Add ${card.name}`}>+</button>
+              <li
+                key={card.code}
+                onContextMenu={(e) => {
+                  e.preventDefault();
+                  openPreview(card);
+                }}
+                className="group relative flex h-9 items-center gap-2 overflow-hidden rounded bg-[#0b0e1a] pl-2 pr-1 shadow-[inset_0_0_0_1px_rgb(236_200_119/0.16)]"
+              >
+                {/* The painting shows on the right half of the row */}
+                <img src={cardThumb(card.code)} alt="" loading="lazy" onError={(e) => (e.currentTarget.style.visibility = 'hidden')} className="absolute inset-y-0 right-0 h-full w-3/5 object-cover object-[50%_28%] opacity-60 [mask:linear-gradient(90deg,transparent,#000_70%)]" />
+                <span className="relative w-5 text-center font-display font-extrabold text-gold">{qty}</span>
+                <button onClick={() => openPreview(card)} className="relative min-w-0 flex-1 truncate text-left font-bold [text-shadow:0_1px_4px_#000]">
+                  {card.name}
+                </button>
+                <span className="relative">
+                  <ManaCost cost={card.manaCost} s="sm" />
+                </span>
+                <button onClick={() => sub(card.code)} className="relative grid h-7 w-7 place-items-center rounded bg-black/55 hover:bg-foe/70" aria-label={`Remove one ${card.name}`}>
+                  <Minus className="h-3.5 w-3.5" />
+                </button>
+                <button onClick={() => add(card)} disabled={qty >= limit(card)} className="relative grid h-7 w-7 place-items-center rounded bg-black/55 hover:bg-[#2f9159] disabled:opacity-30" aria-label={`Add one ${card.name}`}>
+                  <Plus className="h-3.5 w-3.5" />
+                </button>
               </li>
             ))}
-            {!deckCards.length && <li className="text-sm text-slate-500">Click cards on the left to add them.</li>}
+            {!deckCards.length && <li className="py-6 text-center text-mist">The deck is empty. Click cards to add them.</li>}
           </ul>
-          {saved && !saved.valid && <ul className="space-y-1 text-xs text-amber-400">{saved.issues.map((i) => <li key={i}>⚠ {i}</li>)}</ul>}
-          <div className="flex gap-2">
-            <Button className="flex-1" onClick={save}>Save deck</Button>
-            <Button variant="ghost" onClick={() => navigate('/decks')}>Back</Button>
+          {saved && !saved.valid && (
+            <ul className="mt-3 space-y-1 text-sm text-foe">
+              {saved.issues.map((i) => (
+                <li key={i}>{i}</li>
+              ))}
+            </ul>
+          )}
+          <div className="mt-4 flex gap-3">
+            <Button className="flex-1" onClick={save}>
+              Save deck
+            </Button>
+            <Button variant="ghost" onClick={() => navigate('/decks')}>
+              Back
+            </Button>
           </div>
         </Panel>
       </aside>

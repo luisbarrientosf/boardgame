@@ -1,9 +1,11 @@
+import { Flag, House, ScrollText } from 'lucide-react';
 import { AnimatePresence, animate, motion } from 'motion/react';
 import { lazy, Suspense, useEffect, useRef, useState, type ReactNode, type RefObject } from 'react';
 import { useNavigate, useParams } from 'react-router';
 import type { Card, CardInstance, Square } from '../../shared/api/types';
 import { ABILITY_LABEL, attackLabel, formatDice, liveBonusDice, perkOf, TERRAIN_META, isDeploySquare, isHostileSpell, key, spellTargets, unitOptions, type UnitActions, type UnitOrder } from '../../shared/game/board';
 import { canAfford, canAffordCost } from '../../shared/game/mana';
+import { playSfx } from '../../shared/audio/sfx';
 import { useAuth } from '../../shared/store/auth';
 import { useCatalog } from '../../shared/store/catalog';
 import { useSettings } from '../../shared/store/settings';
@@ -11,11 +13,16 @@ import { useWallet } from '../../shared/store/wallet';
 import { openPreview, type PreviewAction, type PreviewLive } from '../../shared/ui/CardPreview';
 import { CardView, type Highlight } from '../../shared/ui/CardView';
 import { shake, useHit } from '../../shared/ui/fx';
-import { Button, Spinner } from '../../shared/ui/primitives';
+import { Button, CoinIcon, Spinner } from '../../shared/ui/primitives';
+import { uiArt } from '../../shared/ui/art';
+import { SoundButton } from '../../shared/ui/SoundButton';
+import { Embers, Scene } from '../../shared/ui/Scene';
 import { toast } from '../../shared/ui/toast';
 import { GameLog, LandsPanel, OpponentHand, PlayerBox, MatchClock, TurnBanner, TurnTracker } from './board';
-import { cellUnderPointer, DiceTray, TacticsBoard, type FoeArrow } from './TacticsBoard';
+import { cellUnderPointer, TacticsBoard, type FoeArrow } from './TacticsBoard';
+import { DiceTray } from './DiceTray';
 import { ArrowsLayer } from './ArrowsLayer';
+import { BattleFx, type BattleFxHandle } from './fx/BattleFx';
 import { useDelayedGame, useGame, useGrab } from './useGame';
 
 const DiceOverlay = lazy(() => import('./DiceOverlay'));
@@ -43,8 +50,9 @@ export function GamePage() {
   const { room, game: liveGame, error, pending, send } = useGame(code);
   const { foeGrab, sendGrab } = useGrab(code);
   // The board lags a little behind the server while 3D dice roll for an attack.
-  const { game, lagging } = useDelayedGame(liveGame);
-  const [showLog, setShowLog] = useState(() => window.innerWidth >= 1440);
+  const fx = useRef<BattleFxHandle>(null);
+  const { game, lagging } = useDelayedGame(liveGame, fx);
+  const [showLog, setShowLog] = useState(() => window.innerWidth >= 1280);
   const [dragging, setDragging] = useState<CardInstance | null>(null);
   /** A land being dragged is over a valid drop zone (board or lands zone) */
   const [landTarget, setLandTarget] = useState(false);
@@ -113,15 +121,6 @@ export function GamePage() {
     const t = setTimeout(() => setFoeArrow((a) => (a?.seq === liveRoll.seq ? null : a)), 2800);
     return () => clearTimeout(t);
   }, [liveRoll?.seq]); // eslint-disable-line react-hooks/exhaustive-deps
-  // The opponent's spells: a short notice (the log has the details)
-  const seenLog = useRef<number | null>(null);
-  useEffect(() => {
-    if (!liveGame) return;
-    const last = liveGame.log.at(-1)?.seq ?? 0;
-    if (seenLog.current !== null)
-      for (const l of liveGame.log) if (l.seq > seenLog.current && l.type === 'spell' && l.playerId !== me.id) toast(`✦ ${l.message}`, 'info');
-    seenLog.current = last;
-  }, [liveGame?.version]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {
     if (!returning) return;
     const t = setTimeout(() => setReturning(null), returning.land ? 700 : 450);
@@ -131,7 +130,7 @@ export function GamePage() {
   if (error)
     return (
       <Centered>
-        <p className="mb-4 text-red-400">{error}</p>
+        <p className="mb-4 text-lg text-foe">{error}</p>
         <Button onClick={() => navigate('/')}>Back to lobby</Button>
       </Centered>
     );
@@ -186,7 +185,7 @@ export function GamePage() {
     if (!canAfford(def, game.you.manaPool, game.you.battlefield, cards)) return { actions: [], note: `Not enough mana to play it (${def.manaCost}).` };
     if (def.spell) {
       if (!spellTargets(game, cards, def.spell).length) return { actions: [], note: 'No valid target for it right now.' };
-      return { actions: [{ label: '✦ Cast', run: () => setPlacing(c), variant: isHostileSpell(def.spell) ? 'danger' : 'success' }], note: null };
+      return { actions: [{ label: 'Cast', run: () => setPlacing(c), variant: isHostileSpell(def.spell) ? 'danger' : 'success' }], note: null };
     }
     if (!freeDeploySquares().length) return { actions: [], note: 'Your first two rows are full.' };
     return { actions: [{ label: 'Play', run: () => setPlacing(c), variant: 'success' }], note: null };
@@ -273,13 +272,13 @@ export function GamePage() {
     else if (mine && unit.summoningSick) note = 'This unit just arrived: it can act next turn.';
     else if (mine) {
       const { reach, targets } = unitOptions(game, cards, unit);
-      if (reach.size) actions.push({ label: `👣 Move (${unit.movesLeft * 5} ft)`, run: () => setOrder({ iid: unit.iid, kind: 'move' }) });
-      if (targets.size) actions.push({ label: `⚔️ Attack (${attackLabel(def.unit!.attack, liveBonusDice(game, def, unit))})`, run: () => setOrder({ iid: unit.iid, kind: 'attack' }), variant: 'danger' });
+      if (reach.size) actions.push({ label: `Move (${unit.movesLeft * 5} ft)`, run: () => setOrder({ iid: unit.iid, kind: 'move' }) });
+      if (targets.size) actions.push({ label: `Attack (${attackLabel(def.unit!.attack, liveBonusDice(game, def, unit))})`, run: () => setOrder({ iid: unit.iid, kind: 'attack' }), variant: 'danger' });
       if (ability) {
         const affordable = canAffordCost(ability.cost, game.you.manaPool, game.you.battlefield, cards);
         if (unit.abilityUsed) note = 'Ability already used this turn.';
         else if (!affordable) note = `Not enough mana for the ability (${ability.cost}).`;
-        else actions.push({ label: `✦ ${ABILITY_LABEL[ability.kind]} ${formatDice(ability.dice)} (${ability.cost})`, run: () => send({ type: 'ability', iid: unit.iid }), variant: 'success' });
+        else actions.push({ label: `${ABILITY_LABEL[ability.kind]} ${formatDice(ability.dice)} (${ability.cost})`, run: () => send({ type: 'ability', iid: unit.iid }), variant: 'success' });
       }
       if (!actions.length && !note) note = 'No movement left and no target in reach.';
     }
@@ -313,6 +312,7 @@ export function GamePage() {
 
   const carriedSpell = carried ? cards[carried.code].spell : undefined;
   const boardProps = {
+    busy: lagging,
     unitActions,
     spellAim: carriedSpell && myAction ? { keys: new Set(spellTargets(game, cards, carriedSpell)), hostile: isHostileSpell(carriedSpell), over: deploySnap } : null,
     game,
@@ -344,70 +344,69 @@ export function GamePage() {
   if (game.status === 'playing') {
     if (!myTurn) prompt = `${game.opponent.username} is playing…`;
     else if (carriedSpell) prompt = isHostileSpell(carriedSpell) ? 'Drop the spell on a red target. Right click or Esc cancels.' : 'Drop the spell on one of your units (green). Right click or Esc cancels.';
-    else prompt = 'Drag a creature onto your first two rows, or a spell onto its target. Drag your units to move (green) or attack (red). Click a unit for its ability.';
+    else prompt = 'Drag cards onto the board. Drag your units to move or attack. Click a unit for its ability.';
   }
 
+  const landDrag = !!dragging && cards[dragging.code].type === 'land';
   return (
-    <div className="flex h-dvh flex-col overflow-hidden bg-neutral-950 text-neutral-100" onContextMenu={(e) => e.preventDefault()}>
+    <div className="relative isolate flex h-dvh flex-col overflow-hidden" onContextMenu={(e) => e.preventDefault()}>
+      <Scene src={uiArt('bg-arena')} dim={0.4} embers={false} position="50% 60%" />
       {/* Game status: always at the top */}
-      <header className="flex shrink-0 flex-wrap items-center gap-3 border-b border-neutral-800 bg-neutral-900/90 px-3 py-2">
+      <header className="relative z-10 flex h-14 shrink-0 items-center gap-5 max-md:gap-2 max-md:px-2 bg-[linear-gradient(180deg,rgb(16_20_36/0.97),rgb(8_11_21/0.92))] px-5 shadow-[0_1px_0_#9c7433,0_2px_0_#05070e,0_8px_20px_rgb(0_0_0/0.5)]">
         <TurnTracker turn={game.turn} mine={myTurn} name={game.opponent.username} />
-        {game.clock && <MatchClock clock={game.clock} />}
+        {game.clock && <div className="hidden sm:block"><MatchClock clock={game.clock} /></div>}
         <AnimatePresence mode="wait">
-          <motion.p key={prompt} initial={{ opacity: 0, y: -4 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0 }} className="min-w-0 flex-1 truncate text-sm text-neutral-300">
-            {pending ? '…' : prompt}
+          <motion.p key={prompt} initial={{ opacity: 0, y: -4 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0 }} transition={{ duration: 0.15 }} className="hidden min-w-0 flex-1 truncate text-center text-[0.9rem] text-parchment/85 md:block">
+            {prompt}
           </motion.p>
         </AnimatePresence>
-        {myTurn && game.status === 'playing' && (
-          <Button disabled={!myAction} onClick={() => send({ type: 'end_turn' })}>
-            End turn ⏭
-          </Button>
-        )}
-        <div className="flex items-center gap-1 border-l border-neutral-800 pl-3">
-          <IconButton label="Battle log" onClick={() => setShowLog((s) => !s)}>📜</IconButton>
-          <IconButton label="Back to lobby" onClick={() => navigate('/')}>🏠</IconButton>
-          {game.status === 'playing' && <IconButton label="Concede" onClick={() => confirm('Concede this game?') && send({ type: 'concede' })}>🏳️</IconButton>}
+        <div className="ml-auto flex shrink-0 items-center gap-1 max-md:gap-0">
+          <ViewSwitch view={tableView} onToggle={toggleTableView} />
+          <SoundButton />
+          <span className="max-md:hidden">
+            <IconButton label="Battle log" active={showLog} onClick={() => setShowLog((s) => !s)}><ScrollText className="h-5 w-5" /></IconButton>
+          </span>
+          {game.status === 'playing' && <IconButton label="Concede" onClick={() => confirm('Concede this game?') && send({ type: 'concede' })}><Flag className="h-5 w-5" /></IconButton>}
+          <IconButton label="Back to lobby" onClick={() => navigate('/')}><House className="h-5 w-5" /></IconButton>
         </div>
       </header>
 
-      <div className="flex min-h-0 flex-1">
-        <main ref={mainRef} className="flex min-w-0 flex-1 gap-3 p-2 pl-16">
-          {/* Left column: each player's compact box sits level with their hand; lands in between */}
-          <aside className="flex w-44 shrink-0 flex-col gap-2 overflow-hidden">
-            <PlayerBox player={game.opponent} active={!myTurn} awaiting={game.awaitingPlayerId === game.opponent.id} />
-            <div className="min-h-0">
-              <p className="mb-1 text-[10px] uppercase tracking-wide text-neutral-600">{game.opponent.username}'s lands</p>
-              <LandsPanel lands={lands(game.opponent.battlefield)} lookup={cards} />
-            </div>
-            <div
-              data-drop="lands"
-              className={`mt-auto min-h-0 rounded-lg p-1 transition-colors ${dragging && cards[dragging.code].type === 'land' ? 'bg-emerald-500/10 outline-2 outline-dashed outline-emerald-500/50' : ''}`}
-            >
-              <p className="mb-1 text-[10px] uppercase tracking-wide text-neutral-600">Your lands · drop lands here</p>
-              <LandsPanel lands={lands(game.you.battlefield)} lookup={cards} onTap={myAction ? (l) => send({ type: 'tap_land', iid: l.iid }) : undefined} />
-            </div>
-            <PlayerBox player={game.you} active={myTurn} awaiting={game.awaitingPlayerId === me.id} you />
-          </aside>
+      <main ref={mainRef} className="flex min-h-0 flex-1 gap-3 px-3 pt-2 max-md:grid max-md:grid-cols-2 max-md:grid-rows-[auto_minmax(0,1fr)_auto] max-md:gap-2 max-md:px-2 xl:gap-5 xl:px-5">
+        {/* Left column: the enemy on top, you at the bottom, lands beside each */}
+        <aside className="z-10 flex w-[11.5rem] shrink-0 flex-col gap-2.5 pb-3 pt-1 max-md:contents xl:w-[13.5rem]">
+          <PlayerBox player={game.opponent} active={!myTurn && game.status === 'playing'} awaiting={game.awaitingPlayerId === game.opponent.id} />
+          <div className="max-md:hidden">
+            <LandsPanel lands={lands(game.opponent.battlefield)} lookup={cards} />
+          </div>
+          <div data-drop="lands" className={`mt-auto rounded-lg transition-[background-color,outline-color] max-md:order-4 max-md:mb-2 ${landDrag ? `-m-1.5 p-1.5 outline-2 outline-dashed ${landTarget ? 'bg-[#6ff0b0]/25 outline-[#6ff0b0]' : 'bg-gold/10 outline-gold/60'}` : ''}`}>
+            {landDrag && <p className="mb-1 text-center text-[0.8rem] font-bold text-gold">Drop your land here</p>}
+            <LandsPanel lands={lands(game.you.battlefield)} lookup={cards} onTap={myAction ? (l) => send({ type: 'tap_land', iid: l.iid }) : undefined} />
+          </div>
+          <PlayerBox player={game.you} active={myTurn && game.status === 'playing'} awaiting={game.awaitingPlayerId === me.id} you />
+        </aside>
 
-          {/* Center: opponent hand, board, your hand */}
-          <div className="flex min-w-0 flex-1 flex-col gap-1">
+        {/* Center: opponent hand, board, your hand */}
+        <div className="flex min-w-0 flex-1 flex-col max-md:order-3 max-md:col-span-2">
+          <div className="max-md:hidden">
             <OpponentHand count={game.opponent.handCount} />
-            <div data-board-area className="relative grid min-h-0 flex-1 place-items-center">
-              {is3d ? (
-                <Suspense fallback={<p className="text-xs text-neutral-500">Loading 3D board…</p>}>
-                  <Board3D {...boardProps} />
-                </Suspense>
-              ) : (
-                <TacticsBoard {...boardProps} />
-              )}
-            </div>
-            <div className="flex shrink-0 justify-center px-4 pt-1">
+          </div>
+          <div data-board-area className={`relative grid min-h-0 flex-1 place-items-center ${is3d ? '' : 'p-[10px]'}`}>
+            {is3d ? (
+              <Suspense fallback={<Spinner label="Setting the table…" />}>
+                <Board3D {...boardProps} />
+              </Suspense>
+            ) : (
+              <TacticsBoard {...boardProps} />
+            )}
+          </div>
+          <div className="relative z-20 flex h-[clamp(6rem,20.5vh,12.6rem)] shrink-0 justify-center px-4 pt-2">
               {game.you.hand.map((c, i) => (
                 <HandCard
                   key={c.iid}
                   instance={c}
                   card={cards[c.code]}
-                  rotate={(i - (game.you.hand.length - 1) / 2) * 2}
+                  offset={i - (game.you.hand.length - 1) / 2}
+                  count={game.you.hand.length}
                   highlight={handHighlight(c)}
                   onOpen={() => openHandPreview(i)}
                   active={carried?.iid === c.iid}
@@ -418,46 +417,25 @@ export function GamePage() {
                   onDrop={(point) => dropFromHand(c, point)}
                 />
               ))}
-            </div>
           </div>
+        </div>
 
-          {/* Right column: dice tray */}
-          <aside className="hidden w-44 shrink-0 flex-col justify-center rounded-lg border border-neutral-800/70 bg-neutral-900/40 p-3 lg:flex">
-            <p className="mb-2 text-center text-[10px] uppercase tracking-wide text-neutral-600">Dice tray</p>
-            <DiceTray roll={game.lastRoll} mineId={me.id} cards={cards} game={game} />
-          </aside>
-        </main>
-
-        <AnimatePresence initial={false}>
+        {/* Right column: battle log, dice tray and the button that ends the turn */}
+        <aside className={`z-10 flex shrink-0 flex-col justify-end gap-3 pb-4 pt-1 transition-[width] duration-300 max-md:order-5 max-md:w-full max-md:pb-2 ${showLog ? 'w-[11.5rem] xl:w-[15.5rem]' : 'w-[9.5rem] xl:w-[11rem]'}`}>
           {showLog && (
-            <motion.aside
-              initial={{ width: 0, opacity: 0 }}
-              animate={{ width: 272, opacity: 1 }}
-              exit={{ width: 0, opacity: 0 }}
-              className="flex shrink-0 flex-col overflow-hidden border-l border-neutral-800 bg-neutral-900/70"
-            >
-              <div className="border-b border-neutral-800 px-3 py-2 font-display text-sm text-amber-300">Battle log · {code}</div>
+            <motion.section initial={{ opacity: 0, x: 24 }} animate={{ opacity: 1, x: 0 }} className={`${SIDE_PANEL} flex min-h-0 flex-1 flex-col max-md:hidden`}>
+              <h2 className="px-3 pb-1 pt-2.5 font-display text-[0.9rem] font-bold text-gold">Battle log</h2>
               <div className="min-h-0 flex-1">
                 <GameLog log={game.log} youId={me.id} />
               </div>
-            </motion.aside>
+            </motion.section>
           )}
-        </AnimatePresence>
-      </div>
-
-      {/* Floating 2D / 3D selector */}
-      <button
-        onClick={toggleTableView}
-        className="fixed left-3 top-1/2 z-40 flex -translate-y-1/2 flex-col items-center gap-1 rounded-full border border-neutral-700 bg-neutral-900/95 p-1 text-xs font-bold shadow-xl"
-        title="Switch table view"
-      >
-        {(['2d', '3d'] as const).map((v) => (
-          <span key={v} className={`relative rounded-full px-3 py-1.5 ${tableView === v ? 'text-neutral-950' : 'text-neutral-400'}`}>
-            {tableView === v && <motion.span layoutId="view-pill" className="absolute inset-0 rounded-full bg-amber-400" />}
-            <span className="relative">{v.toUpperCase()}</span>
-          </span>
-        ))}
-      </button>
+          <section className={`${SIDE_PANEL} grid min-h-[8.5rem] max-md:hidden shrink-0 place-items-center p-3`}>
+            <DiceTray roll={game.lastRoll} mineId={me.id} cards={cards} game={game} />
+          </section>
+          <EndTurn mine={myTurn} disabled={!myAction || game.status !== 'playing'} idle={myAction && !Object.values(unitActions).some((a) => a.any) && !game.you.hand.some((c) => handHighlight(c))} onEnd={() => send({ type: 'end_turn' })} />
+        </aside>
+      </main>
 
       {/* A hand card being played (dragged or via "Play") stays in the hand; an arrow points where it will go */}
       {carried && (
@@ -466,7 +444,7 @@ export function GamePage() {
             {
               from: `[data-hand-iid="${carried.iid}"]`,
               to: deploySnap && !is3d ? `[data-board-cell="${deploySnap}"]` : 'pointer',
-              color: deploySnap && carriedSpell && isHostileSpell(carriedSpell) ? '#ef4444' : deploySnap || (dragging && landTarget) ? '#34d399' : '#fbbf24',
+              color: deploySnap && carriedSpell && isHostileSpell(carriedSpell) ? '#ff5d55' : deploySnap || (dragging && landTarget) ? '#6ff0b0' : '#ecc877',
             },
           ]}
           revision={`${carried.iid}|${deploySnap}|${landTarget}`}
@@ -493,7 +471,8 @@ export function GamePage() {
       <Suspense fallback={null}>
         <DiceOverlay roll={liveGame?.lastRoll ?? null} mineId={me.id} />
       </Suspense>
-      <TurnBanner turn={game.turn} mine={myTurn} playing={game.status === 'playing'} />
+      <BattleFx ref={fx} cards={cards} />
+      <TurnBanner turn={game.turn} mine={myTurn} playing={game.status === 'playing'} foe={game.opponent.username} />
       <DamageVignette life={game.you.life} shakeRef={mainRef} />
       <GameOver won={game.winnerId === me.id} vsBot={!!room.vsBot} show={showGameOver} reason={game.endReason} onExit={() => navigate('/')} />
     </div>
@@ -503,7 +482,9 @@ export function GamePage() {
 interface HandCardProps {
   instance: CardInstance;
   card: Card;
-  rotate: number;
+  /** Position in the fan: 0 = centre card, negative to the left */
+  offset: number;
+  count: number;
   highlight: Highlight;
   /** Open the large preview (with the rest of the hand) */
   onOpen: () => void;
@@ -525,7 +506,12 @@ const HAND_DRAG_THRESHOLD = 6;
  * A card in your hand. Pressing and dragging does not move the card: it stays (lifted) in the hand while an
  * arrow points at where it will be played, like "Play" in the preview. A press without movement opens the preview.
  */
-function HandCard({ instance, card, rotate, highlight, onOpen, active, dimmed, onDragChange, onDragMove, hidden, onDrop }: HandCardProps) {
+function HandCard({ instance, card, offset, count, highlight, onOpen, active, dimmed, onDragChange, onDragMove, hidden, onDrop }: HandCardProps) {
+  // A press can outlive several renders (the turn may start while you hold the card): always call the latest handlers
+  const live = useRef({ onDragMove, onDrop });
+  useEffect(() => {
+    live.current = { onDragMove, onDrop };
+  });
   const press = (e: React.PointerEvent) => {
     if (e.button !== 0) return;
     e.preventDefault();
@@ -537,8 +523,9 @@ function HandCard({ instance, card, rotate, highlight, onOpen, active, dimmed, o
         dragging = true;
         document.body.style.cursor = 'grabbing';
         onDragChange(true);
+        playSfx('pick');
       }
-      if (dragging) onDragMove({ x: ev.clientX, y: ev.clientY });
+      if (dragging) live.current.onDragMove({ x: ev.clientX, y: ev.clientY });
     };
     const up = (ev: PointerEvent) => {
       window.removeEventListener('pointermove', move);
@@ -547,7 +534,7 @@ function HandCard({ instance, card, rotate, highlight, onOpen, active, dimmed, o
       document.body.style.cursor = '';
       if (!dragging) return onOpen();
       onDragChange(false);
-      onDrop({ x: ev.clientX, y: ev.clientY });
+      live.current.onDrop({ x: ev.clientX, y: ev.clientY });
     };
     const cancel = () => {
       window.removeEventListener('pointermove', move);
@@ -560,21 +547,28 @@ function HandCard({ instance, card, rotate, highlight, onOpen, active, dimmed, o
     window.addEventListener('pointerup', up);
     window.addEventListener('pointercancel', cancel);
   };
+  // Fan: outer cards lean out and sink a little; big hands overlap more
+  const rotate = offset * Math.min(3, 16 / count);
+  const sink = offset * offset * Math.min(1.3, 9 / count);
+  const natural = count > 6 ? -Math.min(3.6, 0.4 + (count - 6) * 0.55) : -0.35;
+  // On narrow screens the cards overlap as much as needed to fit the row (card width = 5/7 of the hand height)
+  const overlap = `min(${natural}rem, calc((100% - 1rem) / ${count * 2} - clamp(5.6rem, 18.5vh, 11.5rem) * 5 / 14))`;
   return (
     <motion.div
       layout
-      initial={{ y: 60, opacity: 0 }}
+      initial={{ y: 160, opacity: 0, rotate: 12 }}
       animate={
         hidden
-          ? { y: 0, opacity: 0, scale: 0.6 }
+          ? { y: sink, opacity: 0, scale: 0.6 }
           : active
-            ? { y: -26, opacity: 1, scale: 1.08, rotate: 0, zIndex: 50 }
-            : { y: 0, opacity: dimmed ? 0.4 : 1, scale: 1, rotate, zIndex: 0 }
+            ? { y: -34, opacity: 1, scale: 1.1, rotate: 0, zIndex: 50 }
+            : { y: highlight ? sink - 6 : sink, opacity: dimmed ? 0.45 : 1, scale: 1, rotate, zIndex: 0 }
       }
-      whileHover={active || dimmed ? undefined : { y: -18, zIndex: 40 }}
+      whileHover={active || dimmed ? undefined : { y: -30, scale: 1.3, rotate: 0, zIndex: 40 }}
       transition={{ type: 'spring', stiffness: 500, damping: 32 }}
       onPointerDown={press}
-      className={`relative -mx-[0.4rem] touch-none ${active ? 'cursor-grabbing' : 'cursor-grab'}`}
+      style={{ marginInline: overlap, transformOrigin: '50% 100%' }}
+      className={`relative h-fit touch-none ${active ? 'cursor-grabbing' : 'cursor-grab'}`}
       data-hand-iid={instance.iid}
     >
       <CardView card={card} size="hand" highlight={active ? 'playable' : highlight} preview={false} hover={false} />
@@ -582,17 +576,52 @@ function HandCard({ instance, card, rotate, highlight, onOpen, active, dimmed, o
   );
 }
 
-function IconButton({ label, onClick, children }: { label: string; onClick: () => void; children: ReactNode }) {
+const SIDE_PANEL = 'rounded-xl bg-[linear-gradient(180deg,rgb(18_23_41/0.9),rgb(9_12_23/0.9))] shadow-[0_0_0_1px_#05070e,0_0_0_2px_rgb(156_116_51/0.5),0_10px_20px_rgb(0_0_0/0.5)]';
+
+function IconButton({ label, onClick, active, children }: { label: string; onClick: () => void; active?: boolean; children: ReactNode }) {
   return (
-    <button onClick={onClick} title={label} aria-label={label} className="rounded-md px-2 py-1 text-base transition hover:bg-neutral-800">
+    <button onClick={onClick} title={label} aria-label={label} aria-pressed={active} className={`grid h-10 w-10 place-items-center rounded-md transition hover:bg-white/10 hover:text-gold max-md:w-8 ${active ? 'text-gold' : 'text-mist'}`}>
       {children}
     </button>
   );
 }
 
+/** 2D / 3D table switch */
+function ViewSwitch({ view, onToggle }: { view: '2d' | '3d'; onToggle: () => void }) {
+  return (
+    <button onClick={onToggle} title="Switch table view" className="panel-inset mr-1 flex items-center rounded-lg p-1 text-[0.8rem] font-extrabold">
+      {(['2d', '3d'] as const).map((v) => (
+        <span key={v} className={`relative rounded-md px-3 py-1 transition-colors max-md:px-2 ${view === v ? 'text-[#2a1a05]' : 'text-mist'}`}>
+          {view === v && <motion.span layoutId="view-pill" className="absolute inset-0 rounded-md bg-gradient-to-b from-[#fdeebd] to-[#c98f3a]" />}
+          <span className="relative">{v.toUpperCase()}</span>
+        </span>
+      ))}
+    </button>
+  );
+}
+
+/** Big stone at the bottom right. It breathes when there is nothing left to do this turn. */
+function EndTurn({ mine, disabled, idle, onEnd }: { mine: boolean; disabled: boolean; idle: boolean; onEnd: () => void }) {
+  return (
+    <div className="relative shrink-0">
+      {mine && idle && <span className="absolute inset-0 rounded-xl shadow-[0_0_30px_8px_rgb(255_205_95/0.8)] [animation:pulse-glow_1.4s_ease-in-out_infinite]" />}
+      <motion.button
+        type="button"
+        disabled={disabled}
+        onClick={onEnd}
+        whileTap={{ scale: 0.96 }}
+        className={`btn relative w-full rounded-xl py-4 font-display text-lg font-black tracking-wide ${mine ? 'btn-gold' : 'btn-ghost text-mist'} ${mine && disabled ? 'saturate-50' : ''}`}
+      >
+        {mine ? 'End turn' : 'Enemy turn'}
+      </motion.button>
+    </div>
+  );
+}
+
 function Centered({ children }: { children: ReactNode }) {
   return (
-    <div className="grid min-h-dvh place-items-center bg-neutral-950">
+    <div className="relative isolate grid min-h-dvh place-items-center">
+      <Scene src={uiArt('bg-arena')} dim={0.45} />
       <div className="flex flex-col items-center text-center">{children}</div>
     </div>
   );
@@ -625,14 +654,36 @@ function GameOver({ show, won, vsBot, reason, onExit }: { show: boolean; won: bo
   return (
     <AnimatePresence>
       {show && (
-        <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} className="fixed inset-0 z-50 grid place-items-center bg-black/80 backdrop-blur-sm">
-          <motion.div initial={{ scale: 0.7, y: 30 }} animate={{ scale: 1, y: 0 }} transition={{ type: 'spring', stiffness: 200, damping: 18 }} className="rounded-2xl border border-neutral-800 bg-neutral-900 p-10 text-center shadow-2xl">
-            <p className="text-7xl">{won ? '🏆' : '💀'}</p>
-            <h2 className={`mt-4 font-display text-5xl font-extrabold ${won ? 'text-amber-300' : 'text-red-400'}`}>{won ? 'Victory!' : 'Defeat'}</h2>
-            <p className="mt-2 text-neutral-400">{reason}</p>
-            <p className="mt-4 text-amber-300">+{vsBot ? (won ? 50 : 10) : won ? 100 : 25} 🪙</p>
-            <Button className="mt-6" onClick={onExit}>Back to lobby</Button>
-          </motion.div>
+        <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} transition={{ duration: 0.6 }} className="fixed inset-0 z-50 overflow-hidden bg-night">
+          <motion.img
+            src={uiArt(won ? 'bg-victory' : 'bg-defeat')}
+            alt=""
+            initial={{ scale: 1.15 }}
+            animate={{ scale: 1 }}
+            transition={{ duration: 9, ease: 'easeOut' }}
+            onError={(e) => (e.currentTarget.style.visibility = 'hidden')}
+            className="absolute inset-0 h-full w-full object-cover"
+          />
+          <div className="absolute inset-0 bg-[linear-gradient(180deg,rgb(7_9_18/0.15),rgb(7_9_18/0.35)_45%,rgb(7_9_18/0.95))]" />
+          <Embers count={won ? 34 : 18} color={won ? '#ffd77a' : '#ff6a4a'} />
+          <div className="absolute inset-x-0 bottom-[9%] flex flex-col items-center px-6 text-center">
+            <motion.h2
+              initial={{ scale: 2.2, opacity: 0 }}
+              animate={{ scale: 1, opacity: 1 }}
+              transition={{ delay: 0.35, type: 'spring', stiffness: 170, damping: 17 }}
+              className={`font-display text-[clamp(4rem,12vw,9rem)] font-black leading-none tracking-[0.04em] ${won ? 'text-metal' : 'text-[#ff8b7a] [text-shadow:0_0_40px_rgb(255_50_30/0.6),0_4px_0_#2a0705,0_8px_24px_#000]'}`}
+            >
+              {won ? 'Victory' : 'Defeat'}
+            </motion.h2>
+            <motion.div initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.9 }} className="flex flex-col items-center">
+              <div className="rule-gold my-4 w-72" />
+              <p className="text-lg text-parchment">{reason}</p>
+              <p className="mt-3 flex items-center gap-2 text-2xl font-bold text-gold">
+                <CoinIcon /> +{vsBot ? (won ? 50 : 10) : won ? 100 : 25} coins
+              </p>
+              <Button size="lg" className="mt-7" onClick={onExit}>Back to lobby</Button>
+            </motion.div>
+          </div>
         </motion.div>
       )}
     </AnimatePresence>

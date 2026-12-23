@@ -24,19 +24,19 @@ export function ForgotPasswordPage() {
       {sent ? (
         <div className="space-y-3 text-sm">
           <p className="rounded-lg bg-emerald-500/10 p-3 text-emerald-300 ring-1 ring-emerald-500/30">{sent}</p>
-          <p className="text-slate-400">
-            Local development: open <a className="text-amber-300 underline" href="http://localhost:8025" target="_blank" rel="noreferrer">Mailpit</a> to see the email.
+          <p className="text-mist">
+            Local development: open <a className="text-gold underline" href="http://localhost:8025" target="_blank" rel="noreferrer">Mailpit</a> to see the email.
           </p>
         </div>
       ) : (
         <form onSubmit={submit} className="space-y-4">
           <Field label="Email" type="email" required value={email} onChange={(e) => setEmail(e.target.value)} />
-          {error && <p className="text-sm text-red-400">{error}</p>}
+          {error && <p className="text-sm text-foe">{error}</p>}
           <Button className="w-full">Send reset link</Button>
         </form>
       )}
       <p className="mt-6 text-center text-sm">
-        <Link to="/login" className="text-slate-400 hover:text-amber-300">Back to log in</Link>
+        <Link to="/login" className="text-mist hover:text-gold">Back to log in</Link>
       </p>
     </AuthShell>
   );
