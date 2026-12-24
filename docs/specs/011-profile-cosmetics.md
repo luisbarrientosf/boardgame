@@ -31,6 +31,8 @@ Adding one: id in the backend list and in `shared/api/types.ts`, its painter in 
 - **Hand**: cards show their ability. Cards that cannot be played right now are slightly faded; touching one shows it in full.
 - **Phones and tablets**: `narrow` (upright) and `short` (lying down) layouts in `index.css`. The whole board and the whole hand are
   always on the screen; the response window takes the place of the top bar; the large card fits the screen with its buttons under the name.
+- **Touch**: the board and the hand own their gestures (`touch-action: none`). A press becomes a drag after 12 px (6 with a mouse); if
+  the system cancels the gesture, the unit goes back to its square.
 
 ## Cards
 - **Mythics are borderless full art**: the painting reaches the edge, with a thin rainbow line and no plates over it.

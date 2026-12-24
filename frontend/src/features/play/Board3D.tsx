@@ -194,7 +194,7 @@ export default function Board3D(props: BoardProps) {
                   ? (e) => {
                       if (e.nativeEvent.button !== 0) return;
                       e.stopPropagation();
-                      input.startDrag(u, e.nativeEvent.clientX, e.nativeEvent.clientY);
+                      input.startDrag(u, e.nativeEvent);
                     }
                   : undefined
               }

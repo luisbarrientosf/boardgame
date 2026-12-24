@@ -393,7 +393,7 @@ export function GamePage() {
           <div className="narrow:hidden short:hidden">
             <OpponentHand count={game.opponent.handCount} back={theirs.cardBack} />
           </div>
-          <div data-board-area className={`relative grid min-h-0 min-w-0 flex-1 place-items-center short:col-start-2 short:row-span-2 short:row-start-1 ${is3d ? '' : 'p-[10px]'}`}>
+          <div data-board-area className={`relative grid touch-none min-h-0 min-w-0 flex-1 place-items-center short:col-start-2 short:row-span-2 short:row-start-1 ${is3d ? '' : 'p-[10px]'}`}>
             {is3d ? (
               <Suspense fallback={<Spinner label={t('Setting the table…')} />}>
                 <Board3D {...boardProps} />
@@ -517,8 +517,6 @@ interface HandCardProps {
   onDrop: (point: { x: number; y: number }) => void;
 }
 
-const HAND_DRAG_THRESHOLD = 6;
-
 /**
  * A card in your hand. Pressing and dragging does not move the card: it stays (lifted) in the hand while an
  * arrow points at where it will be played, like "Play" in the preview. A press without movement opens the preview.
@@ -534,9 +532,11 @@ function HandCard({ instance, card, index, count, highlight, playable, onOpen, a
     e.preventDefault();
     const x0 = e.clientX;
     const y0 = e.clientY;
+    // Fingers tremble more than a mouse
+    const slack = e.pointerType === 'touch' ? 12 : 6;
     let dragging = false;
     const move = (ev: PointerEvent) => {
-      if (!dragging && Math.hypot(ev.clientX - x0, ev.clientY - y0) > HAND_DRAG_THRESHOLD) {
+      if (!dragging && Math.hypot(ev.clientX - x0, ev.clientY - y0) > slack) {
         dragging = true;
         document.body.style.cursor = 'grabbing';
         onDragChange(true);

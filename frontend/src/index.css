@@ -363,6 +363,9 @@
 /* ---------- battlefield ---------- */
 /* Height of the cards in the hand. Upright phones give it what the board (as wide as the screen) leaves free */
 .game-table {
+  /* Holding a card or a unit must not open the menu of its picture or select text */
+  -webkit-touch-callout: none;
+  user-select: none;
   --hand-h: clamp(6rem, 21.5vh, 14rem);
   @variant narrow {
     --hand-h: clamp(max(5.6rem, 14.5dvh), calc(100dvh - 100vw - 16.5rem), 12rem);
@@ -370,6 +373,10 @@
   @variant short {
     --hand-h: min(50dvh, 23vw, 11rem);
   }
+}
+/* No pull-to-refresh in the middle of a drag */
+:root:has(.game-table) {
+  overscroll-behavior: none;
 }
 /* Unit that can still act: a breathing light behind the token (opacity only) */
 .token-ready {
