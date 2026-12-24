@@ -29,6 +29,13 @@ fails, the revision does not start and the previous one keeps serving.
    gcloud services enable run.googleapis.com cloudbuild.googleapis.com artifactregistry.googleapis.com
    ```
 
+   New projects also need the build role on the default service account, or the build stops with `PERMISSION_DENIED`. The project
+   number comes from `gcloud projects describe YOUR_PROJECT_ID --format="value(projectNumber)"`; the role takes a couple of minutes to apply.
+
+   ```bash
+   gcloud projects add-iam-policy-binding YOUR_PROJECT_ID --member=serviceAccount:PROJECT_NUMBER-compute@developer.gserviceaccount.com --role=roles/run.builder
+   ```
+
 5. **Variables**: copy `backend/cloudrun.env.example.yaml` to `backend/cloudrun.env.yaml` and fill it in. That file is
    ignored by git and is not uploaded with the source code. Each deploy replaces all the variables of the service with the file.
 
@@ -46,7 +53,7 @@ Pick the same area for the three services. The command uses `us-east1`; to chang
 
 | Symptom | Cause |
 | --- | --- |
-| The build stops with a permission error | Grant the build role: `gcloud projects add-iam-policy-binding PROJECT_ID --member=serviceAccount:PROJECT_NUMBER-compute@developer.gserviceaccount.com --role=roles/run.builder`, wait a couple of minutes and retry |
+| `PERMISSION_DENIED: Build failed because the default service account is missing required IAM permissions` | Grant `roles/run.builder` (step 4 above), wait a couple of minutes and deploy again |
 | "Container failed to start" | Read the revision's logs: wrong `DATABASE_URL` or `MONGO_URI`, Atlas not allowing the connection, or a `JWT_SECRET` under 32 characters |
 | `self-signed certificate in certificate chain` | `DATABASE_URL` lacks `sslmode=no-verify` |
 | CORS errors in the browser | `CORS_ORIGIN` is not exactly the address of the frontend (one origin, no trailing slash) |
