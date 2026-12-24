@@ -174,7 +174,7 @@ k('G05',G,"a gigantic deer-like forest god with antlers like great blossoming tr
 k('S06',G,"thick glowing roots bursting out of the ground and grabbing the legs of an armored warrior")
 k('C01',N,"a small porcelain clockwork doll with visible brass gears and a big key on its back, holding tiny scissors like a sword")
 k('C02',N,"a small round flying courier robot with a propeller and a delivery bag full of cards, over a neon city")
-k('C03',N,"a titanic white battle mecha robot with cyan glowing lines and a giant shield, standing above a futuristic city")
+k('C03',N,"a colossal round-shouldered stone and white porcelain golem machine with a single glowing cyan eye in a smooth faceless helmet, moss and glowing cyan runes on its body, holding a huge round shield, standing above a futuristic city")
 k('C04',N,"a lone wandering swordsman with a long grey scarf and a scar, sword on his shoulder, walking under falling petals")
 k('A01',N,"a giant taiko war drum on an ornate wooden stand emitting visible red shock waves, battlefield camp, no people")
 k('A02',W,"a small sacred shrine under a giant blooming cherry tree glowing with warm healing light, no people")
