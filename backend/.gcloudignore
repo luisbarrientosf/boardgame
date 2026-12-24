@@ -1,0 +1,10 @@
+# What `gcloud run deploy --source backend` must not upload. The real env files are not part of the source.
+.git
+.gitignore
+node_modules
+dist
+src/generated
+*.tsbuildinfo
+.env
+.env.*
+cloudrun.env.yaml

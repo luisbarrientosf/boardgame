@@ -1,4 +1,5 @@
 import { IsIn, IsOptional, IsUUID } from 'class-validator';
+import { CosmeticsDto } from '../../profile/presentation/profile.dto';
 import { BOARD_SIZES } from '../domain/game-state';
 
 export class CreateRoomDto {
@@ -13,6 +14,8 @@ export class RoomPlayerDto {
   userId: string;
   username: string;
   deckName: string;
+  /** Dice and card back of this player; missing on old matches */
+  cosmetics?: CosmeticsDto;
 }
 export class RoomDto {
   /** 6-character join code */

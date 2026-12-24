@@ -24,6 +24,7 @@ model User {
   decks       Deck[]
   resetTokens PasswordResetToken[]
   deckGifts   DeckGift[]
+  profile     Profile?
 
   @@map("users")
 }
@@ -93,4 +94,15 @@ model DeckGift {
 
   @@id([userId, giftId])
   @@map("deck_gifts")
+}
+
+/// Look a player has chosen for their dice and card backs (spec 011). No row = the default look
+model Profile {
+  userId    String   @id @map("user_id") @db.Uuid
+  diceSkin  String   @map("dice_skin") @db.VarChar(24)
+  cardBack  String   @map("card_back") @db.VarChar(24)
+  updatedAt DateTime @updatedAt @map("updated_at") @db.Timestamptz
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@map("profiles")
 }

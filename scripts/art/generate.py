@@ -16,7 +16,7 @@ from pathlib import Path
 
 import torch
 from diffusers import Flux2KleinPipeline
-from PIL import Image
+from PIL import Image, ImageOps
 
 from focus import token_box
 from prompts import ORDER, P, size
@@ -28,12 +28,27 @@ CARD_PREFIXES = ('DAW', 'TID', 'DSK', 'EMB', 'WLD', 'LND', 'SKR')
 SEED = int(os.environ.get('SEED', '7'))
 
 
+def trim(im: Image.Image) -> Image.Image:
+    """Cuts the margin where the painted card has its own rounded corners."""
+    w, h = im.size
+    return im.crop((int(w * 0.028), int(h * 0.028), w - int(w * 0.028), h - int(h * 0.028))).resize((500, 700), Image.LANCZOS)
+
+
 def export(key: str) -> None:
     """Crop the corner where the model may paint a fake signature, then save webp (plus a thumbnail and a token portrait for cards)."""
     im = Image.open(OUT / f'{key}.png').convert('RGB')
     w, h = im.size
     if key.startswith('bg-'):
         im = im.crop((0, 0, w, int(h * 0.92)))
+    elif key == 'card-back':
+        im = trim(im)  # five colors in its star: it cannot be mirrored
+    elif key.startswith('back-'):
+        # Mirror the left half: a card back has to look the same from both sides
+        w -= w % 2
+        half = im.crop((0, 0, w // 2, h))
+        im = im.crop((0, 0, w, h))
+        im.paste(ImageOps.mirror(half), (w // 2, 0))
+        im = trim(im)
     elif not key.startswith('ter-'):
         im = im.crop((0, 0, int(w * 0.94), int(h * 0.915)))
     is_card = key.startswith(CARD_PREFIXES)

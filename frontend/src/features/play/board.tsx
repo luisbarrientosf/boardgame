@@ -1,13 +1,13 @@
-import { Axe, Ban, BookOpen, Crown, Droplet, Dices, Flag, Footprints, Gem, Hand, Hourglass, Layers, Mountain, Skull, Sparkles, Swords, Timer, WandSparkles, X, Zap, type LucideIcon } from 'lucide-react';
+import { Axe, Ban, BookOpen, Crown, Droplet, Dices, Flag, Footprints, Gem, Hand, Hourglass, Mountain, Skull, Sparkles, Swords, Timer, WandSparkles, X, Zap, type LucideIcon } from 'lucide-react';
 import { AnimatePresence, motion } from 'motion/react';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { deckTitle } from '../decks/DeckBox';
-import type { Card, CardInstance, Color, GameView, LogEntry, ManaPool, Phase, PlayerView } from '../../shared/api/types';
+import type { Card, CardBackId, CardInstance, Color, GameView, LogEntry, ManaPool, Phase, PlayerView } from '../../shared/api/types';
 import { playSfx } from '../../shared/audio/sfx';
 import { t } from '../../shared/i18n';
 import { logText } from '../../shared/i18n/log';
-import { cardThumb } from '../../shared/ui/art';
+import { backArt, cardThumb } from '../../shared/ui/art';
 import { openPreviewSet, usePreview } from '../../shared/ui/CardPreview';
 import { CardBack, CardView } from '../../shared/ui/CardView';
 import { ImpactBurst, shake, useCountTo, useHit } from '../../shared/ui/fx';
@@ -34,13 +34,13 @@ function NexusLife({ life, mine }: { life: number; mine: boolean }) {
   return (
     <div className="relative shrink-0" data-target={mine ? 'me' : 'opponent'} title={t('Nexus HP: reduce the enemy Nexus to 0 to win')}>
       <motion.div key={`shake-${hit.id}`} animate={hit.id ? shake(hit.amount) : undefined} transition={{ duration: 0.45 }} className="relative">
-        <NexusMedal hp={life} mine={mine} className="w-[4.6rem] max-md:w-[3.6rem]" />
+        <NexusMedal hp={life} mine={mine} className="w-[4rem] narrow:w-[3.2rem] short:w-[3.2rem]" />
         <motion.span
           key={shown}
           initial={{ scale: hit.id ? 1.35 : 1 }}
           animate={{ scale: 1 }}
           transition={{ type: 'spring', stiffness: 520, damping: 14 }}
-          className="absolute inset-x-0 bottom-[2%] text-center font-display text-[1.75rem] font-black leading-none tabular-nums"
+          className="absolute inset-x-0 bottom-[2%] text-center font-display text-[1.6rem] font-black leading-none tabular-nums"
           style={{ color: low ? '#ffb0a8' : '#fff', textShadow: `0 0 4px #000, 0 2px 0 #000, 0 3px 7px #000, 0 0 16px ${low ? '#ff3b30' : mine ? '#59c7ff' : '#ff5d55'}` }}
         >
           {shown}
@@ -90,24 +90,30 @@ const Count = ({ icon: Icon, value, label }: { icon: LucideIcon; value: number; 
 );
 
 /** Player plate: Nexus medal, name, deck and pile counts. The rim lights up during that player's turn. */
-export function PlayerBox({ player, active, awaiting, you }: { player: PlayerView; active: boolean; awaiting: boolean; you?: boolean }) {
+export function PlayerBox({ player, back, active, awaiting, you }: { player: PlayerView; back: CardBackId; active: boolean; awaiting: boolean; you?: boolean }) {
   return (
     <div
-      className={`relative w-full min-w-0 shrink-0 rounded-xl max-md:p-1.5 bg-[linear-gradient(180deg,rgb(24_30_52/0.94),rgb(10_13_25/0.94))] p-2.5 transition-shadow duration-300 ${
+      className={`@container relative w-full min-w-0 shrink-0 rounded-xl narrow:p-1.5 short:p-1.5 bg-[linear-gradient(180deg,rgb(24_30_52/0.94),rgb(10_13_25/0.94))] p-2.5 transition-shadow duration-300 ${
         active ? (you ? 'shadow-[0_0_0_1px_#05070e,0_0_0_2.5px_#59c7ff,0_0_26px_-4px_#59c7ff]' : 'shadow-[0_0_0_1px_#05070e,0_0_0_2.5px_#ff5d55,0_0_26px_-4px_#ff5d55]') : 'shadow-[0_0_0_1px_#05070e,0_0_0_2px_rgb(156_116_51/0.55),0_10px_20px_rgb(0_0_0/0.5)]'
       }`}
       data-awaiting={awaiting || undefined}
     >
-      <div className="flex items-center gap-2.5">
-        <NexusLife life={player.life} mine={!!you} />
-        <div className="min-w-0 flex-1">
+      {/* In a very thin column (small phones lying down) the counts go under the medal */}
+      <div className="grid grid-cols-[auto_minmax(0,1fr)] items-center gap-x-2.5 @max-[8.5rem]:gap-x-1.5">
+        <div className="row-span-2 @max-[8.5rem]:row-span-1">
+          <NexusLife life={player.life} mine={!!you} />
+        </div>
+        <div className="min-w-0 self-end @max-[8.5rem]:self-center">
           <p className={`truncate font-display text-[0.95rem] font-bold leading-tight ${you ? 'text-ally' : 'text-[#ff9b90]'}`}>{player.username}</p>
           <p className="truncate text-[0.75rem] leading-tight text-mist" title={deckTitle({ name: player.deckName })}>{deckTitle({ name: player.deckName })}</p>
-          <div className="mt-1.5 flex justify-between text-[0.8rem] font-bold">
-            <Count icon={Layers} value={player.libraryCount} label={t('Library')} />
-            <Count icon={Hand} value={player.handCount} label={t('Hand')} />
-            <Count icon={Skull} value={player.graveyard.length} label={t('Graveyard')} />
-          </div>
+        </div>
+        <div className="mt-1.5 flex justify-between self-start text-[0.8rem] font-bold @max-[8.5rem]:col-span-2">
+          <span className="flex items-center gap-1 tabular-nums" title={`${t('Library')}: ${player.libraryCount}`}>
+            <img src={backArt(back)} alt="" className="h-[1.15rem] rounded-[2px] shadow-[0_0_0_1px_#05070e,1.5px_1.5px_0_#3a4058]" />
+            {player.libraryCount}
+          </span>
+          <Count icon={Hand} value={player.handCount} label={t('Hand')} />
+          <Count icon={Skull} value={player.graveyard.length} label={t('Graveyard')} />
         </div>
       </div>
       <ManaPoolView pool={player.manaPool} />
@@ -115,7 +121,20 @@ export function PlayerBox({ player, active, awaiting, you }: { player: PlayerVie
   );
 }
 
-export function OpponentHand({ count }: { count: number }) {
+/** Library of a player on the table: a small pile that gets thinner, showing the back they chose. */
+export function LibraryPile({ count, back }: { count: number; back: CardBackId }) {
+  const layers = Math.min(4, Math.ceil(count / 9));
+  return (
+    <div className="relative h-[3.4rem] w-[2.5rem] shrink-0" data-library title={`${t('Library')}: ${count}`}>
+      {Array.from({ length: layers }, (_, i) => (
+        <img key={i} src={backArt(back)} alt="" draggable={false} className="absolute left-0 top-0 h-[3.15rem] w-[2.25rem] rounded-[3px] object-cover shadow-[0_0_0_1px_#05070e,0_2px_4px_rgb(0_0_0/0.8)]" style={{ transform: `translate(${(layers - 1 - i) * 1.5}px, ${(layers - 1 - i) * 1.5}px)` }} />
+      ))}
+      {!count && <span className="absolute inset-0 rounded-[3px] border border-dashed border-white/20" />}
+    </div>
+  );
+}
+
+export function OpponentHand({ count, back }: { count: number; back: CardBackId }) {
   return (
     <div className="flex h-[clamp(1.6rem,4.6vh,2.8rem)] shrink-0 justify-center overflow-visible" title={t('{n} cards in the enemy hand', { n: count })}>
       {Array.from({ length: count }, (_, i) => {
@@ -129,7 +148,7 @@ export function OpponentHand({ count }: { count: number }) {
             transition={{ type: 'spring', stiffness: 380, damping: 28, delay: i * 0.03 }}
             className="-mx-[0.75rem] -mt-[1.5rem]"
           >
-            <CardBack size="land" />
+            <CardBack size="land" design={back} />
           </motion.div>
         );
       })}
@@ -140,7 +159,7 @@ export function OpponentHand({ count }: { count: number }) {
 /** Zone with everything a player has lost or spent: the last cards on top, click to look through all of them. */
 export function GraveyardZone({ cards, lookup, mine }: { cards: CardInstance[]; lookup: Record<string, Card>; mine: boolean }) {
   const [open, setOpen] = useState(false);
-  const last = cards.slice(-5);
+  const last = cards.slice(-4);
   useEffect(() => {
     if (!open) return;
     // Captured first: with a card open on top, Esc closes only that card
@@ -156,7 +175,7 @@ export function GraveyardZone({ cards, lookup, mine }: { cards: CardInstance[]; 
         disabled={!cards.length}
         onClick={() => setOpen(true)}
         title={cards.length ? t('See every destroyed card') : t('Destroyed cards will rest here')}
-        className="group flex h-[3.4rem] w-full items-center gap-2 overflow-hidden rounded-lg bg-[linear-gradient(180deg,rgb(14_13_22/0.92),rgb(6_6_12/0.92))] px-2 text-left shadow-[0_0_0_1px_#05070e,0_0_0_2px_rgb(120_110_130/0.4)] transition enabled:hover:shadow-[0_0_0_1px_#05070e,0_0_0_2px_#ecc877]"
+        className="group flex h-[3.4rem] w-full min-w-0 items-center gap-2 overflow-hidden rounded-lg bg-[linear-gradient(180deg,rgb(14_13_22/0.92),rgb(6_6_12/0.92))] px-2 text-left shadow-[0_0_0_1px_#05070e,0_0_0_2px_rgb(120_110_130/0.4)] transition enabled:hover:shadow-[0_0_0_1px_#05070e,0_0_0_2px_#ecc877]"
       >
         <span className="flex shrink-0 flex-col items-center leading-none text-mist">
           <Skull className="h-4 w-4" aria-hidden />
@@ -228,10 +247,10 @@ export function PhaseTrack({ phase, mine }: { phase: Phase; mine: boolean }) {
         const on = p.id === phase;
         return (
           <li key={p.id} className="flex items-center gap-1" title={t(p.help)}>
-            {i > 0 && <span className="h-px w-2 bg-gold-deep/60 max-md:hidden" />}
+            {i > 0 && <span className="h-px w-2 bg-gold-deep/60 narrow:hidden" />}
             <span
-              className={`rounded-md px-2 py-1 text-[0.78rem] font-extrabold leading-none transition max-md:px-1.5 max-md:text-[0.68rem] ${
-                on ? (mine ? 'bg-[#59c7ff] text-[#04263a] shadow-[0_0_14px_rgb(89_199_255/0.6)]' : 'bg-[#ff7a6c] text-[#3a0805] shadow-[0_0_14px_rgb(255_93_85/0.6)]') : 'text-mist/70 max-md:hidden'
+              className={`rounded-md px-2 py-1 text-[0.78rem] font-extrabold leading-none transition narrow:px-1.5 narrow:text-[0.68rem] ${
+                on ? (mine ? 'bg-[#59c7ff] text-[#04263a] shadow-[0_0_14px_rgb(89_199_255/0.6)]' : 'bg-[#ff7a6c] text-[#3a0805] shadow-[0_0_14px_rgb(255_93_85/0.6)]') : 'text-mist/70 narrow:hidden'
               }`}
             >
               {t(p.label)}
@@ -298,7 +317,7 @@ export function TurnTracker({ turn, mine, name }: { turn: number; mine: boolean;
           animate={{ opacity: 1, x: 0 }}
           exit={{ opacity: 0, x: 10 }}
           transition={{ duration: 0.2 }}
-          className={`truncate font-display text-lg font-extrabold leading-none max-md:text-sm ${mine ? 'text-ally' : 'text-[#ff9b90]'}`}
+          className={`truncate font-display text-lg font-extrabold leading-none narrow:text-sm ${mine ? 'text-ally' : 'text-[#ff9b90]'}`}
         >
           {mine ? t('Your turn') : t("{player}'s turn", { player: name })}
         </motion.span>

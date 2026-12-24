@@ -22,8 +22,10 @@ import { SettingsButton } from '../../shared/ui/SettingsPanel';
 import { SoundButton } from '../../shared/ui/SoundButton';
 import { Embers, Scene } from '../../shared/ui/Scene';
 import { toast } from '../../shared/ui/toast';
-import { CountDown, GameLog, GraveyardZone, LandsPanel, MatchClock, OpponentHand, PhaseTrack, PlayerBox, TurnBanner, TurnTracker } from './board';
+import { CountDown, GameLog, GraveyardZone, LandsPanel, LibraryPile, MatchClock, OpponentHand, PhaseTrack, PlayerBox, TurnBanner, TurnTracker } from './board';
 import { squareOf, type BoardProps } from './boardInput';
+import { lookOf } from '../../shared/dice/skins';
+import { DEFAULT_COSMETICS } from '../../shared/store/profile';
 import { squareAt, TacticsBoard } from './TacticsBoard';
 import { DiceTray } from './DiceTray';
 import { ArrowsLayer } from './ArrowsLayer';
@@ -128,6 +130,12 @@ export function GamePage() {
       </Centered>
     );
 
+  /** Dice and card back each player brought to this match (spec 011) */
+  const cosmeticsOf = (id: string) => room.players.find((p) => p.userId === id)?.cosmetics ?? DEFAULT_COSMETICS;
+  const mine = cosmeticsOf(me.id);
+  const theirs = cosmeticsOf(game.opponent.id);
+  const looks = { mine: lookOf(mine.diceSkin, true), foe: lookOf(theirs.diceSkin, false) };
+
   const myTurn = game.activePlayerId === me.id;
   const awaited = game.awaitingPlayerId === me.id;
   const myAction = game.awaitingPlayerId === me.id && !pending && !lagging;
@@ -140,13 +148,15 @@ export function GamePage() {
   const rightTime = (def: Card) => !inCombat || def.type === 'spell';
 
   // ---------------------------------------------------------------- hand
-  const handHighlight = (c: CardInstance): Highlight => {
-    if (!myAction) return null;
+  /** Could it be played in the current state of the match? (even while an action is on its way) */
+  const playable = (c: CardInstance): boolean => {
+    if (!awaited) return false;
     const def = cards[c.code];
-    if (!rightTime(def)) return null;
-    if (def.type === 'land') return game.you.landPlayed ? null : 'playable';
-    return affordable(def) && castTargets(game, cards, def).length ? 'playable' : null;
+    if (!rightTime(def)) return false;
+    if (def.type === 'land') return !game.you.landPlayed;
+    return affordable(def) && castTargets(game, cards, def).length > 0;
   };
+  const handHighlight = (c: CardInstance): Highlight => (myAction && playable(c) ? 'playable' : null);
   const cast = (c: CardInstance, k: string) => {
     suppressInspect();
     void send({ type: 'cast', iid: c.iid, ...squareOf(k) });
@@ -325,23 +335,30 @@ export function GamePage() {
   const awaitedAttacks = game.attacks.length;
   const landDrag = !!dragging && cards[dragging.code].type === 'land';
   return (
-    <div className="relative isolate flex h-dvh flex-col overflow-hidden" onContextMenu={(e) => e.preventDefault()}>
+    <div className="game-table relative isolate flex h-dvh flex-col overflow-hidden" onContextMenu={(e) => e.preventDefault()}>
       <Scene src={uiArt('bg-arena')} dim={0.4} embers={false} position="50% 60%" />
       {/* Game status: always at the top */}
-      <header className="relative z-10 flex h-14 shrink-0 items-center gap-5 max-md:gap-2 max-md:px-2 bg-[linear-gradient(180deg,rgb(16_20_36/0.97),rgb(8_11_21/0.92))] px-5 shadow-[0_1px_0_#9c7433,0_2px_0_#05070e,0_8px_20px_rgb(0_0_0/0.5)]">
+      <header className="relative z-10 flex h-14 shrink-0 items-center gap-5 narrow:h-12 narrow:gap-2 narrow:px-2 short:h-11 short:gap-3 short:px-3 bg-[linear-gradient(180deg,rgb(16_20_36/0.97),rgb(8_11_21/0.92))] px-5 shadow-[0_1px_0_#9c7433,0_2px_0_#05070e,0_8px_20px_rgb(0_0_0/0.5)]">
         <TurnTracker turn={game.turn} mine={myTurn} name={game.opponent.username} />
         {game.status === 'playing' && <PhaseTrack phase={game.phase} mine={myTurn} />}
         <div className="hidden lg:block"><MatchClock clock={game.clock} /></div>
         <AnimatePresence mode="wait">
-          <motion.p key={prompt} initial={{ opacity: 0, y: -4 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0 }} transition={{ duration: 0.15 }} className="hidden min-w-0 flex-1 truncate text-center text-[0.9rem] text-parchment/85 md:block">
+          <motion.p key={prompt} initial={{ opacity: 0, y: -4 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0 }} transition={{ duration: 0.15 }} className="hidden min-w-0 flex-1 truncate text-center text-[0.9rem] text-parchment/85 lg:block short:hidden">
             {prompt}
           </motion.p>
         </AnimatePresence>
-        <div className="ml-auto flex shrink-0 items-center gap-1 max-md:gap-0">
-          <ViewSwitch view={tableView} onToggle={toggleTableView} />
-          <SoundButton />
+        <div className="ml-auto flex shrink-0 items-center gap-1 narrow:gap-0">
+          {/* On phones the table view and the volume are in the settings */}
+          <span className="contents narrow:hidden">
+            <span className="contents short:max-[43.99rem]:hidden">
+              <ViewSwitch view={tableView} onToggle={toggleTableView} />
+            </span>
+            <span className="contents short:hidden">
+              <SoundButton />
+            </span>
+          </span>
           <SettingsButton />
-          <span className="max-md:hidden">
+          <span className="narrow:hidden short:hidden">
             <IconButton label={t('Battle log')} active={showLog} onClick={() => setShowLog((s) => !s)}><ScrollText className="h-5 w-5" /></IconButton>
           </span>
           {game.status === 'playing' && <IconButton label={t('Concede')} onClick={() => confirm(t('Concede this game?')) && send({ type: 'concede' })}><Flag className="h-5 w-5" /></IconButton>}
@@ -349,32 +366,34 @@ export function GamePage() {
         </div>
       </header>
 
-      <main ref={mainRef} className="flex min-h-0 flex-1 gap-3 px-3 pt-2 max-md:grid max-md:grid-cols-2 max-md:grid-rows-[auto_minmax(0,1fr)_auto] max-md:gap-2 max-md:px-2 xl:gap-5 xl:px-5">
+      <main ref={mainRef} className="flex min-h-0 flex-1 gap-3 px-3 pt-2 narrow:grid narrow:grid-cols-2 narrow:grid-rows-[auto_minmax(0,1fr)_auto] narrow:gap-2 narrow:px-2 short:grid short:grid-cols-[clamp(7.4rem,19vw,10rem)_calc(100dvh-3.4rem)_minmax(0,1fr)] short:grid-rows-[minmax(0,1fr)_auto] short:gap-x-2 short:gap-y-1 short:px-2 short:pt-1 xl:gap-5 xl:px-5">
         {/* Left column: the enemy on top, you at the bottom, lands beside each */}
-        <aside className="z-10 flex w-[11.5rem] shrink-0 flex-col gap-2.5 pb-3 pt-1 max-md:contents xl:w-[13.5rem]">
-          <PlayerBox player={game.opponent} active={!myTurn && game.status === 'playing'} awaiting={game.awaitingPlayerId === game.opponent.id} />
-          <div className="max-md:hidden">
+        <aside className="z-10 flex w-[11.5rem] shrink-0 flex-col gap-2.5 pb-3 pt-1 narrow:contents short:row-span-2 short:w-full short:gap-1.5 short:pb-1.5 xl:w-[13.5rem]">
+          <PlayerBox player={game.opponent} back={theirs.cardBack} active={!myTurn && game.status === 'playing'} awaiting={game.awaitingPlayerId === game.opponent.id} />
+          <div className="narrow:hidden short:hidden">
             <LandsPanel lands={lands(game.opponent.battlefield)} lookup={cards} />
-            <div className="mt-2.5">
+            <div className="mt-2.5 flex gap-2.5">
+              <LibraryPile count={game.opponent.libraryCount} back={theirs.cardBack} />
               <GraveyardZone cards={game.opponent.graveyard} lookup={cards} mine={false} />
             </div>
           </div>
-          <div className="mt-auto max-md:hidden">
+          <div className="mt-auto flex gap-2.5 narrow:hidden short:hidden">
+            <LibraryPile count={game.you.libraryCount} back={mine.cardBack} />
             <GraveyardZone cards={game.you.graveyard} lookup={cards} mine />
           </div>
-          <div data-drop="lands" className={`rounded-lg transition-[background-color,outline-color] max-md:order-4 max-md:mb-2 ${landDrag ? `-m-1.5 p-1.5 outline-2 outline-dashed ${landTarget ? 'bg-[#6ff0b0]/25 outline-[#6ff0b0]' : 'bg-gold/10 outline-gold/60'}` : ''}`}>
+          <div data-drop="lands" className={`rounded-lg short:mt-auto transition-[background-color,outline-color] narrow:order-4 narrow:mb-2 ${landDrag ? `-m-1.5 p-1.5 outline-2 outline-dashed ${landTarget ? 'bg-[#6ff0b0]/25 outline-[#6ff0b0]' : 'bg-gold/10 outline-gold/60'}` : ''}`}>
             {landDrag && <p className="mb-1 text-center text-[0.8rem] font-bold text-gold">{t('Drop your land here')}</p>}
             <LandsPanel lands={lands(game.you.battlefield)} lookup={cards} onTap={myAction ? (l) => send({ type: 'tap_land', iid: l.iid }) : undefined} />
           </div>
-          <PlayerBox player={game.you} active={myTurn && game.status === 'playing'} awaiting={game.awaitingPlayerId === me.id} you />
+          <PlayerBox player={game.you} back={mine.cardBack} active={myTurn && game.status === 'playing'} awaiting={game.awaitingPlayerId === me.id} you />
         </aside>
 
         {/* Center: opponent hand, board, your hand */}
-        <div className="flex min-w-0 flex-1 flex-col max-md:order-3 max-md:col-span-2">
-          <div className="max-md:hidden">
-            <OpponentHand count={game.opponent.handCount} />
+        <div className="flex min-w-0 flex-1 flex-col narrow:order-3 narrow:col-span-2 short:contents">
+          <div className="narrow:hidden short:hidden">
+            <OpponentHand count={game.opponent.handCount} back={theirs.cardBack} />
           </div>
-          <div data-board-area className={`relative grid min-h-0 flex-1 place-items-center ${is3d ? '' : 'p-[10px]'}`}>
+          <div data-board-area className={`relative grid touch-none min-h-0 min-w-0 flex-1 place-items-center short:col-start-2 short:row-span-2 short:row-start-1 ${is3d ? '' : 'p-[10px]'}`}>
             {is3d ? (
               <Suspense fallback={<Spinner label={t('Setting the table…')} />}>
                 <Board3D {...boardProps} />
@@ -383,15 +402,16 @@ export function GamePage() {
               <TacticsBoard {...boardProps} />
             )}
           </div>
-          <div className="relative z-20 flex h-[clamp(6rem,20.5vh,12.6rem)] shrink-0 justify-center px-4 pt-2">
+          <div className="relative z-20 flex h-[calc(var(--hand-h)+1.6rem)] shrink-0 items-start justify-center px-3 pt-3 narrow:px-0 short:col-start-3 short:row-start-1 short:h-auto short:items-center short:px-0 short:pt-0">
               {game.you.hand.map((c, i) => (
                 <HandCard
                   key={c.iid}
                   instance={c}
                   card={cards[c.code]}
-                  offset={i - (game.you.hand.length - 1) / 2}
+                  index={i}
                   count={game.you.hand.length}
                   highlight={handHighlight(c)}
+                  playable={playable(c)}
                   onOpen={() => openHandPreview(i)}
                   active={carried?.iid === c.iid}
                   dimmed={!!carried && carried.iid !== c.iid}
@@ -405,17 +425,17 @@ export function GamePage() {
         </div>
 
         {/* Right column: battle log, dice tray and the button that ends the turn */}
-        <aside className={`z-10 flex shrink-0 flex-col justify-end gap-3 pb-4 pt-1 transition-[width] duration-300 max-md:order-5 max-md:w-full max-md:pb-2 ${showLog ? 'w-[11.5rem] xl:w-[15.5rem]' : 'w-[9.5rem] xl:w-[11rem]'}`}>
+        <aside className={`z-10 flex shrink-0 flex-col justify-end gap-3 pb-4 pt-1 transition-[width] duration-300 narrow:order-5 narrow:w-full narrow:pb-2 short:col-start-3 short:row-start-2 short:w-full short:pb-1.5 ${showLog ? 'w-[11.5rem] xl:w-[15.5rem]' : 'w-[9.5rem] xl:w-[11rem]'}`}>
           {showLog && (
-            <motion.section initial={{ opacity: 0, x: 24 }} animate={{ opacity: 1, x: 0 }} className={`${SIDE_PANEL} flex min-h-0 flex-1 flex-col max-md:hidden`}>
+            <motion.section initial={{ opacity: 0, x: 24 }} animate={{ opacity: 1, x: 0 }} className={`${SIDE_PANEL} flex min-h-0 flex-1 flex-col narrow:hidden short:hidden`}>
               <h2 className="px-3 pb-1 pt-2.5 font-display text-[0.9rem] font-bold text-gold">{t('Battle log')}</h2>
               <div className="min-h-0 flex-1">
                 <GameLog log={game.log} youId={me.id} />
               </div>
             </motion.section>
           )}
-          <section className={`${SIDE_PANEL} grid min-h-[8.5rem] max-md:hidden shrink-0 place-items-center p-3`}>
-            <DiceTray roll={game.lastRoll} mineId={me.id} cards={cards} game={game} />
+          <section className={`${SIDE_PANEL} grid min-h-[8.5rem] narrow:hidden short:hidden shrink-0 place-items-center p-3`}>
+            <DiceTray roll={game.lastRoll} mineId={me.id} cards={cards} game={game} looks={looks} />
           </section>
           <TurnControls
             game={liveGame ?? game}
@@ -463,7 +483,7 @@ export function GamePage() {
         )}
       </AnimatePresence>
       <Suspense fallback={null}>
-        <DiceOverlay roll={liveGame?.lastRoll ?? null} mineId={me.id} />
+        <DiceOverlay roll={liveGame?.lastRoll ?? null} mineId={me.id} looks={looks} />
       </Suspense>
       <BattleFx ref={fx} cards={cards} />
       <ResponseBar game={game} awaited={awaited && !lagging} attacker={myTurn} canRespond={canRespond} autoPass={autoPass} pending={pending} onPass={() => send({ type: 'pass' })} />
@@ -477,10 +497,12 @@ export function GamePage() {
 interface HandCardProps {
   instance: CardInstance;
   card: Card;
-  /** Position in the fan: 0 = centre card, negative to the left */
-  offset: number;
+  /** Position in the hand, from the left */
+  index: number;
   count: number;
   highlight: Highlight;
+  /** It can be played right now; otherwise it is drawn faded */
+  playable: boolean;
   /** Open the large preview (with the rest of the hand) */
   onOpen: () => void;
   /** This card is being played (dragged or "Play" pressed): it stays lifted in the hand */
@@ -495,13 +517,11 @@ interface HandCardProps {
   onDrop: (point: { x: number; y: number }) => void;
 }
 
-const HAND_DRAG_THRESHOLD = 6;
-
 /**
  * A card in your hand. Pressing and dragging does not move the card: it stays (lifted) in the hand while an
  * arrow points at where it will be played, like "Play" in the preview. A press without movement opens the preview.
  */
-function HandCard({ instance, card, offset, count, highlight, onOpen, active, dimmed, onDragChange, onDragMove, hidden, onDrop }: HandCardProps) {
+function HandCard({ instance, card, index, count, highlight, playable, onOpen, active, dimmed, onDragChange, onDragMove, hidden, onDrop }: HandCardProps) {
   // A press can outlive several renders (the turn may start while you hold the card): always call the latest handlers
   const live = useRef({ onDragMove, onDrop });
   useEffect(() => {
@@ -512,9 +532,11 @@ function HandCard({ instance, card, offset, count, highlight, onOpen, active, di
     e.preventDefault();
     const x0 = e.clientX;
     const y0 = e.clientY;
+    // Fingers tremble more than a mouse
+    const slack = e.pointerType === 'touch' ? 12 : 6;
     let dragging = false;
     const move = (ev: PointerEvent) => {
-      if (!dragging && Math.hypot(ev.clientX - x0, ev.clientY - y0) > HAND_DRAG_THRESHOLD) {
+      if (!dragging && Math.hypot(ev.clientX - x0, ev.clientY - y0) > slack) {
         dragging = true;
         document.body.style.cursor = 'grabbing';
         onDragChange(true);
@@ -542,12 +564,16 @@ function HandCard({ instance, card, offset, count, highlight, onOpen, active, di
     window.addEventListener('pointerup', up);
     window.addEventListener('pointercancel', cancel);
   };
-  // Fan: outer cards lean out and sink a little; big hands overlap more
-  const rotate = offset * Math.min(3, 16 / count);
-  const sink = offset * offset * Math.min(1.3, 9 / count);
-  const natural = count > 6 ? -Math.min(3.6, 0.4 + (count - 6) * 0.55) : -0.35;
-  // On narrow screens the cards overlap as much as needed to fit the row (card width = 5/7 of the hand height)
-  const overlap = `min(${natural}rem, calc((100% - 1rem) / ${count * 2} - clamp(5.6rem, 18.5vh, 11.5rem) * 5 / 14))`;
+  // Fan: outer cards lean out and sink a little
+  const offset = index - (count - 1) / 2;
+  const lean = Math.min(3, 16 / count);
+  const sink = offset * offset * Math.min(1.1, 7 / count);
+  // The whole fan always fits in its row, and the cards only overlap as much as that needs
+  const corners = 2 * Math.sin((((count - 1) / 2) * lean * Math.PI) / 180);
+  const gap = count > 1 ? `min(-0.35rem, calc((100% - var(--hand-h) * ${(corners + (count * 5) / 7).toFixed(3)}) / ${2 * (count - 1)}))` : '0px';
+  // Grown cards stay inside the screen: the first one grows to the right, the last one to the left
+  const origin = count > 1 ? (index / (count - 1)) * 100 : 50;
+  const read = { y: -14, scale: 1.55, rotate: 0, zIndex: 40 };
   return (
     <motion.div
       layout
@@ -557,16 +583,24 @@ function HandCard({ instance, card, offset, count, highlight, onOpen, active, di
           ? { y: sink, opacity: 0, scale: 0.6 }
           : active
             ? { y: -34, opacity: 1, scale: 1.1, rotate: 0, zIndex: 50 }
-            : { y: highlight ? sink - 6 : sink, opacity: dimmed ? 0.45 : 1, scale: 1, rotate, zIndex: 0 }
+            : { y: highlight ? sink - 6 : sink, opacity: dimmed ? 0.45 : 1, scale: 1, rotate: offset * lean, zIndex: 0 }
       }
-      whileHover={active || dimmed ? undefined : { y: -30, scale: 1.3, rotate: 0, zIndex: 40 }}
+      whileHover={active || dimmed ? undefined : read}
+      // On touch screens, holding a card down brings it close enough to read
+      whileTap={active || dimmed ? undefined : read}
       transition={{ type: 'spring', stiffness: 500, damping: 32 }}
       onPointerDown={press}
-      style={{ marginInline: overlap, transformOrigin: '50% 100%' }}
-      className={`relative h-fit touch-none ${active ? 'cursor-grabbing' : 'cursor-grab'}`}
+      style={{ marginLeft: index ? gap : 0, marginRight: index < count - 1 ? gap : 0, transformOrigin: `${origin}% 100%` }}
+      className={`group/hand relative h-fit shrink-0 touch-none ${active ? 'cursor-grabbing' : 'cursor-grab'}`}
       data-hand-iid={instance.iid}
+      data-playable={playable}
     >
-      <CardView card={card} size="hand" highlight={active ? 'playable' : highlight} preview={false} hover={false} />
+      {/* Faded over a dark card of its own, so the neighbour behind does not show through */}
+      <div className={`rounded-[4.6%/3.3%] ${playable || active ? '' : 'bg-[#0b0f1d]'}`}>
+        <div className={`transition-opacity duration-200 ${playable || active ? '' : 'opacity-65 group-hover/hand:opacity-100 group-active/hand:opacity-100'}`}>
+          <CardView card={card} size="hand" highlight={active ? 'playable' : highlight} preview={false} hover={false} />
+        </div>
+      </div>
     </motion.div>
   );
 }
@@ -575,7 +609,7 @@ const SIDE_PANEL = 'rounded-xl bg-[linear-gradient(180deg,rgb(18_23_41/0.9),rgb(
 
 function IconButton({ label, onClick, active, children }: { label: string; onClick: () => void; active?: boolean; children: ReactNode }) {
   return (
-    <button onClick={onClick} title={label} aria-label={label} aria-pressed={active} className={`grid h-10 w-10 place-items-center rounded-md transition hover:bg-white/10 hover:text-gold max-md:w-8 ${active ? 'text-gold' : 'text-mist'}`}>
+    <button onClick={onClick} title={label} aria-label={label} aria-pressed={active} className={`grid h-10 w-10 place-items-center rounded-md transition hover:bg-white/10 hover:text-gold narrow:w-8 ${active ? 'text-gold' : 'text-mist'}`}>
       {children}
     </button>
   );
@@ -586,7 +620,7 @@ function ViewSwitch({ view, onToggle }: { view: '2d' | '3d'; onToggle: () => voi
   return (
     <button onClick={onToggle} title={t('Switch table view')} className="panel-inset mr-1 flex items-center rounded-lg p-1 text-[0.8rem] font-extrabold">
       {(['2d', '3d'] as const).map((v) => (
-        <span key={v} className={`relative rounded-md px-3 py-1 transition-colors max-md:px-2 ${view === v ? 'text-[#2a1a05]' : 'text-mist'}`}>
+        <span key={v} className={`relative rounded-md px-3 py-1 transition-colors narrow:px-2 ${view === v ? 'text-[#2a1a05]' : 'text-mist'}`}>
           {view === v && <motion.span layoutId="view-pill" className="absolute inset-0 rounded-md bg-gradient-to-b from-[#fdeebd] to-[#c98f3a]" />}
           <span className="relative">{v.toUpperCase()}</span>
         </span>
@@ -623,11 +657,11 @@ function TurnControls({ game, mine, awaited, busy, attacks, idle, onCombat, onPa
         : { label: t('End turn'), run: onEnd, style: 'btn-gold', on: true, id: 'end' };
   const disabled = busy || !main.on || game.status !== 'playing';
   return (
-    <div className="shrink-0 space-y-2">
+    <div className="@container shrink-0 space-y-2">
       {game.status === 'playing' && <CountDown game={game} mine={awaited} />}
       <div className="relative">
         {main.on && (idle || main.id === 'combat') && <span className={`absolute inset-0 rounded-xl [animation:pulse-glow_1.4s_ease-in-out_infinite] ${main.id === 'combat' ? 'shadow-[0_0_30px_8px_rgb(255_93_85/0.8)]' : 'shadow-[0_0_30px_8px_rgb(255_205_95/0.8)]'}`} />}
-        <motion.button type="button" data-action={main.id} disabled={disabled} onClick={main.run} whileTap={{ scale: 0.96 }} className={`btn relative w-full rounded-xl py-4 font-display text-lg font-black tracking-wide ${main.style} ${main.on && disabled ? 'saturate-50' : ''}`}>
+        <motion.button type="button" data-action={main.id} disabled={disabled} onClick={main.run} whileTap={{ scale: 0.96 }} className={`btn relative w-full whitespace-nowrap rounded-xl py-4 font-display text-[length:clamp(0.75rem,8.2cqw,1.125rem)] font-black tracking-wide narrow:py-2.5 short:py-2 ${main.style} ${main.on && disabled ? 'saturate-50' : ''}`}>
           {main.label}
         </motion.button>
       </div>
@@ -659,15 +693,16 @@ function ResponseBar({ game, awaited, attacker, canRespond, autoPass, pending, o
           animate={{ opacity: 1, y: 0, x: '-50%' }}
           exit={{ opacity: 0, y: -20, x: '-50%' }}
           transition={{ type: 'spring', stiffness: 340, damping: 28 }}
-          className={`fixed left-1/2 top-[4.1rem] z-[47] flex max-w-[94vw] items-center gap-4 rounded-xl px-5 py-2.5 ${awaited ? 'bg-[linear-gradient(180deg,#2a2036,#120d1c)] shadow-[0_0_0_1px_#05070e,0_0_0_2.5px_#ecc877,0_0_34px_rgb(236_200_119/0.45)]' : 'bg-[#0d1120]/95 shadow-[0_0_0_1px_#05070e,0_0_0_2px_rgb(156_116_51/0.6)]'}`}
+          // On phones it takes the place of the top bar: over the board it would hide the units it talks about
+          className={`fixed left-1/2 top-[4.1rem] z-[47] flex max-w-[94vw] items-center gap-4 rounded-xl px-5 py-2.5 narrow:top-1 narrow:w-[calc(100vw-0.75rem)] narrow:max-w-none narrow:gap-3 narrow:px-3 narrow:py-1.5 short:top-0.5 short:gap-3 short:px-3 short:py-1 ${awaited ? 'bg-[linear-gradient(180deg,#2a2036,#120d1c)] shadow-[0_0_0_1px_#05070e,0_0_0_2.5px_#ecc877,0_0_34px_rgb(236_200_119/0.45)]' : 'bg-[#0d1120]/95 shadow-[0_0_0_1px_#05070e,0_0_0_2px_rgb(156_116_51/0.6)]'}`}
         >
           {attacker ? <Swords className="h-6 w-6 shrink-0 text-[#ff8b7a]" aria-hidden /> : <Shield className="h-6 w-6 shrink-0 text-ally" aria-hidden />}
           <div className="min-w-0 leading-tight">
-            <p className="font-display text-[1.02rem] font-extrabold text-parchment">{awaited ? t(attacker ? 'Your priority' : 'You are under attack!') : t('{player} may respond…', { player: game.opponent.username })}</p>
-            <p className="text-[0.84rem] text-mist">{!awaited ? t('Combat starts when both players pass.') : canRespond ? t('Cast a spell, use an ability or pass.') : t(auto ? 'You have nothing to respond with: passing…' : 'You have nothing to respond with.')}</p>
+            <p className="font-display text-[1.02rem] font-extrabold text-parchment narrow:truncate narrow:text-[0.92rem] short:text-[0.92rem]">{awaited ? t(attacker ? 'Your priority' : 'You are under attack!') : t('{player} may respond…', { player: game.opponent.username })}</p>
+            <p className="text-[0.84rem] text-mist narrow:text-[0.74rem] short:text-[0.74rem]">{!awaited ? t('Combat starts when both players pass.') : canRespond ? t('Cast a spell, use an ability or pass.') : t(auto ? 'You have nothing to respond with: passing…' : 'You have nothing to respond with.')}</p>
           </div>
           {awaited && (
-            <Button size="md" onClick={onPass} disabled={pending} className="shrink-0">
+            <Button size="md" onClick={onPass} disabled={pending} className="shrink-0 narrow:hidden short:hidden">
               {t('Pass')}
             </Button>
           )}

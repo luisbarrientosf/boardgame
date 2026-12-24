@@ -59,6 +59,9 @@ export interface Drag {
   px: number;
   py: number;
   moved: boolean;
+  /** How far the pointer has to go to be a drag and not a press: fingers tremble more than a mouse */
+  slack: number;
+  touch: boolean;
   /** Legal square under the pointer */
   over: string | null;
   /** Set when it comes from a preview order: follows the pointer without a held button */
@@ -78,6 +81,7 @@ export interface BoardArrow {
 }
 
 const DRAG_THRESHOLD = 6;
+const TOUCH_THRESHOLD = 12;
 const NONE: ReadonlySet<string> = new Set();
 export const squareOf = (k: string): Square => {
   const [x, y] = k.split(',').map(Number);
@@ -147,7 +151,7 @@ export function useBoardInput(props: BoardProps, pick: (px: number, py: number) 
   useEffect(() => {
     if (order) {
       setHover(null);
-      setDrag({ iid: order.iid, x0: 0, y0: 0, px: 0, py: 0, moved: true, over: null, order: order.kind });
+      setDrag({ iid: order.iid, x0: 0, y0: 0, px: 0, py: 0, moved: true, slack: 0, touch: false, over: null, order: order.kind });
     } else setDrag((d) => (d?.order ? null : d));
   }, [order?.iid, order?.kind]); // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -161,8 +165,10 @@ export function useBoardInput(props: BoardProps, pick: (px: number, py: number) 
       else if (targets.has(over)) onAttack(unit, squareOf(over));
       else onMove(unit, squareOf(over));
     };
-    const onPointerMove = (e: PointerEvent) =>
-      setDrag((d) => d && { ...d, px: e.clientX, py: e.clientY, moved: d.moved || Math.hypot(e.clientX - d.x0, e.clientY - d.y0) > DRAG_THRESHOLD, over: legal(pick(e.clientX, e.clientY)) });
+    const onPointerMove = (e: PointerEvent) => {
+      if (!e.isPrimary) return; // a second finger on the screen
+      setDrag((d) => d && { ...d, px: e.clientX, py: e.clientY, moved: d.moved || Math.hypot(e.clientX - d.x0, e.clientY - d.y0) > d.slack, over: legal(pick(e.clientX, e.clientY)) });
+    };
     const cancel = () => {
       setDrag(null);
       onOrderEnd?.();
@@ -176,18 +182,22 @@ export function useBoardInput(props: BoardProps, pick: (px: number, py: number) 
     };
     const onKey = (e: KeyboardEvent) => e.key === 'Escape' && cancel();
     const onUp = (e: PointerEvent) => {
+      if (!e.isPrimary) return;
       setDrag(null);
       const unit = myUnits.find((u) => u.iid === drag.iid);
       if (!unit) return;
-      if (!drag.moved && Math.hypot(e.clientX - drag.x0, e.clientY - drag.y0) <= DRAG_THRESHOLD) return onInspect(unit, true);
+      if (!drag.moved && Math.hypot(e.clientX - drag.x0, e.clientY - drag.y0) <= drag.slack) return onInspect(unit, true);
       release(e);
     };
     window.addEventListener('pointermove', onPointerMove);
     if (!drag.order) {
       window.addEventListener('pointerup', onUp);
+      // The system took the gesture (a call, a notification…): the unit goes back to its square
+      window.addEventListener('pointercancel', cancel);
       return () => {
         window.removeEventListener('pointermove', onPointerMove);
         window.removeEventListener('pointerup', onUp);
+        window.removeEventListener('pointercancel', cancel);
       };
     }
     window.addEventListener('keydown', onKey);
@@ -201,9 +211,12 @@ export function useBoardInput(props: BoardProps, pick: (px: number, py: number) 
     };
   }, [drag?.iid, drag?.order, drag?.moved, reach, targets, help]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  const startDrag = (unit: CardInstance, x: number, y: number) => {
+  const startDrag = (unit: CardInstance, e: PointerEvent) => {
+    if (!e.isPrimary) return;
+    const { clientX: x, clientY: y } = e;
+    const touch = e.pointerType === 'touch';
     setHover(null);
-    setDrag({ iid: unit.iid, x0: x, y0: y, px: x, py: y, moved: false, over: null });
+    setDrag({ iid: unit.iid, x0: x, y0: y, px: x, py: y, moved: false, slack: touch ? TOUCH_THRESHOLD : DRAG_THRESHOLD, touch, over: null });
   };
 
   // Tell the opponent what you are holding (live hint)

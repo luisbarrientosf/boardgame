@@ -191,6 +191,11 @@ export function Token3D({ unit, card, mine, ready, moves = 0, at, dimmed, hovere
           onClick?.();
         }}
       >
+        {/* Its whole square answers to the pointer: on a phone the coin alone is smaller than a finger */}
+        <mesh position={[0, 0.12, 0]} rotation={[-Math.PI / 2, 0, 0]}>
+          <planeGeometry args={[1, 1]} />
+          <meshBasicMaterial visible={false} />
+        </mesh>
         <mesh geometry={artifact ? stoneGeometry : coinGeometry} castShadow receiveShadow>
           <meshStandardMaterial color={spent ? (mine ? '#2c6c98' : '#93302a') : metal} emissive={ready ? '#c98a1f' : team.dark} emissiveIntensity={ready ? 0.45 : 0.25} roughness={artifact ? 0.6 : 0.28} metalness={artifact ? 0.45 : 0.95} flatShading={artifact} transparent={dimmed} opacity={fade} envMapIntensity={spent ? 0.4 : 1.3} />
         </mesh>

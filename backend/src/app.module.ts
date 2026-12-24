@@ -10,6 +10,7 @@ import { CollectionModule } from './modules/collection/collection.module';
 import { DecksModule } from './modules/decks/decks.module';
 import { GameModule } from './modules/game/game.module';
 import { IdentityModule } from './modules/identity/identity.module';
+import { ProfileModule } from './modules/profile/profile.module';
 import { StoreModule } from './modules/store/store.module';
 import { AuthSharedModule } from './shared/auth/auth-shared.module';
 import { DatabaseModule } from './shared/database/database.module';
@@ -33,6 +34,7 @@ import { HttpThrottlerGuard } from './shared/presentation/http-throttler.guard';
     CollectionModule,
     StoreModule,
     DecksModule,
+    ProfileModule,
     GameModule,
     AdminModule,
   ],

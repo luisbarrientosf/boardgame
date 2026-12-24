@@ -121,7 +121,7 @@ export function TacticsBoard(props: BoardProps) {
 
   return (
     <RollContext.Provider value={rollRef}>
-      <div data-board={size} data-flip={flip || undefined} className="relative aspect-square h-full max-h-full max-w-full select-none max-md:h-[min(100%,calc(100vw-2.4rem))]" style={plateSize(size)}>
+      <div data-board={size} data-flip={flip || undefined} className="relative aspect-square h-full max-h-full max-w-full select-none narrow:h-[min(100%,calc(100vw-2.2rem))]" style={plateSize(size)}>
         {/* Carved frame around the painted map */}
         <div className="board-frame pointer-events-none absolute -inset-[9px] rounded-[10px]" />
         <div className="absolute inset-0 grid overflow-hidden rounded-[3px]" style={{ gridTemplate: `repeat(${size}, 1fr) / repeat(${size}, 1fr)` }}>
@@ -178,7 +178,7 @@ export function TacticsBoard(props: BoardProps) {
                       ? (e: ReactPointerEvent) => {
                           if (e.button !== 0) return;
                           e.preventDefault();
-                          input.startDrag(u, e.clientX, e.clientY);
+                          input.startDrag(u, e.nativeEvent);
                         }
                       : undefined
                   }
@@ -207,13 +207,13 @@ export function TacticsBoard(props: BoardProps) {
         {/* Overlays are portaled to <body>: the board sits inside a container that would offset fixed elements. */}
         {createPortal(
           <>
-            {/* Drag ghost: follows the pointer, snaps onto the legal square under it */}
+            {/* Drag ghost: follows the pointer, snaps onto the legal square under it. Bigger than the finger that covers it */}
             {drag?.moved && !drag.order && dragUnit && ghost && (
               <motion.div
                 className="pointer-events-none fixed left-0 top-0 z-50"
                 style={{ width: side * 0.9, height: side * 0.9 }}
                 initial={false}
-                animate={{ ...ghost, scale: over ? 1 : 1.08, opacity: over ? 0.95 : 0.8 }}
+                animate={{ ...ghost, scale: drag.touch ? 1.45 : over ? 1 : 1.08, opacity: over ? 0.95 : 0.8 }}
                 transition={over ? { type: 'spring', stiffness: 700, damping: 38 } : { duration: 0 }}
               >
                 <Token unit={dragUnit} card={cards[dragUnit.code]} mine ready lifted />

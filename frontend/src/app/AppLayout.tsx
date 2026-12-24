@@ -1,11 +1,12 @@
 import { SoundButton } from '../shared/ui/SoundButton';
-import { BookOpen, Gem, Layers, LogOut, ShieldCheck, Swords } from 'lucide-react';
+import { BookOpen, Gem, Layers, LogOut, ShieldCheck, Swords, UserRound } from 'lucide-react';
 import { motion } from 'motion/react';
 import { useEffect, useState } from 'react';
 import { Navigate, NavLink, Outlet, useLocation } from 'react-router';
 import { disconnectSocket } from '../shared/api/socket';
 import { useAuth } from '../shared/store/auth';
 import { useCatalog } from '../shared/store/catalog';
+import { useProfile } from '../shared/store/profile';
 import { useWallet } from '../shared/store/wallet';
 import { uiArt } from '../shared/ui/art';
 import { Coins, Spinner } from '../shared/ui/primitives';
@@ -57,6 +58,7 @@ const LINKS = [
   { to: '/decks', label: 'Decks', Icon: Layers },
   { to: '/cards', label: 'Collection', Icon: BookOpen },
   { to: '/store', label: 'Store', Icon: Gem },
+  { to: '/profile', label: 'Profile', Icon: UserRound },
 ];
 const ADMIN_LINK = { to: '/admin', label: 'Admin', Icon: ShieldCheck };
 
@@ -66,6 +68,7 @@ export function AppLayout() {
   const { pathname } = useLocation();
   useEffect(() => {
     refresh().catch(() => undefined);
+    useProfile.getState().refresh().catch(() => undefined);
   }, [refresh]);
   // The stored session may be older than a change in the account (admin rights)
   useEffect(() => {
@@ -90,7 +93,7 @@ export function AppLayout() {
                 to={to}
                 end={to === '/'}
                 className={({ isActive }) =>
-                  `relative flex flex-1 flex-col items-center justify-center gap-0.5 px-1 font-display text-xs font-bold transition-colors md:flex-none md:flex-row md:gap-2 md:px-4 md:text-[0.95rem] ${isActive ? 'text-gold' : 'text-mist hover:text-parchment'}`
+                  `relative flex flex-1 flex-col items-center justify-center gap-0.5 px-1 font-display text-xs font-bold transition-colors md:flex-none md:flex-row md:gap-2 md:px-2.5 md:text-[0.88rem] lg:px-4 lg:text-[0.95rem] ${isActive ? 'text-gold' : 'text-mist hover:text-parchment'}`
                 }
               >
                 {({ isActive }) => (
@@ -109,7 +112,7 @@ export function AppLayout() {
           </div>
           <div className="flex items-center gap-1 sm:gap-3 md:ml-auto">
             <Coins amount={coins} />
-            <span className="hidden font-bold lg:inline">{user?.username}</span>
+            <span className="hidden font-bold xl:inline">{user?.username}</span>
             {/* On phones the volume is in the settings */}
             <span className="max-sm:hidden">
               <SoundButton />

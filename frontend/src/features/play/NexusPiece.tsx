@@ -56,9 +56,11 @@ export function NexusPiece({ hp, mine, view, size, sq, destroyed }: { hp: number
       title={`${t(mine ? 'Your Nexus' : 'Enemy Nexus')}: ${t('{hp} of {max}', { hp, max: NEXUS_MAX })}`}
     >
       <div ref={scope} style={destroyed ? { opacity: 0, transition: 'opacity 0.3s 0.45s' } : undefined} className="absolute inset-0">
-        <span className="absolute inset-[-14%] rounded-full opacity-70 [animation:pulse-glow_2.6s_ease-in-out_infinite]" style={{ background: `radial-gradient(circle, ${mine ? 'rgb(89 199 255 / 0.55)' : 'rgb(255 93 85 / 0.55)'}, transparent 68%)` }} />
-        <NexusMedal hp={hp} mine={mine} className="absolute inset-[1%]" />
-        <span className={`absolute -bottom-[6%] left-1/2 z-10 -translate-x-1/2 rounded-md bg-gradient-to-b px-[0.5em] py-[0.1em] font-display text-[clamp(11px,1.9vh,17px)] font-black leading-none text-white shadow-[0_2px_4px_rgb(0_0_0/0.9)] ring-1 ${mine ? 'from-[#2f7fb8] to-[#0e3152] ring-[#9fd8ff]/80' : 'from-[#c2412f] to-[#5e140f] ring-[#f0a58c]/80'}`}>
+        <span className="absolute inset-[-2%] rounded-full opacity-70 [animation:pulse-glow_2.6s_ease-in-out_infinite]" style={{ background: `radial-gradient(circle, ${mine ? 'rgb(89 199 255 / 0.55)' : 'rgb(255 93 85 / 0.55)'}, transparent 68%)` }} />
+        <div className="absolute inset-[12%]">
+          <NexusMedal hp={hp} mine={mine} />
+        </div>
+        <span className={`absolute bottom-[3%] left-1/2 z-10 -translate-x-1/2 rounded-md bg-gradient-to-b px-[0.5em] py-[0.1em] font-display text-[clamp(10px,1.6vh,14px)] font-black leading-none text-white shadow-[0_2px_4px_rgb(0_0_0/0.9)] ring-1 ${mine ? 'from-[#2f7fb8] to-[#0e3152] ring-[#9fd8ff]/80' : 'from-[#c2412f] to-[#5e140f] ring-[#f0a58c]/80'}`}>
           {hp}
         </span>
         {hit.id > 0 && <ImpactBurst key={`burst-${hit.id}`} scale={1.3} />}

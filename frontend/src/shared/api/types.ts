@@ -112,6 +112,14 @@ export interface User {
   isAdmin?: boolean;
 }
 
+/** Looks of the profile (spec 011); same ids as the backend's cosmetics.ts */
+export type DiceSkinId = 'nexus' | 'obsidian' | 'ivory' | 'jade' | 'lava' | 'frost' | 'sakura' | 'cosmos';
+export type CardBackId = 'classic' | 'dragon' | 'moon' | 'tide' | 'forest' | 'sun' | 'sakura' | 'clockwork';
+export interface Cosmetics {
+  diceSkin: DiceSkinId;
+  cardBack: CardBackId;
+}
+
 export interface AuthResponse {
   accessToken: string;
   user: User;
@@ -149,6 +157,8 @@ export interface RoomPlayer {
   userId: string;
   username: string;
   deckName: string;
+  /** Dice and card back; missing on rooms from before spec 011 */
+  cosmetics?: Cosmetics;
 }
 
 export interface Room {

@@ -9,6 +9,7 @@ import { DeckEditorPage } from '../features/decks/DeckEditorPage';
 import { DecksPage } from '../features/decks/DecksPage';
 import { GamePage } from '../features/play/GamePage';
 import { LobbyPage } from '../features/play/LobbyPage';
+import { ProfilePage } from '../features/profile/ProfilePage';
 import { PackOpeningPage } from '../features/store/PackOpeningPage';
 import { StorePage } from '../features/store/StorePage';
 import { Button } from '../shared/ui/primitives';
@@ -50,6 +51,7 @@ const routes: RouteObject[] = [
           { path: '/decks/new', element: <DeckEditorPage /> },
           { path: '/decks/:id', element: <DeckEditorPage /> },
           { path: '/cards', element: <CollectionPage /> },
+          { path: '/profile', element: <ProfilePage /> },
           { path: '/store', element: <StorePage /> },
           { path: '/store/open/:packId', element: <PackOpeningPage /> },
           { element: <RequireAdmin />, children: [{ path: '/admin', element: <AdminPage /> }] },

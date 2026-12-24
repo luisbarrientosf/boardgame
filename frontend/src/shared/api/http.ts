@@ -1,6 +1,7 @@
 import { translateError } from '../i18n/errors';
 import { useAuth } from '../store/auth';
-import type { AuthResponse, Card, Deck, DeckEntry, MatchSummary, Pack, PackType, Room, User } from './types';
+import { API_URL } from './baseUrl';
+import type { AuthResponse, Card, Cosmetics, Deck, DeckEntry, MatchSummary, Pack, PackType, Room, User } from './types';
 
 export class ApiError extends Error {
   readonly status: number;
@@ -12,7 +13,7 @@ export class ApiError extends Error {
 
 async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
   const token = useAuth.getState().token;
-  const response = await fetch(`/api${path}`, {
+  const response = await fetch(`${API_URL}/api${path}`, {
     ...init,
     headers: {
       'Content-Type': 'application/json',
@@ -37,6 +38,9 @@ export const api = {
   forgotPassword: (email: string) => post<{ message: string }>('/auth/forgot-password', { email }),
   resetPassword: (token: string, password: string) => post<{ message: string }>('/auth/reset-password', { token, password }),
   me: () => request<User>('/auth/me'),
+
+  profile: () => request<Cosmetics>('/profile'),
+  updateProfile: (change: Partial<Cosmetics>) => request<Cosmetics>('/profile', { method: 'PATCH', body: JSON.stringify(change) }),
 
   cards: () => request<Card[]>('/cards'),
   collection: () => request<{ coins: number; cards: DeckEntry[] }>('/collection'),
