@@ -17,6 +17,8 @@ export interface Room {
   createdAt: number;
   /** Match against the built-in bot (spec 006) */
   vsBot?: boolean;
+  /** Squares per side, chosen by the host (spec 010) */
+  boardSize?: number;
 }
 
 export const ROOM_UPDATED = 'room.updated';

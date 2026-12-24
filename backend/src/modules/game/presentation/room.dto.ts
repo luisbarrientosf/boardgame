@@ -1,7 +1,10 @@
-import { IsUUID } from 'class-validator';
+import { IsIn, IsOptional, IsUUID } from 'class-validator';
+import { BOARD_SIZES } from '../domain/game-state';
 
 export class CreateRoomDto {
   @IsUUID() deckId: string;
+  /** Squares per side: 5, 7 (default), 9 or 11 */
+  @IsOptional() @IsIn(BOARD_SIZES) boardSize?: number;
 }
 export class JoinRoomDto {
   @IsUUID() deckId: string;
@@ -19,6 +22,8 @@ export class RoomDto {
   status: string;
   players: RoomPlayerDto[];
   gameId: string | null;
+  /** Squares per side */
+  boardSize?: number;
   createdAt: number;
   /** True for matches against the built-in bot */
   vsBot?: boolean;

@@ -102,4 +102,39 @@ export const GIFT_DECKS: GiftDeck[] = [
       'WLD-S02': 2, 'WLD-S04': 1, 'WLD-S05': 1, 'DSK-S01': 1, 'DSK-S02': 1, 'DSK-S04': 1,
     }),
   },
+  // Sakura Chronicles (spec 010)
+  {
+    id: 'sakura-rising-blades',
+    name: 'Rising Blades (W/R)',
+    cards: entries({
+      [landCodeFor('W')]: 9,
+      [landCodeFor('R')]: 7,
+      'SKR-W01': 2, 'SKR-W02': 2, 'SKR-W03': 3, 'SKR-W04': 1, 'SKR-R02': 3, 'SKR-R04': 1, 'SKR-C04': 2,
+      'SKR-S01': 1, 'SKR-S05': 1, 'EMB-S01': 1, 'DAW-S01': 1,
+      'SKR-A01': 1, 'SKR-A02': 1, 'SKR-E01': 2, 'SKR-E02': 1, 'SKR-E06': 1,
+    }),
+  },
+  {
+    id: 'sakura-moonlit-ninjas',
+    name: 'Moonlit Ninjas (U/B)',
+    cards: entries({
+      [landCodeFor('B')]: 8,
+      [landCodeFor('U')]: 8,
+      'SKR-B01': 3, 'SKR-U01': 3, 'SKR-B04': 2, 'SKR-B05': 1, 'SKR-U02': 2, 'SKR-B02': 1, 'SKR-U03': 1,
+      'SKR-S02': 1, 'SKR-S03': 2, 'SKR-S04': 2, 'DSK-S02': 1,
+      'SKR-A04': 1, 'SKR-A05': 1, 'SKR-E03': 2, 'SKR-E05': 1,
+    }),
+  },
+  {
+    id: 'sakura-neon-forest',
+    name: 'Neon Forest (G/R)',
+    cards: entries({
+      [landCodeFor('G')]: 9,
+      [landCodeFor('R')]: 7,
+      'SKR-G01': 2, 'SKR-G02': 2, 'SKR-G03': 2, 'SKR-G04': 2, 'SKR-G05': 1, 'SKR-R03': 1, 'SKR-R05': 2,
+      'SKR-C01': 2, 'SKR-C02': 2, 'SKR-C03': 1,
+      'SKR-S06': 2, 'EMB-S01': 1, 'WLD-S03': 1,
+      'SKR-A03': 1, 'SKR-A06': 1, 'SKR-E04': 1,
+    }),
+  },
 ];

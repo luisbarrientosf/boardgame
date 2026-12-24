@@ -1,4 +1,5 @@
-// Creates backend/.env from .env.example with a fresh random JWT secret, or fixes an outdated DATABASE_URL port.
+// Creates backend/.env from .env.example with a fresh random JWT secret, or brings an older one up to date
+// (DATABASE_URL port, settings added later).
 import { randomBytes } from 'node:crypto';
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 
@@ -11,10 +12,13 @@ if (!existsSync(target)) {
 } else {
   const current = readFileSync(target, 'utf8');
   // Docker Postgres moved to host port 5433 to avoid clashing with a local PostgreSQL install.
-  const fixed = current.replace('boardgame:boardgame@localhost:5432/', 'boardgame:boardgame@localhost:5433/');
+  let fixed = current.replace('boardgame:boardgame@localhost:5432/', 'boardgame:boardgame@localhost:5433/');
+  // Admin panel (spec 010)
+  const admins = example.match(/^ADMIN_EMAILS=.*$/m)?.[0];
+  if (admins && !/^ADMIN_EMAILS=/m.test(fixed)) fixed = `${fixed.trimEnd()}\n\n${admins}\n`;
   if (fixed !== current) {
     writeFileSync(target, fixed);
-    console.log('Updated DATABASE_URL in backend/.env to port 5433');
+    console.log('Updated backend/.env (database port, admin accounts)');
   } else {
     console.log('backend/.env already exists — leaving it untouched');
   }

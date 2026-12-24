@@ -20,6 +20,8 @@ export interface PublicUser {
   id: string;
   email: string;
   username: string;
+  /** Shows the admin panel; the server checks it again on every admin request (spec 010) */
+  isAdmin: boolean;
 }
 
 @Injectable()
@@ -83,13 +85,24 @@ export class AuthService {
     await this.users.updatePassword(record.userId, await this.hasher.hash(newPassword));
   }
 
+  /** Administrators are the accounts whose email is in ADMIN_EMAILS (comma separated). Nobody by default. */
+  async isAdmin(userId: string): Promise<boolean> {
+    const user = await this.users.findById(userId);
+    return !!user && this.hasAdminEmail(user);
+  }
+
+  private hasAdminEmail(user: User): boolean {
+    const admins = this.config.get<string>('ADMIN_EMAILS', '').split(',').map((e) => e.trim().toLowerCase()).filter(Boolean);
+    return admins.includes(user.email.trim().toLowerCase());
+  }
+
   private issue(user: User): AuthResult {
     const payload: JwtPayload = { sub: user.id, username: user.username };
     return { accessToken: this.jwt.sign(payload), user: this.toPublic(user) };
   }
 
   private toPublic(user: User): PublicUser {
-    return { id: user.id, email: user.email, username: user.username };
+    return { id: user.id, email: user.email, username: user.username, isAdmin: this.hasAdminEmail(user) };
   }
 }
 

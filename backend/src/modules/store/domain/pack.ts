@@ -1,4 +1,4 @@
-import { CardDefinition, Rarity } from '../../catalog/domain/card';
+import { CardDefinition, CardSetId, Rarity } from '../../catalog/domain/card';
 import { chance, pickRandom } from '../../../shared/domain/random';
 
 export interface PackSlot {
@@ -13,6 +13,8 @@ export interface PackType {
   name: string;
   description: string;
   price: number;
+  /** Expansion the cards come from */
+  set: CardSetId;
   slots: PackSlot[];
 }
 
@@ -22,6 +24,7 @@ export const PACK_TYPES: PackType[] = [
     name: 'Genesis Booster',
     description: '10 cards: 6 commons, 3 uncommons and 1 rare (1 in 8 is mythic).',
     price: 100,
+    set: 'genesis',
     slots: [
       { rarity: 'common', count: 6 },
       { rarity: 'uncommon', count: 3 },
@@ -33,6 +36,30 @@ export const PACK_TYPES: PackType[] = [
     name: 'Genesis Vault',
     description: '5 premium cards: 2 uncommons and 3 rares (each 1 in 4 is mythic).',
     price: 300,
+    set: 'genesis',
+    slots: [
+      { rarity: 'uncommon', count: 2 },
+      { rarity: 'rare', count: 3, upgradeChance: 1 / 4 },
+    ],
+  },
+  {
+    id: 'sakura-booster',
+    name: 'Sakura Booster',
+    description: '10 Sakura Chronicles cards: 6 commons, 3 uncommons and 1 rare (1 in 8 is mythic).',
+    price: 100,
+    set: 'sakura',
+    slots: [
+      { rarity: 'common', count: 6 },
+      { rarity: 'uncommon', count: 3 },
+      { rarity: 'rare', count: 1, upgradeChance: 1 / 8 },
+    ],
+  },
+  {
+    id: 'sakura-vault',
+    name: 'Sakura Vault',
+    description: '5 premium Sakura Chronicles cards: 2 uncommons and 3 rares (each 1 in 4 is mythic).',
+    price: 300,
+    set: 'sakura',
     slots: [
       { rarity: 'uncommon', count: 2 },
       { rarity: 'rare', count: 3, upgradeChance: 1 / 4 },
@@ -42,9 +69,9 @@ export const PACK_TYPES: PackType[] = [
 
 const NEXT: Partial<Record<Rarity, Rarity>> = { common: 'uncommon', uncommon: 'rare', rare: 'mythic' };
 
-/** Domain service: rolls the contents of a pack from the card pool (lands excluded). */
+/** Domain service: rolls the contents of a pack from its expansion (lands excluded). */
 export function generatePack(type: PackType, pool: CardDefinition[]): CardDefinition[] {
-  const byRarity = (rarity: Rarity) => pool.filter((c) => c.type !== 'land' && c.rarity === rarity);
+  const byRarity = (rarity: Rarity) => pool.filter((c) => c.type !== 'land' && c.set === type.set && c.rarity === rarity);
   const result: CardDefinition[] = [];
   for (const slot of type.slots) {
     for (let i = 0; i < slot.count; i++) {

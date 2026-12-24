@@ -139,6 +139,58 @@ P['ter-river']="Clear blue flowing river water with foam ripples."+T
 P['ter-mountain']="Grey rocky mountain stone with cracks and snow patches."+T
 ORDER=['EMB-12','LND-U','bg-key']+rar+[k for k in P if k.startswith('LND') or k[:3] in('bg-','ter','nex','pac','car')]+unc
 ORDER=list(dict.fromkeys(ORDER)); ORDER+=[k for k in P if k not in ORDER]
+# ---- Sakura Chronicles (spec 010): anime / manga look, one clear subject, realm palettes shared with Genesis.
+AN="High quality modern anime key visual, clean confident line art, crisp cel shading with soft gradients, vibrant saturated color, expressive face, dynamic manga action pose, speed lines and glowing particles, cherry blossom petals in the air, detailed painted background, one clear centered subject, no text: "
+N=" Palette: steel grey, white and cyan neon light, with a touch of pink cherry blossom."
+def k(code,pal,text): P[f'SKR-{code}']=AN+text+'.'+pal
+k('W01',W,"an adult shrine priestess in white and red robes holding a paper talisman wand that glows with healing light, in front of a torii gate at dawn")
+k('W02',W,"a wandering ronin with a straw hat drawing his katana in a flash of golden light on a windy field")
+k('W03',W,"a samurai in white and gold armor with crane feather ornaments, katana raised, white cranes flying behind")
+k('W04',W,"a majestic shogun in radiant golden armor with a great horned helmet and a rising sun disc behind him, commanding with a war fan")
+k('S01',W,"a glowing paper talisman floating in the air that freezes a dozen flying swords in place, golden seal circles")
+k('U01',U,"a kunoichi ninja woman in blue armor and scarf running over the surface of the water, kunai in hand")
+k('U02',U,"a cheerful student wizard with round glasses surrounded by floating open scrolls and glowing blue characters")
+k('U03',U,"a mischievous kappa water spirit with a turtle shell and a water dish on its head, sitting on a river rock with a fishing hook")
+k('U04',U,"a colossal eastern sea dragon with a long serpentine blue body, pearl in its claw, coiling out of giant waves in a storm")
+k('S02',U,"a glowing eye opening over a floating ancient scroll, blue constellations and card shaped lights around it")
+k('S03',U,"chains made of blue glowing paper seals wrapping around a struggling armored giant")
+k('B01',B,"a masked ninja in black clothes crouched on a rooftop under a violet moon, a short blade in reverse grip")
+k('B02',B,"an elegant fox spirit woman in a long layered purple kimono with nine glowing violet fox tails spread like a fan, moonlit garden")
+k('B03',B,"a hulking oni demon with a cracked red mask, horns and a huge spiked iron club, purple mist")
+k('B04',B,"an assassin in a torn black cloak leaping forward with a cursed katana burning with violet flames")
+k('B05',B,"a stern old ninja grandmaster with a grey beard and dark armor, shadow clones standing behind him, arms crossed")
+k('S04',B,"a spread of three black kunai knives flying toward the viewer with violet energy trails at midnight")
+k('R01',R,"a laughing firework artisan in an orange festival coat launching colorful rockets from both hands, fireworks in the night sky")
+k('R02',R,"a fierce female duelist in a crimson coat dashing forward with a thin red katana, trail of fire")
+k('R03',R,"a confident female mecha pilot in a red pilot suit, arms crossed, standing in front of a giant red combat robot with glowing eyes")
+k('R04',R,"a muscular martial arts master punching with a flaming dragon shaped energy aura around his fist")
+k('R05',R,"a playful fox spirit made of orange fire with three flaming tails leaping over paper lanterns")
+k('S05',R,"a warrior screaming while a huge golden and red energy aura explodes around his body, rocks floating, hair rising")
+k('G01',G,"a chubby tanuki raccoon dog merchant with a straw hat and a huge backpack full of goods and lanterns, forest road")
+k('G02',G,"a big calm panda monk with prayer beads holding a bamboo staff, bamboo forest")
+k('G03',G,"an adult archer ninja in a green cloak aiming a short bow from a tree branch, leaves blowing in the wind")
+k('G04',G,"a tiny white forest spirit with a round wooden mask face glowing softly, sitting on a mossy root")
+k('G05',G,"a gigantic deer-like forest god with antlers like great blossoming trees, glowing eyes, walking above the forest")
+k('S06',G,"thick glowing roots bursting out of the ground and grabbing the legs of an armored warrior")
+k('C01',N,"a small porcelain clockwork doll with visible brass gears and a big key on its back, holding tiny scissors like a sword")
+k('C02',N,"a small round flying courier robot with a propeller and a delivery bag full of cards, over a neon city")
+k('C03',N,"a titanic white battle mecha robot with cyan glowing lines and a giant shield, standing above a futuristic city")
+k('C04',N,"a lone wandering swordsman with a long grey scarf and a scar, sword on his shoulder, walking under falling petals")
+k('A01',N,"a giant taiko war drum on an ornate wooden stand emitting visible red shock waves, battlefield camp, no people")
+k('A02',W,"a small sacred shrine under a giant blooming cherry tree glowing with warm healing light, no people")
+k('A03',N,"a large japanese stone lantern with a guardian lion carved on it, glowing with a protective cyan barrier, no people")
+k('A04',B,"a sinister cursed idol statue with many arms and a glowing violet eye on a dark altar with candles, no people")
+k('A05',U,"a tower of floating scrolls and books arranged in a circle around a blue crystal inside an ancient library, no people")
+k('A06',G,"a tall green war banner fluttering on a pole with swirling wind currents and leaves around it, hilltop, no people")
+k('E01',N,"a simple elegant katana with a white grip resting on a wooden stand, gleaming blade, no people")
+k('E02',W,"a long naginata polearm with a glowing moon shaped silver blade floating diagonally, golden light, no people")
+k('E03',B,"a kusarigama sickle with a long chain swirling around it, violet flames, no people")
+k('E04',N,"an ornate round shield shaped like a steel dragon head with glowing cyan eyes, floating, no people")
+k('E05',N,"a pair of winged japanese sandals with small white wings and swirling wind, floating, no people")
+k('E06',R,"a gigantic odachi great sword made of black steel with a burning lava edge stuck in the ground, fire around it, no people")
+P['pack-sakura']="A radiant pink cherry blossom crystal floating in a night sky with neon petals and swirling light, centered symmetrical composition, modern anime illustration, clean line art, cel shading, vibrant color, no text."
+FULL|={'SKR-W04','SKR-U04','SKR-B02','SKR-B05','SKR-R03','SKR-G05','SKR-C03','SKR-S05','SKR-A04','SKR-A05','SKR-E06'}
+ORDER+=[x for x in P if x not in ORDER]
 def size(k):
     if k.startswith('bg-'): return 1536,864
     if k in FULL or k.startswith('pack') or k=='card-back': return 640,896

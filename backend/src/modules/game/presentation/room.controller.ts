@@ -32,13 +32,13 @@ export class RoomController {
 
   @Post('rooms')
   async create(@CurrentUser() user: AuthUser, @Body() dto: CreateRoomDto): Promise<RoomDto> {
-    return toDto(await this.rooms.create(user, dto.deckId));
+    return toDto(await this.rooms.create(user, dto.deckId, dto.boardSize));
   }
 
   /** Start a match against the built-in bot (starts immediately). */
   @Post('rooms/bot')
   async vsBot(@CurrentUser() user: AuthUser, @Body() dto: CreateRoomDto): Promise<RoomDto> {
-    return toDto(await this.rooms.createVsBot(user, dto.deckId));
+    return toDto(await this.rooms.createVsBot(user, dto.deckId, dto.boardSize));
   }
 
   /** Join with a deck; the game starts immediately when the second player joins. */

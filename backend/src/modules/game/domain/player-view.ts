@@ -1,5 +1,11 @@
 import { TerrainMap } from './board-geometry';
-import { CardInstance, DiceRoll, GameState, LogEntry, ManaPool, Phase, Square } from './game-state';
+import { isBotId } from './bot-player';
+import type { GameEngine } from './game-engine';
+import { CardInstance, DeclaredAttack, DiceRoll, GameState, LogEntry, ManaPool, Phase, RESPONSE_MS, Square, TURN_MS } from './game-state';
+import { LiveStats } from './unit-stats';
+
+/** A card on the table; units also carry their current stats and denials (spec 010). */
+export type TableCard = CardInstance & { live?: LiveStats; rooted?: boolean; disarmed?: boolean };
 
 export interface PublicPlayerView {
   id: string;
@@ -10,7 +16,7 @@ export interface PublicPlayerView {
   homeRow: number;
   libraryCount: number;
   handCount: number;
-  battlefield: CardInstance[];
+  battlefield: TableCard[];
   graveyard: CardInstance[];
   manaPool: ManaPool;
   landPlayed: boolean;
@@ -19,7 +25,15 @@ export interface PublicPlayerView {
 export interface GameView {
   id: string;
   turn: number;
+  /** Squares per side */
+  size: number;
   phase: Phase;
+  /** Declared attacks that have not resolved yet, in order */
+  attacks: DeclaredAttack[];
+  /** Attacks are being resolved: nobody can act */
+  resolving: boolean;
+  /** Clock of the player the game waits on; null when nobody has to act or it is the bot's move */
+  timer: { kind: 'turn' | 'response'; deadline: number; limitMs: number } | null;
   status: GameState['status'];
   winnerId: string | null;
   endReason: string | null;
@@ -36,7 +50,8 @@ export interface GameView {
 }
 
 /** Projects the full game state into what one player is allowed to see (hides opponent hand & libraries). */
-export function toPlayerView(state: GameState, viewerId: string, awaitingPlayerId: string | null): GameView {
+export function toPlayerView(engine: GameEngine, viewerId: string): GameView {
+  const { state, awaitingPlayerId } = engine;
   const me = state.players.find((p) => p.id === viewerId)!;
   const opponent = state.players.find((p) => p.id !== viewerId)!;
   const pub = (p: typeof me): PublicPlayerView => ({
@@ -48,7 +63,7 @@ export function toPlayerView(state: GameState, viewerId: string, awaitingPlayerI
     homeRow: p.homeRow,
     libraryCount: p.library.length,
     handCount: p.hand.length,
-    battlefield: p.battlefield,
+    battlefield: p.battlefield.map((c) => (c.pos ? { ...c, live: engine.live(c), rooted: engine.isRooted(c), disarmed: engine.isDisarmed(c) } : c)),
     graveyard: p.graveyard,
     manaPool: p.manaPool,
     landPlayed: p.landPlayed,
@@ -56,7 +71,14 @@ export function toPlayerView(state: GameState, viewerId: string, awaitingPlayerI
   return {
     id: state.id,
     turn: state.turn,
+    size: state.size,
     phase: state.phase,
+    attacks: state.attacks,
+    resolving: state.resolving,
+    timer:
+      awaitingPlayerId && state.deadline && !isBotId(awaitingPlayerId)
+        ? { kind: state.phase === 'combat' ? 'response' : 'turn', deadline: state.deadline, limitMs: state.phase === 'combat' ? RESPONSE_MS : TURN_MS }
+        : null,
     status: state.status,
     winnerId: state.winnerId,
     endReason: state.endReason,

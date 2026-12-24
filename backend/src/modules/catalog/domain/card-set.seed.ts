@@ -1,4 +1,4 @@
-import { AbilityKind, CardDefinition, Color, DiceFormula, DiceSides, manaValueOf, Rarity, SpellEffect, TerrainAffinity, UnitStats } from './card';
+import { AbilityKind, CardDefinition, Color, DiceFormula, DiceSides, manaValueOf, Rarity, SpellEffect, Synergy, TerrainAffinity, Tribe, UnitStats } from './card';
 
 /**
  * "Genesis" set — 65 invented creatures (13 per color), 21 spells and 5 basic lands.
@@ -196,6 +196,23 @@ const TERRAIN: Record<string, TerrainAffinity> = {
   G13: { type: 'forest', perk: 'attack' },
 };
 
+/** Tribes per color, in card order (spec 010). */
+const TRIBE_BY_COLOR: Record<Color, Tribe[]> = {
+  W: ['warrior', 'warrior', 'warrior', 'warrior', 'beast', 'warrior', 'warrior', 'beast', 'construct', 'warrior', 'spirit', 'spirit', 'warrior'],
+  U: ['spirit', 'beast', 'construct', 'mage', 'beast', 'dragon', 'beast', 'beast', 'spirit', 'beast', 'warrior', 'beast', 'spirit'],
+  B: ['beast', 'undead', 'undead', 'beast', 'beast', 'undead', 'undead', 'undead', 'undead', 'undead', 'undead', 'dragon', 'beast'],
+  R: ['spirit', 'warrior', 'warrior', 'beast', 'beast', 'warrior', 'warrior', 'warrior', 'warrior', 'beast', 'dragon', 'beast', 'warrior'],
+  G: ['beast', 'beast', 'beast', 'beast', 'beast', 'beast', 'spirit', 'beast', 'beast', 'spirit', 'beast', 'spirit', 'warrior'],
+};
+
+const SYNERGIES: Record<string, Synergy> = {
+  W11: { kind: 'lord', tribe: 'spirit', bonus: 'guard', amount: 1 },
+  B11: { kind: 'lord', tribe: 'undead', bonus: 'attack', amount: 1 },
+  R09: { kind: 'lord', tribe: 'warrior', bonus: 'attack', amount: 1 },
+  G11: { kind: 'lord', tribe: 'beast', bonus: 'attack', amount: 1 },
+  B01: { kind: 'swarm', tribe: 'beast', bonus: 'attack', amount: 1, max: 2 },
+};
+
 function unitStats(key: string, color: Color, power: number, toughness: number): UnitStats {
   const range = RANGED[key] ?? 1;
   const p = Math.min(power, FLAT_BY_POWER.length - 1);
@@ -216,6 +233,7 @@ function unitStats(key: string, color: Color, power: number, toughness: number):
     ...(terrain ? { terrain } : {}),
     ...(attackShape ? { attackShape } : {}),
     ...(minRange ? { minRange } : {}),
+    ...(SYNERGIES[key] ? { synergy: SYNERGIES[key] } : {}),
   };
 }
 
@@ -232,6 +250,8 @@ const creatures: CardDefinition[] = (Object.keys(rows) as Color[]).flatMap((colo
     rarity,
     art,
     flavor,
+    set: 'genesis' as const,
+    tribe: TRIBE_BY_COLOR[color][Number(code.slice(1)) - 1],
     unit: unitStats(code, color, power, toughness),
   })),
 );
@@ -275,7 +295,7 @@ const spellRows: Record<Color, SpellRow[]> = {
   ],
 };
 
-const parseDice = (notation: string): DiceFormula | undefined => {
+export const parseDice = (notation: string): DiceFormula | undefined => {
   const m = notation.match(/^(\d+)\+(\d+)d(\d+)$/);
   return m ? { base: Number(m[1]), count: Number(m[2]), sides: Number(m[3]) as DiceSides } : undefined;
 };
@@ -295,6 +315,7 @@ const spells: CardDefinition[] = (Object.keys(spellRows) as Color[]).flatMap((co
       rarity,
       art,
       flavor,
+      set: 'genesis' as const,
       spell: { effect, ...(formula ? { dice: formula } : {}), ...(nexus ? { nexus: true } : {}) },
     };
   }),
@@ -311,6 +332,7 @@ const land = (code: string, name: string, produces: Color, art: string, flavor: 
   toughness: 0,
   rarity: 'common',
   produces,
+  set: 'basic',
   art,
   flavor,
 });

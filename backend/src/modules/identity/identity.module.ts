@@ -13,5 +13,6 @@ import { AuthController } from './presentation/auth.controller';
     { provide: PasswordResetRepository, useClass: PrismaPasswordResetRepository },
     { provide: PasswordHasher, useClass: BcryptPasswordHasher },
   ],
+  exports: [AuthService],
 })
 export class IdentityModule {}

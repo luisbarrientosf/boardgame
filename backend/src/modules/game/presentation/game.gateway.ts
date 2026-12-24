@@ -15,7 +15,7 @@ import { verifyToken } from '../../../shared/auth/jwt-auth.guard';
 import { DomainError } from '../../../shared/domain/domain-error';
 import { RoomService } from '../application/room.service';
 import { LOBBY_UPDATED, ROOM_UPDATED, RoomUpdatedEvent } from '../domain/room';
-import { isRoomCode, parseAction } from './action.parser';
+import { isCoord, isRoomCode, parseAction } from './action.parser';
 
 type Ack = (response: { ok: boolean; error?: string }) => void;
 
@@ -84,7 +84,7 @@ export class GameGateway implements OnGatewayConnection {
     client.data.lastGrabAt = now;
     if (!isRoomCode(body?.code)) return;
     if (!released && (typeof body.iid !== 'string' || body.iid.length > 64)) return;
-    const coord = (v: unknown) => (Number.isInteger(v) && (v as number) >= 0 && (v as number) <= 8 ? (v as number) : null);
+    const coord = (v: unknown) => (isCoord(v) ? v : null);
     const iid = released ? null : (body.iid as string);
     const to = this.rooms.grabRecipient(user.id, body.code.toUpperCase(), iid);
     if (!to) return;

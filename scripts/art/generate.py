@@ -24,7 +24,7 @@ from prompts import ORDER, P, size
 HERE = Path(__file__).parent
 OUT = HERE / 'out'
 ART = HERE.parents[1] / 'frontend' / 'public' / 'art'
-CARD_PREFIXES = ('DAW', 'TID', 'DSK', 'EMB', 'WLD', 'LND')
+CARD_PREFIXES = ('DAW', 'TID', 'DSK', 'EMB', 'WLD', 'LND', 'SKR')
 SEED = int(os.environ.get('SEED', '7'))
 
 
