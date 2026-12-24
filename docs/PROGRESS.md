@@ -45,6 +45,7 @@ old emoji icon. After pulling: `npm run setup` (there is a new migration).
 | 29 | 2026-12-24 | **Profile** (spec 011): page with 8 sets of dice and 8 card backs, saved per account and seen by both players; link to the admin panel | done — API checked (bad ids 400, admin coins 403 for others), two-player match shows each one's backs |
 | 30 | 2026-12-24 | New 3D dice, new 3D table frame, smaller Nexus, abilities on hand cards, faded unplayable cards, borderless mythics, foil with glitter and stars | done — vs-bot matches in 2D and 3D in headless Chrome (software WebGL) |
 | 31 | 2026-12-24 | Phones and tablets: whole board, hand and large card on the screen at 360×640, 390×844, 667×375, 844×390, 820×1180 and 1024×768 | done — headless Chrome with touch emulation; not tried on a real phone |
+| 32 | 2026-12-24 | **API ready for Cloud Run** (branch `claude/project-thread-ooq932`, from `dev`): Dockerfile, example env YAML, `npm run deploy:api`, SMTP login, `VITE_API_URL` in the frontend; steps in `docs/deploy-cloud-run.md` | done — production container checked locally (migrations over TLS, vs-bot match over sockets, resume after restart, recovery mail); not deployed yet |
 
 ## Next steps (suggested order)
 

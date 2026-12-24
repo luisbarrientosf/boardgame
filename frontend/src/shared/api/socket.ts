@@ -1,5 +1,6 @@
 import { io, type Socket } from 'socket.io-client';
 import { useAuth } from '../store/auth';
+import { API_URL } from './baseUrl';
 
 let socket: Socket | null = null;
 let socketToken: string | null = null;
@@ -9,7 +10,7 @@ export function getSocket(): Socket {
   const token = useAuth.getState().token;
   if (!socket || socketToken !== token) {
     socket?.disconnect();
-    socket = io('/game', { auth: { token }, transports: ['websocket'] });
+    socket = io(`${API_URL}/game`, { auth: { token }, transports: ['websocket'] });
     socketToken = token;
   }
   return socket;

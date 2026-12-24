@@ -6,6 +6,7 @@
 | [architecture.md](architecture.md) | Clean architecture + DDD layout, data stores, realtime flow |
 | [decisions.md](decisions.md) | Architecture decision log (short ADRs) |
 | [security.md](security.md) | Security controls in place and the hardening backlog |
+| [deploy-cloud-run.md](deploy-cloud-run.md) | Deploying the API to Google Cloud Run with one command |
 | [ai-workflow.md](ai-workflow.md) | Claude Code agents, token budget per agent, spec-driven loop |
 | [agent-room.md](agent-room.md) | Protocol for the pixel-art agent status board |
 | [specs/001-auth.md](specs/001-auth.md) | Sign up, log in, password recovery |

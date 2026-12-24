@@ -5,6 +5,7 @@
     "setup": "npm install && npm --prefix backend install && npm --prefix frontend install && node scripts/ensure-env.mjs && npm --prefix backend run db:deploy",
     "dev": "node scripts/ensure-env.mjs && concurrently -k -n api,web -c yellow,cyan \"npm --prefix backend run start:dev\" \"npm --prefix frontend run dev\"",
     "build": "npm --prefix backend run build && npm --prefix frontend run build",
+    "deploy:api": "gcloud run deploy arcane-clash-api --source backend --region us-east1 --env-vars-file backend/cloudrun.env.yaml --allow-unauthenticated --min-instances 0 --max-instances 1 --concurrency 250 --cpu 1 --memory 512Mi --timeout 3600",
     "typecheck": "npm --prefix backend run typecheck && npm --prefix frontend run typecheck"
   },
   "devDependencies": {

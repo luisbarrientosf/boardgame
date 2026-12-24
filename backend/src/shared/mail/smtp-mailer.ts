@@ -12,10 +12,14 @@ export class SmtpMailer extends Mailer {
   constructor(config: ConfigService) {
     super();
     this.from = config.get('MAIL_FROM', 'Arcane Clash <no-reply@arcaneclash.local>');
+    const port = Number(config.get('SMTP_PORT', 1025));
+    const user = config.get<string>('SMTP_USER');
     this.transporter = createTransport({
       host: config.get('SMTP_HOST', 'localhost'),
-      port: Number(config.get('SMTP_PORT', 1025)),
-      secure: false,
+      port,
+      secure: port === 465, // other ports upgrade with STARTTLS when the server offers it
+      requireTLS: !!user && port !== 465, // never send the password in clear
+      ...(user ? { auth: { user, pass: config.get<string>('SMTP_PASS') } } : {}),
     });
   }
 

@@ -14,7 +14,7 @@
 - Server-authoritative game: clients send intents only; hidden information (opponent hand, libraries) never leaves the server.
 - Shuffles and pack rolls use `crypto.randomInt`.
 - Wallet debits are atomic and guarded by a DB check constraint.
-- Secrets only in `.env` (git-ignored); `.claude/settings.json` denies agents from reading `.env` files.
+- Secrets only in `.env` and `backend/cloudrun.env.yaml` (git-ignored); `.claude/settings.json` denies agents from reading `.env` files.
 
 ## Hardening backlog
 
