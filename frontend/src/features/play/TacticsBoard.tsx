@@ -121,7 +121,7 @@ export function TacticsBoard(props: BoardProps) {
 
   return (
     <RollContext.Provider value={rollRef}>
-      <div data-board={size} data-flip={flip || undefined} className="relative aspect-square h-full max-h-full max-w-full select-none max-md:h-[min(100%,calc(100vw-2.4rem))]" style={plateSize(size)}>
+      <div data-board={size} data-flip={flip || undefined} className="relative aspect-square h-full max-h-full max-w-full select-none narrow:h-[min(100%,calc(100vw-2.2rem))]" style={plateSize(size)}>
         {/* Carved frame around the painted map */}
         <div className="board-frame pointer-events-none absolute -inset-[9px] rounded-[10px]" />
         <div className="absolute inset-0 grid overflow-hidden rounded-[3px]" style={{ gridTemplate: `repeat(${size}, 1fr) / repeat(${size}, 1fr)` }}>

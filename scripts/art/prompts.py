@@ -196,3 +196,20 @@ def size(k):
     if k in FULL or k.startswith('pack') or k=='card-back': return 640,896
     if k[:3] in('ter','nex'): return 512,512
     return 736,640
+
+# Card backs of the profile page (spec 011). generate.py mirrors the left half, so they are truly symmetrical.
+_BACK="Flat symmetrical ornate playing card back design, front view, filling the whole image, {} , intricate engraved border all around, perfectly symmetrical left and right, rich material texture, soft studio light, no text, no letters, no people. Painterly fantasy."
+for _id,_d in {
+ 'dragon':"black and crimson dragon scale leather with polished copper filigree, a coiled golden dragon crest around a glowing ruby in the center",
+ 'moon':"deep violet velvet with engraved silver filigree, a large silver crescent moon holding a glowing amethyst star in the center, tiny stars around",
+ 'tide':"dark teal enamel with silver and pearl filigree shaped like curling waves, a glowing aquamarine drop inside a silver shell in the center",
+ 'forest':"dark emerald leather with antique gold leaf and vine filigree, a golden world tree with roots and a glowing green gem in the center",
+ 'sun':"ivory white lacquer with bright gold filigree, a radiant golden sun with long rays and a glowing topaz in the center",
+ 'sakura':"midnight indigo silk with pink cherry blossom branches and gold thread, a big pink blossom crystal in the center, japanese style ornament",
+ 'clockwork':"dark gunmetal steel plate with brass gears and rivets, a round brass astrolabe with a glowing cyan core in the center",
+}.items():
+    P['back-'+_id]=_BACK.format(_d)
+    ORDER.append('back-'+_id)
+_card_size=size
+def size(k):
+    return (640,896) if k.startswith('back-') else _card_size(k)

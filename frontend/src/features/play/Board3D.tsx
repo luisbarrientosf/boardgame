@@ -9,7 +9,8 @@ import { ArcArrow3D, DeathFx3D } from './board3d/effects';
 import { setHtmlLayer } from './board3d/Html';
 import { squareTexture } from './board3d/materials';
 import { Nexus3D } from './board3d/Nexus3D';
-import { ELEVATION, halfOf, markHeight, TableFrame, Terrain3D } from './board3d/Terrain3D';
+import { FRAME_TOP, FRAME_WIDTH, TableFrame } from './board3d/TableFrame';
+import { ELEVATION, halfOf, markHeight, Terrain3D } from './board3d/Terrain3D';
 import { GhostToken, Token3D } from './board3d/Token3D';
 import { squareLocator } from './fx/spot';
 import { BoardTips, boardPicker } from './TacticsBoard';
@@ -217,20 +218,57 @@ export default function Board3D(props: BoardProps) {
   );
 }
 
+/**
+ * Puts the camera as close as it can be with the whole table (frame, gems and the far Nexus) on screen, whatever the
+ * shape of the window, and returns the z it looks at. Tall windows look from higher up: the squares get taller.
+ */
+function frameTable(camera: THREE.PerspectiveCamera, aspect: number, boardSize: number): number {
+  const reach = boardSize / 2 + FRAME_WIDTH + 0.05;
+  const points = [-1, 1].flatMap((x) => [
+    new THREE.Vector3(x * reach, FRAME_TOP, -reach),
+    new THREE.Vector3(x * reach, FRAME_TOP, reach),
+    new THREE.Vector3(x * reach, -0.6, reach),
+  ]);
+  points.push(new THREE.Vector3(0, 1.5, -halfOf(boardSize)));
+  const pitch = THREE.MathUtils.degToRad(aspect < 1 ? 64 : 55);
+  camera.aspect = aspect;
+  camera.updateProjectionMatrix();
+  const bounds = (d: number, z: number) => {
+    camera.position.set(0, Math.sin(pitch) * d, z + Math.cos(pitch) * d);
+    camera.lookAt(0, 0, z);
+    camera.updateMatrixWorld();
+    const seen = points.map((p) => p.clone().project(camera));
+    return { x: Math.max(...seen.map((p) => Math.abs(p.x))), top: Math.max(...seen.map((p) => p.y)), bottom: -Math.min(...seen.map((p) => p.y)) };
+  };
+  let [near, far, z] = [boardSize, boardSize * 8, 0];
+  for (let i = 0; i < 18; i++) {
+    const d = (near + far) / 2;
+    // Same margin above and below
+    let [a, b] = [-boardSize / 2, boardSize / 2];
+    for (let k = 0; k < 14; k++) {
+      z = (a + b) / 2;
+      const { top, bottom } = bounds(d, z);
+      if (bottom > top) a = z;
+      else b = z;
+    }
+    const { x, top, bottom } = bounds(d, z);
+    if (Math.max(x, top, bottom) > 0.985) near = d;
+    else far = d;
+  }
+  bounds(far, z);
+  return z;
+}
+
 function CameraRig({ picker, layer, boardSize }: { picker: React.RefObject<Picker | null>; layer: React.RefObject<HTMLDivElement | null>; boardSize: number }) {
   const { camera, size, gl } = useThree();
   const home = useRef(new THREE.Vector3());
+  /** Point of the table (z) the camera looks at */
+  const aim = useRef(0);
   const intro = useRef<number | null>(null);
   const landed = useRef(false);
   useEffect(() => {
-    const aspect = size.width / Math.max(1, size.height);
-    // Framed for 9 squares plus the border; other boards keep the same share of the screen
-    const d = 14.6 * ((boardSize + 1) / 10) * Math.max(1, 1.2 / aspect);
-    home.current.set(0, d * 0.8, d * 0.58);
-    camera.position.copy(home.current);
-    camera.lookAt(0, 0, 0.25);
-    camera.updateProjectionMatrix();
-    camera.updateMatrixWorld();
+    aim.current = frameTable(camera as THREE.PerspectiveCamera, size.width / Math.max(1, size.height), boardSize);
+    home.current.copy(camera.position);
     // Width of a square in the middle of the table, for the labels
     const px = (x: number) => (new THREE.Vector3(x, 0, 0).project(camera).x / 2) * size.width;
     layer.current?.style.setProperty('--cell', `${(px(1) - px(0)).toFixed(1)}px`);
@@ -243,7 +281,7 @@ function CameraRig({ picker, layer, boardSize }: { picker: React.RefObject<Picke
     landed.current = t >= 1;
     const k = (1 - Math.min(1, t)) ** 3;
     camera.position.copy(home.current).add(new THREE.Vector3(k * 5, k * 4, k * 5));
-    camera.lookAt(0, 0, 0.25);
+    camera.lookAt(0, 0, aim.current);
   });
   useEffect(() => {
     const plane = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);

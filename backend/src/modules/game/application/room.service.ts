@@ -9,6 +9,8 @@ import { GIFT_DECKS } from '../../catalog/domain/gift-decks';
 import { STARTER_DECKS } from '../../catalog/domain/starter-decks';
 import { COINS_PER_BOT_LOSS, COINS_PER_BOT_WIN, COINS_PER_LOSS, COINS_PER_WIN } from '../../collection/domain/ports';
 import { DeckService } from '../../decks/application/deck.service';
+import { ProfileService } from '../../profile/application/profile.service';
+import { CARD_BACKS, DICE_SKINS } from '../../profile/domain/cosmetics';
 import { BOT_ID_PREFIX, decideBotAction, isBotId } from '../domain/bot-player';
 import { GameEngine, upgradeState } from '../domain/game-engine';
 import { DEFAULT_BOARD_SIZE, GameAction, STRIKE_MS } from '../domain/game-state';
@@ -40,6 +42,8 @@ const CLOCK_GRACE_MS = 1_500;
 /** Decks the bot may bring: every ready-made one */
 const BOT_DECKS = [...STARTER_DECKS, ...GIFT_DECKS];
 
+const pick = <T>(list: readonly T[]): T => list[randomInt(list.length)];
+
 interface ActiveRoom {
   room: Room;
   engine: GameEngine | null;
@@ -68,6 +72,7 @@ export class RoomService implements OnModuleInit {
     private readonly decks: DeckService,
     private readonly catalog: CatalogService,
     private readonly collection: CollectionService,
+    private readonly profiles: ProfileService,
     private readonly store: MatchStore,
     private readonly events: EventEmitter2,
   ) {}
@@ -99,14 +104,14 @@ export class RoomService implements OnModuleInit {
   }
 
   async create(user: AuthUser, deckId: string, boardSize: number = DEFAULT_BOARD_SIZE): Promise<RoomSummary> {
-    const deck = await this.decks.cardsForPlay(user.id, deckId);
+    const [deck, cosmetics] = await Promise.all([this.decks.cardsForPlay(user.id, deckId), this.profiles.cosmetics(user.id)]);
     if (this.myRooms(user.id).some((r) => r.status === 'playing')) throw new ConflictError('You already have a game in progress');
     for (const r of this.myRooms(user.id)) this.rooms.delete(r.code); // replace stale waiting rooms
     const room: Room = {
       code: this.newCode(),
       hostId: user.id,
       status: 'waiting',
-      players: [{ userId: user.id, username: user.username, deckId, deckName: deck.name }],
+      players: [{ userId: user.id, username: user.username, deckId, deckName: deck.name, cosmetics }],
       createdAt: Date.now(),
       boardSize,
     };
@@ -122,10 +127,10 @@ export class RoomService implements OnModuleInit {
     if (room.players.some((p) => p.userId === user.id)) return this.summary(active); // re-join
     if (room.status !== 'waiting') throw new ConflictError('Room is full');
     if (this.myRooms(user.id).some((r) => r.status === 'playing')) throw new ConflictError('You already have a game in progress');
-    const deck = await this.decks.cardsForPlay(user.id, deckId);
+    const [deck, cosmetics] = await Promise.all([this.decks.cardsForPlay(user.id, deckId), this.profiles.cosmetics(user.id)]);
     for (const r of this.myRooms(user.id)) this.rooms.delete(r.code);
 
-    room.players.push({ userId: user.id, username: user.username, deckId, deckName: deck.name });
+    room.players.push({ userId: user.id, username: user.username, deckId, deckName: deck.name, cosmetics });
     active.decks.set(user.id, deck.codes);
     const [host, guest] = room.players;
     active.engine = GameEngine.create(
@@ -148,17 +153,17 @@ export class RoomService implements OnModuleInit {
   /** Starts a match against the built-in bot right away (spec 006). */
   async createVsBot(user: AuthUser, deckId: string, boardSize: number = DEFAULT_BOARD_SIZE): Promise<RoomSummary> {
     if (this.myRooms(user.id).some((r) => r.status === 'playing')) throw new ConflictError('You already have a game in progress');
-    const deck = await this.decks.cardsForPlay(user.id, deckId);
+    const [deck, cosmetics] = await Promise.all([this.decks.cardsForPlay(user.id, deckId), this.profiles.cosmetics(user.id)]);
     for (const r of this.myRooms(user.id)) this.rooms.delete(r.code);
 
     const botDeck = BOT_DECKS[randomInt(BOT_DECKS.length)];
-    const bot = { userId: `${BOT_ID_PREFIX}${randomUUID()}`, username: 'Arcane Bot', deckId: 'starter', deckName: botDeck.name };
+    const bot = { userId: `${BOT_ID_PREFIX}${randomUUID()}`, username: 'Arcane Bot', deckId: 'starter', deckName: botDeck.name, cosmetics: { diceSkin: pick(DICE_SKINS), cardBack: pick(CARD_BACKS) } };
     const room: Room = {
       code: this.newCode(),
       hostId: user.id,
       status: 'playing',
       vsBot: true,
-      players: [{ userId: user.id, username: user.username, deckId, deckName: deck.name }, bot],
+      players: [{ userId: user.id, username: user.username, deckId, deckName: deck.name, cosmetics }, bot],
       createdAt: Date.now(),
       boardSize,
     };

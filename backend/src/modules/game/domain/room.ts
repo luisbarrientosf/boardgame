@@ -1,3 +1,4 @@
+import type { Cosmetics } from '../../profile/domain/cosmetics';
 import { GameState } from './game-state';
 
 export type RoomStatus = 'waiting' | 'playing' | 'finished';
@@ -7,6 +8,8 @@ export interface RoomPlayer {
   username: string;
   deckId: string;
   deckName: string;
+  /** Dice and card back both players see (spec 011). Missing on older rooms: the default look */
+  cosmetics?: Cosmetics;
 }
 
 export interface Room {

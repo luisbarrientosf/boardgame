@@ -87,7 +87,7 @@ export function PageTitle({ title, subtitle, actions }: { title: string; subtitl
     <div className="mb-7">
       <div className="flex flex-wrap items-end justify-between gap-x-8 gap-y-4">
         <div>
-          <h1 className="text-metal font-display text-[2.6rem] font-extrabold leading-tight">{title}</h1>
+          <h1 className="text-metal font-display text-[clamp(1.9rem,8.4vw,2.6rem)] font-extrabold leading-tight">{title}</h1>
           {subtitle && <p className="mt-0.5 max-w-[60ch] text-mist">{subtitle}</p>}
         </div>
         {actions}

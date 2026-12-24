@@ -3,12 +3,12 @@
 > Resume protocol: read this file, then the spec of the next item. Update this file at the end of every
 > checkpoint (or run `/checkpoint` in Claude Code). Each checkpoint = one commit on `dev`.
 
-## Current status: phases, artifacts, weapons, Sakura set, admin and languages (spec 010) on branch `claude/project-thread-cw8aem`, built on `claude/project-thread-cx2ekb` (spec 009)
+## Current status: profile, dice, card backs and table polish (spec 011) on branch `claude/project-thread-1msypb`, built on `claude/project-thread-cw8aem` (spec 010)
 
-**Resume point**: spec 010 is complete. Next: luis's feedback on the new rules and timers, then merge in order. New interface
+**Resume point**: spec 011 is complete. Next: luis's feedback on specs 009 to 011, then merge the branches in order. New interface
 texts go through `t('English text')` and need their Spanish line in `frontend/src/shared/i18n/es.ts`; new cards also need
 `cards.es.ts`, a prompt in `scripts/art/prompts.py` and a run of `scripts/art/generate.py` (see `docs/art-direction.md`); until then it shows its
-old emoji icon.
+old emoji icon. After pulling: `npm run setup` (there is a new migration).
 
 ## Checkpoints
 
@@ -42,10 +42,13 @@ old emoji icon.
 | 26 | 2026-12-24 | **Rules of spec 010**: board of 5/7/9/11 squares (7 by default), main 1 → combat with priority → main 2, turn and response clocks (90 s / 20 s), artifacts, weapons, colorless cards, rush/ambush, draw triggers, synergies, root/disarm/seal, 45-card Sakura Chronicles set, 2 packs, 3 gift decks, admin API | done — 700 bot-vs-bot games on 5 to 11 squares without rejected actions (median 17 turns on 5×5, 40 on 11×11); two-player match over sockets; turn clock measured (passes to the rival at 90 s) |
 | 27 | 2026-12-24 | **Interface of spec 010**: phase track, response bar, graveyards, target abilities, equip by dragging, blows played before anyone disappears, single wording for cards and tooltips (`shared/game/cardText.ts`), English/Spanish, settings panel, admin page, preview arrows everywhere | done — vs-bot matches in 2D and 3D and every page in headless Chrome (desktop and 390×844) |
 | 28 | 2026-12-24 | Sakura paintings (45 cards + booster) | done — reviewed on a contact sheet |
+| 29 | 2026-12-24 | **Profile** (spec 011): page with 8 sets of dice and 8 card backs, saved per account and seen by both players; link to the admin panel | done — API checked (bad ids 400, admin coins 403 for others), two-player match shows each one's backs |
+| 30 | 2026-12-24 | New 3D dice, new 3D table frame, smaller Nexus, abilities on hand cards, faded unplayable cards, borderless mythics, foil with glitter and stars | done — vs-bot matches in 2D and 3D in headless Chrome (software WebGL) |
+| 31 | 2026-12-24 | Phones and tablets: whole board, hand and large card on the screen at 360×640, 390×844, 667×375, 844×390, 820×1180 and 1024×768 | done — headless Chrome with touch emulation; not tried on a real phone |
 
 ## Next steps (suggested order)
 
-1. **Feedback round with luis** on the new phases, clocks and cards, and on the visual overhaul (smoothness of the 3D table on a real GPU, sound mix). Then merge spec 010 into spec 009's branch, that one into `feature/tactics-board`, and that one into `dev`.
+1. **Feedback round with luis** on the new phases, clocks and cards, and on the visual overhaul (smoothness of the 3D table on a real GPU, sound mix). Then merge spec 011 into spec 010's branch, that one into spec 009's, that one into `feature/tactics-board`, and that one into `dev`.
 2. **More abilities** (spec first): area attacks, line-of-sight for ranged units, terrain-shaping spells. Games got longer with terrain (~39 turns): consider faster units or a smaller Nexus if luis finds them slow.
 3. **Retaliation**: units that strike back when attacked (the priority model already exists).
 4. **Hardening** (see `security.md` backlog): refresh tokens in httpOnly cookies, email verification (today whoever registers an `ADMIN_EMAILS` address first gets the panel).

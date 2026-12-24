@@ -96,8 +96,8 @@ function CardDetails({ card, unit, note, actions, close }: { card: Card; unit?: 
   const printed = u && attackLabel(u.attack);
   const weapon = unit?.weapon && cards[unit.weapon.code];
   return (
-    <div className="w-[min(23rem,90vw)] space-y-4 text-[1.02rem]">
-      <div>
+    <div className="flex w-[min(23rem,90vw)] flex-col gap-4 text-[1.02rem] short:max-h-[calc(100dvh-2rem)] short:w-[min(23rem,calc(100vw-60dvh-12rem))] short:gap-3 short:overflow-y-auto short:py-1">
+      <div className="narrow:-order-2 short:-order-2">
         <h3 className="font-display text-[1.9rem] font-extrabold leading-tight" style={{ color: realm.metal[0], textShadow: `0 0 26px ${realm.glow}66` }}>
           {card.name}
         </h3>
@@ -171,7 +171,8 @@ function CardDetails({ card, unit, note, actions, close }: { card: Card; unit?: 
       </ul>
       <p className="font-book italic leading-snug text-[#b9ad94]">{card.flavor}</p>
       {note && <p className="panel-inset rounded-md px-3 py-2 text-[0.92rem] text-mist">{note}</p>}
-      <div className="flex flex-wrap gap-3 pt-1">
+      {/* On phones the buttons go right under the name, in sight without scrolling */}
+      <div className="flex flex-wrap gap-3 pt-1 narrow:-order-1 short:-order-1">
         {actions.map((a) => (
           <Button
             key={a.label}
@@ -195,7 +196,7 @@ function CardDetails({ card, unit, note, actions, close }: { card: Card; unit?: 
 /** Thumbnails around the current card, never more than fit in the screen. */
 const STRIP = 9;
 /** `!`: .btn sets its own position */
-const NAV_BUTTON = 'btn btn-ghost !fixed top-[40%] z-10 grid h-14 w-14 -translate-y-1/2 place-items-center rounded-full !p-0 md:top-1/2';
+const NAV_BUTTON = 'btn btn-ghost !fixed top-[40%] z-10 grid h-14 w-14 -translate-y-1/2 place-items-center rounded-full !p-0 md:top-1/2 narrow:top-auto narrow:bottom-3 narrow:translate-y-0';
 
 /** Large card view. Mounted once at the app root. */
 export function CardPreview() {
@@ -227,7 +228,7 @@ export function CardPreview() {
           animate={{ opacity: 1 }}
           exit={{ opacity: 0 }}
           onClick={close}
-          className={`fixed inset-0 z-[60] grid place-items-center bg-[radial-gradient(ellipse_at_center,rgb(16_20_38/0.86),rgb(2_3_8/0.96))] p-4 backdrop-blur-md ${many ? 'px-20 pb-40' : ''}`}
+          className={`fixed inset-0 z-[60] flex overflow-y-auto overflow-x-hidden bg-[radial-gradient(ellipse_at_center,rgb(16_20_38/0.86),rgb(2_3_8/0.96))] p-4 backdrop-blur-md ${many ? 'px-20 pb-40 narrow:px-4 narrow:pb-24 short:pb-4' : ''}`}
         >
           <motion.div
             initial={{ scale: 0.6, y: 40 }}
@@ -235,7 +236,7 @@ export function CardPreview() {
             exit={{ scale: 0.8, opacity: 0 }}
             transition={{ type: 'spring', stiffness: 320, damping: 26 }}
             onClick={(e) => e.stopPropagation()}
-            className="flex flex-col items-center gap-8 md:flex-row md:items-center"
+            className="m-auto flex flex-col items-center gap-8 narrow:gap-5 md:flex-row narrow:flex-col short:flex-row short:gap-6"
           >
             <div className="relative">
               <motion.div key={nav ? nav.index : 'single'} initial={nav ? { opacity: 0, x: 24 } : false} animate={{ opacity: 1, x: 0 }} transition={{ duration: 0.18 }}>
@@ -253,8 +254,8 @@ export function CardPreview() {
               <button aria-label={t('Next card')} title={t('Next card')} onClick={(e) => (e.stopPropagation(), go(nav.index + 1))} className={`${NAV_BUTTON} right-3 md:right-[max(1.5rem,calc(50vw-36rem))]`}>
                 <ChevronRight className="h-7 w-7" aria-hidden />
               </button>
-              <motion.div initial={{ y: 40, opacity: 0 }} animate={{ y: 0, opacity: 1 }} onClick={(e) => e.stopPropagation()} className="fixed inset-x-0 bottom-2 flex flex-col items-center gap-1 px-4" data-preview-hand>
-                <span className="flex justify-center gap-1.5">
+              <motion.div initial={{ y: 40, opacity: 0 }} animate={{ y: 0, opacity: 1 }} onClick={(e) => e.stopPropagation()} className="fixed inset-x-0 bottom-2 flex flex-col items-center gap-1 px-4 narrow:bottom-0 narrow:h-20 narrow:justify-center narrow:bg-[linear-gradient(transparent,rgb(2_3_8/0.96)_45%)] short:hidden" data-preview-hand>
+                <span className="flex justify-center gap-1.5 narrow:hidden">
                   {nav.cards.slice(first, first + STRIP).map((c, n) => {
                     const i = first + n;
                     const on = i === nav.index;
@@ -264,7 +265,7 @@ export function CardPreview() {
                         onClick={() => go(i)}
                         animate={{ y: on ? -10 : 0, opacity: on ? 1 : 0.55 }}
                         whileHover={{ y: -8, opacity: 1 }}
-                        className={`rounded-[4.6%/3.3%] ${Math.abs(i - nav.index) > 1 ? 'hidden sm:block' : ''} ${on ? 'shadow-[0_0_0_2px_#ecc877,0_0_20px_rgb(236_200_119/0.6)]' : ''}`}
+                        className={`rounded-[4.6%/3.3%] ${on ? 'shadow-[0_0_0_2px_#ecc877,0_0_20px_rgb(236_200_119/0.6)]' : ''}`}
                         aria-label={c.name}
                       >
                         <CardView card={c} size="sm" preview={false} hover={false} />
@@ -272,7 +273,7 @@ export function CardPreview() {
                     );
                   })}
                 </span>
-                <span className="text-[0.8rem] tabular-nums text-mist">
+                <span className="text-[0.8rem] tabular-nums text-mist narrow:text-base">
                   {nav.index + 1} / {nav.cards.length}
                 </span>
               </motion.div>

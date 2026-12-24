@@ -8,6 +8,8 @@ import { glowTexture, TEAM } from './materials';
 import { DamageNumber, HpBar3D } from './Token3D';
 
 const NEXUS_MAX = 25;
+/** It stands inside its square without covering its neighbours */
+const NEXUS_SCALE = 0.76;
 
 /** Hexagonal crystal obelisk: a prism with long points */
 const crystalGeometry = (() => {
@@ -66,7 +68,7 @@ export function Nexus3D({ at, hp, mine, destroyed }: { at: THREE.Vector3; hp: nu
     if (aura.current) aura.current.opacity = 0.3 + Math.sin(t * 2.2) * 0.08;
   });
   return (
-    <group position={at}>
+    <group position={at} scale={NEXUS_SCALE}>
       {/* Stepped stone pedestal with a glowing rune ring */}
       {[
         [0.5, 0.54, 0.09, 0.045],

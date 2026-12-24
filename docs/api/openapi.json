@@ -541,6 +541,68 @@
         ]
       }
     },
+    "/api/profile": {
+      "get": {
+        "operationId": "ProfileController_mine",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CosmeticsDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Dice and card back the player has chosen.",
+        "tags": [
+          "profile"
+        ]
+      },
+      "patch": {
+        "operationId": "ProfileController_update",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateProfileDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CosmeticsDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Changes the dice, the card back or both. Used by the matches that start from now on.",
+        "tags": [
+          "profile"
+        ]
+      }
+    },
     "/api/rooms": {
       "get": {
         "operationId": "RoomController_open",
@@ -1398,6 +1460,76 @@
           "cards"
         ]
       },
+      "CosmeticsDto": {
+        "type": "object",
+        "properties": {
+          "diceSkin": {
+            "description": "Dice shown when this player rolls",
+            "enum": [
+              "nexus",
+              "obsidian",
+              "ivory",
+              "jade",
+              "lava",
+              "frost",
+              "sakura",
+              "cosmos"
+            ],
+            "type": "string"
+          },
+          "cardBack": {
+            "description": "Back of this player's cards",
+            "enum": [
+              "sakura",
+              "classic",
+              "dragon",
+              "moon",
+              "tide",
+              "forest",
+              "sun",
+              "clockwork"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "diceSkin",
+          "cardBack"
+        ]
+      },
+      "UpdateProfileDto": {
+        "type": "object",
+        "properties": {
+          "diceSkin": {
+            "type": "string",
+            "description": "nexus | obsidian | ivory | jade | lava | frost | sakura | cosmos",
+            "enum": [
+              "nexus",
+              "obsidian",
+              "ivory",
+              "jade",
+              "lava",
+              "frost",
+              "sakura",
+              "cosmos"
+            ]
+          },
+          "cardBack": {
+            "type": "string",
+            "description": "classic | dragon | moon | tide | forest | sun | sakura | clockwork",
+            "enum": [
+              "classic",
+              "dragon",
+              "moon",
+              "tide",
+              "forest",
+              "sun",
+              "sakura",
+              "clockwork"
+            ]
+          }
+        }
+      },
       "RoomPlayerDto": {
         "type": "object",
         "properties": {
@@ -1409,6 +1541,14 @@
           },
           "deckName": {
             "type": "string"
+          },
+          "cosmetics": {
+            "description": "Dice and card back of this player; missing on old matches",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/CosmeticsDto"
+              }
+            ]
           }
         },
         "required": [

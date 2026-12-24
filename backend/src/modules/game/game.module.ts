@@ -3,6 +3,7 @@ import { MongooseModule } from '@nestjs/mongoose';
 import { CatalogModule } from '../catalog/catalog.module';
 import { CollectionModule } from '../collection/collection.module';
 import { DecksModule } from '../decks/decks.module';
+import { ProfileModule } from '../profile/profile.module';
 import { RoomService } from './application/room.service';
 import { MatchStore } from './domain/room';
 import { GameEventDoc, GameEventSchema, GameSnapshotDoc, GameSnapshotSchema } from './infrastructure/match.schemas';
@@ -19,6 +20,7 @@ import { RoomController } from './presentation/room.controller';
     CatalogModule,
     CollectionModule,
     DecksModule,
+    ProfileModule,
   ],
   controllers: [RoomController],
   providers: [RoomService, GameGateway, { provide: MatchStore, useClass: MongoMatchStore }],

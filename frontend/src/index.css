@@ -24,6 +24,10 @@
   --color-foe: #ff5d55;
 }
 
+/* Phones at the game table: `narrow` held upright, `short` lying on its side */
+@custom-variant narrow (@media (max-width: 63.99rem) and (orientation: portrait), (max-width: 47.99rem) and (min-height: 501px));
+@custom-variant short (@media (max-height: 500px) and (orientation: landscape));
+
 @layer base {
   html,
   body,
@@ -243,6 +247,51 @@
     calc(var(--px, 0.3) * 100%) calc(var(--py, 0.3) * 100%) / 300% 300% no-repeat;
 }
 
+/* Glitter in the foil: two layers of flakes, each lit by its own band of light, so they flash as the card tilts */
+.glitter {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  border-radius: inherit;
+  mix-blend-mode: color-dodge;
+  background: url('/ui/glitter-a.webp') 0 0 / 74cqw;
+  opacity: calc(0.42 + var(--holo, 0) * 0.55);
+  mask: linear-gradient(112deg, rgb(0 0 0 / 0.2) 30%, #000 45%, #000 52%, rgb(0 0 0 / 0.2) 67%) calc(100% - var(--px, 0.35) * 100%) 0 / 300% 100%;
+}
+.glitter-b {
+  background: url('/ui/glitter-b.webp') 20cqw 31cqw / 61cqw;
+  mask: linear-gradient(68deg, rgb(0 0 0 / 0.12) 28%, #000 46%, #000 53%, rgb(0 0 0 / 0.12) 70%) calc(var(--py, 0.6) * 100%) 0 / 300% 100%;
+}
+/* Stars that light up one group after another (opacity and transform only) */
+.sparkles {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background-repeat: no-repeat;
+  opacity: 0;
+  animation: twinkle 3.6s ease-in-out infinite;
+}
+@keyframes twinkle {
+  0%, 38%, 100% {
+    opacity: 0;
+    transform: scale(0.985);
+  }
+  14% {
+    opacity: 1;
+    transform: none;
+  }
+  24% {
+    opacity: 0.55;
+  }
+}
+/* Edge of the borderless mythics: a hair of rainbow metal */
+.card-hairline {
+  border-radius: 4.6% / 3.3%;
+  padding: 1.1cqw;
+  background: conic-gradient(from 210deg, #ffb36b, #ff6f91, #b98cff, #6fc7ff, #8ff0c0, #ffe08a, #ffb36b);
+  mask: linear-gradient(#000 0 0) content-box exclude, linear-gradient(#000 0 0);
+}
+
 /* Light sweep on rare and mythic cards (transform only) */
 .sheen {
   position: absolute;
@@ -301,6 +350,7 @@
 
 @media (prefers-reduced-motion: reduce) {
   .sheen::after,
+  .sparkles,
   .foil::after,
   .glow-playable::before,
   .glow-mythic::before,
@@ -311,6 +361,16 @@
 }
 
 /* ---------- battlefield ---------- */
+/* Height of the cards in the hand. Upright phones give it what the board (as wide as the screen) leaves free */
+.game-table {
+  --hand-h: clamp(6rem, 21.5vh, 14rem);
+  @variant narrow {
+    --hand-h: clamp(max(5.6rem, 14.5dvh), calc(100dvh - 100vw - 16.5rem), 12rem);
+  }
+  @variant short {
+    --hand-h: min(50dvh, 23vw, 11rem);
+  }
+}
 /* Unit that can still act: a breathing light behind the token (opacity only) */
 .token-ready {
   box-shadow: 0 0 0 2px rgb(255 240 190 / 0.9), 0 0 20px 6px rgb(255 200 90 / 0.75);
