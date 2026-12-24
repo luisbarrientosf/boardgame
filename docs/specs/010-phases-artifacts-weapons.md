@@ -19,6 +19,8 @@ Branch `claude/project-thread-cw8aem` (built on the visual overhaul, spec 009). 
 
 Empower and haste effects only work on your own turn (you cannot attack or move on the rival's).
 
+The client passes by itself when you have nothing to respond with (setting "Pass automatically", on by default).
+
 ## Clocks
 - Turn: 90 s. Response window: 20 s for each priority. The turn clock stops during combat and gives back at least 15 s.
 - When the turn clock runs out the turn ends and undeclared/pending attacks are lost. When the response clock runs out it is a pass.

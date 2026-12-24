@@ -7,7 +7,7 @@ import { COLOR_META } from './theme';
 const size = { em: 'h-[1em] w-[1em] text-[1em]', sm: 'h-4 w-4 text-[1rem]', md: 'h-6 w-6 text-[1.5rem]', lg: 'h-9 w-9 text-[2.25rem]' };
 type PipSize = keyof typeof size;
 
-/** A mana orb: polished stone in the realm's color with its sigil. `C` is generic mana (an amount). */
+/** A mana orb: polished stone in the realm's color with its sigil. `C` is generic mana when it has an amount, else the mark of colorless cards. */
 export function ManaPip({ color, s = 'md', amount }: { color: Color | 'C'; s?: PipSize; amount?: number }) {
   const pip = color === 'C' ? { from: '#eef1f5', to: '#8b94a3', ink: '#1c222c' } : COLOR_META[color].pip;
   return (
@@ -20,7 +20,7 @@ export function ManaPip({ color, s = 'md', amount }: { color: Color | 'C'; s?: P
       }}
       title={color === 'C' ? undefined : t('{color} mana', { color: COLOR_META[color].name })}
     >
-      {color === 'C' ? <span className="font-display text-[0.62em] font-black leading-none">{amount ?? ''}</span> : <Sigil color={color} className="h-[68%] w-[68%]" />}
+      {amount !== undefined ? <span className="font-display text-[0.62em] font-black leading-none">{amount}</span> : <Sigil color={color} className="h-[68%] w-[68%]" />}
     </span>
   );
 }

@@ -17,10 +17,11 @@ import { RoomService } from '../application/room.service';
 import { LOBBY_UPDATED, ROOM_UPDATED, RoomUpdatedEvent } from '../domain/room';
 import { isCoord, isRoomCode, parseAction } from './action.parser';
 
-type Ack = (response: { ok: boolean; error?: string }) => void;
-
 /** Max rate of grab hints per socket (~16/s) */
 const GRAB_MIN_INTERVAL_MS = 60;
+/** Actions and room requests a socket may send per second */
+const MAX_REQUESTS_PER_SECOND = 20;
+const TOO_FAST = 'Too many actions at once, slow down';
 
 /**
  * Real-time channel (Socket.IO namespace /game). See docs/specs/005-online-rooms.md for the event contract.
@@ -50,6 +51,7 @@ export class GameGateway implements OnGatewayConnection {
   @SubscribeMessage('room:watch')
   watch(@ConnectedSocket() client: Socket, @MessageBody() body: { code?: unknown }) {
     const user = client.data.user as AuthUser;
+    if (this.tooFast(client)) return { ok: false, error: TOO_FAST };
     if (!isRoomCode(body?.code)) return { ok: false, error: 'Invalid room code' };
     try {
       client.emit('room:state', this.rooms.view(user.id, body.code.toUpperCase()));
@@ -60,7 +62,8 @@ export class GameGateway implements OnGatewayConnection {
   }
 
   @SubscribeMessage('game:action')
-  async action(@ConnectedSocket() client: Socket, @MessageBody() body: { code?: unknown; action?: unknown }, ack?: Ack) {
+  async action(@ConnectedSocket() client: Socket, @MessageBody() body: { code?: unknown; action?: unknown }) {
+    if (this.tooFast(client)) return { ok: false, error: TOO_FAST };
     const user = client.data.user as AuthUser;
     try {
       if (!isRoomCode(body?.code)) throw new DomainError('BAD_REQUEST', 'Invalid room code');
@@ -103,6 +106,16 @@ export class GameGateway implements OnGatewayConnection {
   @OnEvent(LOBBY_UPDATED)
   broadcastLobby() {
     this.server.emit('lobby:rooms', this.rooms.openRooms());
+  }
+
+  /** Counts the requests of a socket in one-second windows. */
+  private tooFast(client: Socket): boolean {
+    const now = Date.now();
+    const current = client.data.requests as { since: number; count: number } | undefined;
+    const window = current && now - current.since < 1000 ? current : { since: now, count: 0 };
+    window.count++;
+    client.data.requests = window;
+    return window.count > MAX_REQUESTS_PER_SECOND;
   }
 
   private message(error: unknown): string {

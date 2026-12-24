@@ -38,7 +38,7 @@ export function PackArt({ type, className = '', part }: { type: string; classNam
           <Logo />
         </div>
         <div className="absolute inset-x-[8cqw] bottom-[12.5%] text-center font-display text-[#fff6dc]" style={{ textShadow: '0 0.6cqw 1.6cqw #000' }}>
-          <p className="text-[9.5cqw] font-extrabold leading-none">{p.label}</p>
+          <p className="text-[9.5cqw] font-extrabold leading-none">{t(p.label)}</p>
           <p className="mt-[2cqw] font-sans text-[5.4cqw] font-medium" style={{ color: p.foil[0] }}>
             {t('Trading cards')}
           </p>

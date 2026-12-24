@@ -42,6 +42,8 @@ export function RequireAuth() {
 /** Hides the admin screens; the server checks the account on every request. */
 export function RequireAdmin() {
   const isAdmin = useAuth((s) => s.user?.isAdmin);
+  // A session stored before the panel existed does not know yet: AppLayout is asking the server
+  if (isAdmin === undefined) return <Spinner />;
   return isAdmin ? <Outlet /> : <Navigate to="/" replace />;
 }
 
@@ -88,7 +90,7 @@ export function AppLayout() {
                 to={to}
                 end={to === '/'}
                 className={({ isActive }) =>
-                  `relative flex flex-1 flex-col items-center justify-center gap-0.5 px-4 font-display text-xs font-bold transition-colors md:flex-none md:flex-row md:gap-2 md:text-[0.95rem] ${isActive ? 'text-gold' : 'text-mist hover:text-parchment'}`
+                  `relative flex flex-1 flex-col items-center justify-center gap-0.5 px-1 font-display text-xs font-bold transition-colors md:flex-none md:flex-row md:gap-2 md:px-4 md:text-[0.95rem] ${isActive ? 'text-gold' : 'text-mist hover:text-parchment'}`
                 }
               >
                 {({ isActive }) => (
@@ -108,7 +110,10 @@ export function AppLayout() {
           <div className="flex items-center gap-1 sm:gap-3 md:ml-auto">
             <Coins amount={coins} />
             <span className="hidden font-bold lg:inline">{user?.username}</span>
-            <SoundButton />
+            {/* On phones the volume is in the settings */}
+            <span className="max-sm:hidden">
+              <SoundButton />
+            </span>
             <SettingsButton />
             <button
               onClick={() => {

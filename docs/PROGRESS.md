@@ -3,10 +3,11 @@
 > Resume protocol: read this file, then the spec of the next item. Update this file at the end of every
 > checkpoint (or run `/checkpoint` in Claude Code). Each checkpoint = one commit on `dev`.
 
-## Current status: visual overhaul (spec 009) on branch `claude/project-thread-cx2ekb`, built on `feature/tactics-board`
+## Current status: phases, artifacts, weapons, Sakura set, admin and languages (spec 010) on branch `claude/project-thread-cw8aem`, built on `claude/project-thread-cx2ekb` (spec 009)
 
-**Resume point**: spec 009 is complete, including the 107 paintings. Next: luis's feedback, then merge. A new card needs a
-prompt in `scripts/art/prompts.py` and a run of `scripts/art/generate.py` (see `docs/art-direction.md`); until then it shows its
+**Resume point**: spec 010 is complete. Next: luis's feedback on the new rules and timers, then merge in order. New interface
+texts go through `t('English text')` and need their Spanish line in `frontend/src/shared/i18n/es.ts`; new cards also need
+`cards.es.ts`, a prompt in `scripts/art/prompts.py` and a run of `scripts/art/generate.py` (see `docs/art-direction.md`); until then it shows its
 old emoji icon.
 
 ## Checkpoints
@@ -38,21 +39,24 @@ old emoji icon.
 | 23 | 2026-12-23 | Battle effects per realm shared by both tables, spell reveal, synthesized sound with volume and mute | done — effect sheet and sound levels measured; nobody has listened to the mix yet |
 | 24 | 2026-12-23 | Polish: phone layouts, no tooltips over dice, dimming ends when the blow lands, held cards use the live turn state | done — full 2D match, 3D actions and 3D end of match, victory/defeat with two players in headless Chrome |
 | 25 | 2026-12-23 | All 107 paintings (91 cards, 5 terrains, 2 Nexus, card back, 2 packs, 6 backgrounds) generated and reviewed on contact sheets | done |
+| 26 | 2026-12-24 | **Rules of spec 010**: board of 5/7/9/11 squares (7 by default), main 1 → combat with priority → main 2, turn and response clocks (90 s / 20 s), artifacts, weapons, colorless cards, rush/ambush, draw triggers, synergies, root/disarm/seal, 45-card Sakura Chronicles set, 2 packs, 3 gift decks, admin API | done — 700 bot-vs-bot games on 5 to 11 squares without rejected actions (median 17 turns on 5×5, 40 on 11×11); two-player match over sockets; turn clock measured (passes to the rival at 90 s) |
+| 27 | 2026-12-24 | **Interface of spec 010**: phase track, response bar, graveyards, target abilities, equip by dragging, blows played before anyone disappears, single wording for cards and tooltips (`shared/game/cardText.ts`), English/Spanish, settings panel, admin page, preview arrows everywhere | done — vs-bot matches in 2D and 3D and every page in headless Chrome (desktop and 390×844) |
+| 28 | 2026-12-24 | Sakura paintings (45 cards + booster) | done — reviewed on a contact sheet |
 
 ## Next steps (suggested order)
 
-1. **Feedback round with luis** on the visual overhaul (smoothness of the 3D table on a real GPU, sound mix), then merge it into `feature/tactics-board`, and that branch into `dev`.
+1. **Feedback round with luis** on the new phases, clocks and cards, and on the visual overhaul (smoothness of the 3D table on a real GPU, sound mix). Then merge spec 010 into spec 009's branch, that one into `feature/tactics-board`, and that one into `dev`.
 2. **More abilities** (spec first): area attacks, line-of-sight for ranged units, terrain-shaping spells. Games got longer with terrain (~39 turns): consider faster units or a smaller Nexus if luis finds them slow.
-3. **Retaliation / reactions** on the opponent's turn (needs a priority model).
-4. **Hardening** (see `security.md` backlog): refresh tokens in httpOnly cookies, rate limits on sockets, email verification.
+3. **Retaliation**: units that strike back when attacked (the priority model already exists).
+4. **Hardening** (see `security.md` backlog): refresh tokens in httpOnly cookies, email verification (today whoever registers an `ADMIN_EMAILS` address first gets the panel).
 5. **Tests**: domain unit tests for `game-engine.ts` and `mana.ts` first (pure functions, highest value), then API e2e.
 6. **Scale-out**: Redis adapter for Socket.IO + Redis for live game state when running more than one backend instance.
-7. Mulligan, hand size limit (discard to 7), turn timer, reconnect indicator, spectators.
+7. Mulligan, hand size limit (discard to 7), reconnect indicator, spectators.
 
 ## Known limitations (MVP by design)
 
 - Abilities are simple self-targeted dice effects; spells are single-target with no range limit.
-- Only the active player acts; ranged attacks ignore line of sight; no retaliation.
+- The rival only acts during combat; spells and abilities resolve at once, there is no stack; one weapon per creature; ranged attacks ignore line of sight; no retaliation.
 - No hand-size limit or mulligan.
 - One backend instance (live games are in memory, snapshotted to Mongo after every action and restored on restart).
 - JWT kept in localStorage (see `security.md`).

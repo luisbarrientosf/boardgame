@@ -179,6 +179,7 @@ export default function Board3D(props: BoardProps) {
               card={cards[u.code]}
               mine={mine}
               ready={look.ready}
+              moves={look.moves}
               spent={look.spent}
               declared={look.declared}
               at={toWorld(u.pos!)}

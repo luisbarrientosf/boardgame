@@ -281,6 +281,8 @@ export function unitLook(props: BoardProps, unit: CardInstance, mine: boolean) {
   return {
     canDrag: mine && myAction && !!acts?.drag,
     ready: awaited && !!acts?.any,
+    /** Squares it can still move, shown on your units while you may move them */
+    moves: awaited && game.phase !== 'combat' && acts?.any ? unit.movesLeft : 0,
     spent: awaited && game.phase !== 'combat' && !acts?.any,
     declared: game.attacks.some((a) => a.iid === unit.iid),
   };

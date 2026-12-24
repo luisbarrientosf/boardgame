@@ -2,12 +2,13 @@ import { Axe, Ban, BookOpen, Crown, Droplet, Dices, Flag, Footprints, Gem, Hand,
 import { AnimatePresence, motion } from 'motion/react';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
+import { deckTitle } from '../decks/DeckBox';
 import type { Card, CardInstance, Color, GameView, LogEntry, ManaPool, Phase, PlayerView } from '../../shared/api/types';
 import { playSfx } from '../../shared/audio/sfx';
 import { t } from '../../shared/i18n';
 import { logText } from '../../shared/i18n/log';
 import { cardThumb } from '../../shared/ui/art';
-import { openPreviewSet } from '../../shared/ui/CardPreview';
+import { openPreviewSet, usePreview } from '../../shared/ui/CardPreview';
 import { CardBack, CardView } from '../../shared/ui/CardView';
 import { ImpactBurst, shake, useCountTo, useHit } from '../../shared/ui/fx';
 import { ManaPip } from '../../shared/ui/ManaCost';
@@ -101,7 +102,7 @@ export function PlayerBox({ player, active, awaiting, you }: { player: PlayerVie
         <NexusLife life={player.life} mine={!!you} />
         <div className="min-w-0 flex-1">
           <p className={`truncate font-display text-[0.95rem] font-bold leading-tight ${you ? 'text-ally' : 'text-[#ff9b90]'}`}>{player.username}</p>
-          <p className="truncate text-[0.75rem] leading-tight text-mist" title={player.deckName}>{player.deckName}</p>
+          <p className="truncate text-[0.75rem] leading-tight text-mist" title={deckTitle({ name: player.deckName })}>{deckTitle({ name: player.deckName })}</p>
           <div className="mt-1.5 flex justify-between text-[0.8rem] font-bold">
             <Count icon={Layers} value={player.libraryCount} label={t('Library')} />
             <Count icon={Hand} value={player.handCount} label={t('Hand')} />
@@ -140,6 +141,13 @@ export function OpponentHand({ count }: { count: number }) {
 export function GraveyardZone({ cards, lookup, mine }: { cards: CardInstance[]; lookup: Record<string, Card>; mine: boolean }) {
   const [open, setOpen] = useState(false);
   const last = cards.slice(-5);
+  useEffect(() => {
+    if (!open) return;
+    // Captured first: with a card open on top, Esc closes only that card
+    const onKey = (e: KeyboardEvent) => e.key === 'Escape' && !usePreview.getState().card && setOpen(false);
+    window.addEventListener('keydown', onKey, true);
+    return () => window.removeEventListener('keydown', onKey, true);
+  }, [open]);
   return (
     <>
       <button

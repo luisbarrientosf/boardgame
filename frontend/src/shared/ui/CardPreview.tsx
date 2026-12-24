@@ -194,7 +194,8 @@ function CardDetails({ card, unit, note, actions, close }: { card: Card; unit?: 
 
 /** Thumbnails around the current card, never more than fit in the screen. */
 const STRIP = 9;
-const NAV_BUTTON = 'btn btn-ghost fixed top-[40%] z-10 grid h-14 w-14 -translate-y-1/2 place-items-center rounded-full !p-0 md:top-1/2';
+/** `!`: .btn sets its own position */
+const NAV_BUTTON = 'btn btn-ghost !fixed top-[40%] z-10 grid h-14 w-14 -translate-y-1/2 place-items-center rounded-full !p-0 md:top-1/2';
 
 /** Large card view. Mounted once at the app root. */
 export function CardPreview() {

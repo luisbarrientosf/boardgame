@@ -35,10 +35,13 @@ export function AttackPlate({ unit, card, className }: { unit: CardInstance; car
   if (card.type !== 'creature') return <span />;
   const dice = liveBonusDice(unit);
   const flat = unit.live?.attack ?? 0;
+  const label = attackLabel(card.unit!.attack, dice, flat);
+  // "2+d8" fills its half of the token by itself: the sword gives way, and longer ones shrink
+  const long = label.length > 2;
   return (
     <Plate tone={flat < 0 ? 'weak' : flat > 0 || dice.length ? 'boosted' : 'attack'} title={t('Attack')} className={className}>
-      <Sword className={ICON} strokeWidth={2.8} aria-hidden />
-      {attackLabel(card.unit!.attack, dice, flat)}
+      {!long && <Sword className={ICON} strokeWidth={2.8} aria-hidden />}
+      <span style={label.length > 4 ? { fontSize: `${Math.max(0.6, 4.4 / label.length)}em` } : undefined}>{label}</span>
     </Plate>
   );
 }

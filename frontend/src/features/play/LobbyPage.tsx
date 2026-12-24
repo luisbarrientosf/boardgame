@@ -152,7 +152,7 @@ export function LobbyPage() {
                 key={d.id}
                 role="radio"
                 aria-checked={deckId === d.id}
-                aria-label={d.name}
+                aria-label={deckTitle(d)}
                 onClick={() => setDeckId(d.id)}
                 initial={{ opacity: 0, y: 24 }}
                 animate={{ opacity: 1, y: deckId === d.id ? -8 : 0 }}
@@ -224,7 +224,7 @@ export function LobbyPage() {
               <li key={r.code} className="panel-inset flex items-center justify-between gap-3 rounded-md px-4 py-2.5">
                 <div className="min-w-0">
                   <p className="truncate font-bold">{r.players[0]?.username}</p>
-                  <p className="truncate text-sm text-mist">{r.players[0]?.deckName}</p>
+                  <p className="truncate text-sm text-mist">{deckTitle({ name: r.players[0]?.deckName ?? '' })}</p>
                 </div>
                 <Button size="sm" disabled={!canPlay} onClick={() => join(r.code)}>
                   {t('Join')}

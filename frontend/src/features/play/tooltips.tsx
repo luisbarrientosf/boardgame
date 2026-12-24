@@ -182,7 +182,7 @@ export function UnitTooltip({ game, unit, card, cards, mine }: { game: GameView;
         {creature && unit.summoningSick && (
           <p className="text-mist">{t(keywords.length === 0 ? 'Just deployed: acts next turn' : keywords.length === 2 ? 'Just deployed: can already act' : keywords[0] === 'rush' ? 'Just deployed: attacks next turn' : 'Just deployed: moves next turn')}</p>
         )}
-        {creature && !unit.summoningSick && unit.attacked && <p className="text-mist">{t('Already attacked this turn')}</p>}
+        {creature && ownTurn && !unit.summoningSick && unit.attacked && <p className="text-mist">{t('Already attacked this turn')}</p>}
         {creature && dice.length > (live?.perk === 'attack' ? 1 : 0) && <p className="text-gold">{t('Empowered: its next attack is stronger')}</p>}
       </div>
     </FloatingTip>

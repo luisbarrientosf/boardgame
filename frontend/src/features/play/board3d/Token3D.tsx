@@ -82,6 +82,8 @@ export interface Token3DProps {
   card: Card;
   mine: boolean;
   ready: boolean;
+  /** Movement left to show */
+  moves?: number;
   at: THREE.Vector3;
   dimmed: boolean;
   hovered: boolean;
@@ -97,7 +99,7 @@ export interface Token3DProps {
   onClick?: () => void;
 }
 
-export function Token3D({ unit, card, mine, ready, at, dimmed, hovered, lunge, lifted, spent, declared, onHover, onPress, onClick }: Token3DProps) {
+export function Token3D({ unit, card, mine, ready, moves = 0, at, dimmed, hovered, lunge, lifted, spent, declared, onHover, onPress, onClick }: Token3DProps) {
   const group = useRef<THREE.Group>(null);
   const body = useRef<THREE.Group>(null);
   const flash = useRef<THREE.MeshBasicMaterial>(null);
@@ -219,7 +221,7 @@ export function Token3D({ unit, card, mine, ready, at, dimmed, hovered, lunge, l
             </span>
             <span className="flex flex-col items-end gap-0.5">
               <StatusDiscs unit={unit} declared={declared} />
-              {mine && ready && unit.movesLeft > 0 && <MovesPlate squares={unit.movesLeft} />}
+              {moves > 0 && <MovesPlate squares={moves} />}
             </span>
           </span>
         </Html>

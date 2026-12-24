@@ -1,6 +1,6 @@
 import { Hand } from 'lucide-react';
 import { AnimatePresence, motion } from 'motion/react';
-import { useRef, type PointerEvent as ReactPointerEvent } from 'react';
+import { useRef, type CSSProperties, type PointerEvent as ReactPointerEvent } from 'react';
 import { createPortal } from 'react-dom';
 import type { Card, CardInstance, DiceRoll, Square } from '../../shared/api/types';
 import { allSquares, key, terrainAt } from '../../shared/game/board';
@@ -77,6 +77,9 @@ function MoveOutline({ edges, size, toView }: { edges: NonNullable<BoardInput['h
   );
 }
 
+/** Text size of the plates around the tokens: it follows the size of a square. */
+const plateSize = (size: number) => ({ '--plate': `min(${(11.6 / size).toFixed(2)}vh, ${(15.9 / size).toFixed(2)}vw)` }) as CSSProperties;
+
 /**
  * Tactics board (specs 007, 010). Your side is always drawn at the bottom (the view is rotated 180° for the player on row 0).
  * Tokens live in an absolutely positioned layer and move with transforms, so movement animates smoothly.
@@ -118,7 +121,7 @@ export function TacticsBoard(props: BoardProps) {
 
   return (
     <RollContext.Provider value={rollRef}>
-      <div data-board={size} data-flip={flip || undefined} className="relative aspect-square h-full max-h-full max-w-full select-none max-md:h-[min(100%,calc(100vw-2.4rem))]">
+      <div data-board={size} data-flip={flip || undefined} className="relative aspect-square h-full max-h-full max-w-full select-none max-md:h-[min(100%,calc(100vw-2.4rem))]" style={plateSize(size)}>
         {/* Carved frame around the painted map */}
         <div className="board-frame pointer-events-none absolute -inset-[9px] rounded-[10px]" />
         <div className="absolute inset-0 grid overflow-hidden rounded-[3px]" style={{ gridTemplate: `repeat(${size}, 1fr) / repeat(${size}, 1fr)` }}>
@@ -182,7 +185,7 @@ export function TacticsBoard(props: BoardProps) {
                   onClick={look.canDrag ? undefined : () => onInspect(u, mine)}
                 >
                   <div className={`absolute inset-[7%] ${isHeld ? 'rounded-[20%] shadow-[0_10px_18px_rgb(0_0_0/0.7),0_0_0_3px_rgb(255_176_90/0.9)]' : ''}`}>
-                    <Token unit={u} card={cards[u.code]} mine={mine} ready={look.ready} spent={look.spent} declared={look.declared} lunge={lunge(u)} />
+                    <Token unit={u} card={cards[u.code]} mine={mine} ready={look.ready} moves={look.moves} spent={look.spent} declared={look.declared} lunge={lunge(u)} />
                   </div>
                   {isHeld && (
                     <span className="pointer-events-none absolute -top-3 left-1/2 z-20 inline-flex -translate-x-1/2 items-center gap-1 whitespace-nowrap rounded bg-[#ffb05a] px-1 text-[10px] font-extrabold text-[#2a1405]">

@@ -90,7 +90,7 @@ const COLUMNS: Column[] = [
     label: 'Name',
     value: (c) => c.name,
     cell: (c) => (
-      <span className="flex items-center gap-3">
+      <span className="flex min-w-52 items-center gap-3">
         <img src={cardThumb(c.code)} alt="" loading="lazy" onError={(e) => (e.currentTarget.style.visibility = 'hidden')} className="h-9 w-12 shrink-0 rounded object-cover object-[50%_28%]" />
         <b>{c.name}</b>
       </span>

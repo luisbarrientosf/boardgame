@@ -50,6 +50,8 @@ interface TokenProps {
   card: Card;
   mine: boolean;
   ready: boolean;
+  /** Movement left to show */
+  moves?: number;
   /** Your unit has nothing left to do this turn */
   spent?: boolean;
   lifted?: boolean;
@@ -59,12 +61,12 @@ interface TokenProps {
   declared?: boolean;
 }
 
-const PLATE = 'absolute z-10 text-[clamp(10px,1.65vh,16px)]';
+const PLATE = 'absolute z-10 text-[clamp(8px,var(--plate,1.65vh),18px)]';
 /** Pulls back, hits at 55% (when the damage shows) and returns */
 const LUNGE_MS = 600;
 
 /** A creature or artifact on the board: its painting in a metal frame, numbers on top and the HP bar at the bottom. */
-export function Token({ unit, card, mine, ready, spent, lifted, lunge, declared }: TokenProps) {
+export function Token({ unit, card, mine, ready, moves = 0, spent, lifted, lunge, declared }: TokenProps) {
   const cards = useCatalog((s) => s.cards);
   const present = useIsPresent();
   const hit = useHit(unit.hp);
@@ -118,7 +120,7 @@ export function Token({ unit, card, mine, ready, spent, lifted, lunge, declared 
         <ReachPlate unit={unit} card={card} className={`${PLATE} -bottom-[4%] -left-[3%]`} />
         <GearDiscs unit={unit} card={card} cards={cards} className={`${PLATE} -left-[6%] top-[34%]`} />
         <StatusDiscs unit={unit} declared={declared} className={`${PLATE} -right-[6%] top-[34%] flex-col`} />
-        {mine && ready && unit.movesLeft > 0 && <MovesPlate squares={unit.movesLeft} className={`${PLATE} -bottom-[4%] -right-[3%]`} />}
+        {moves > 0 && <MovesPlate squares={moves} className={`${PLATE} -bottom-[4%] -right-[3%]`} />}
       </div>
       {/* Shield: a bubble around the token */}
       {unit.shielded && (

@@ -3,7 +3,7 @@ import { ConfigModule, ConfigService } from '@nestjs/config';
 import { APP_GUARD } from '@nestjs/core';
 import { EventEmitterModule } from '@nestjs/event-emitter';
 import { MongooseModule } from '@nestjs/mongoose';
-import { ThrottlerGuard, ThrottlerModule } from '@nestjs/throttler';
+import { ThrottlerModule } from '@nestjs/throttler';
 import { AdminModule } from './modules/admin/admin.module';
 import { CatalogModule } from './modules/catalog/catalog.module';
 import { CollectionModule } from './modules/collection/collection.module';
@@ -14,6 +14,7 @@ import { StoreModule } from './modules/store/store.module';
 import { AuthSharedModule } from './shared/auth/auth-shared.module';
 import { DatabaseModule } from './shared/database/database.module';
 import { MailModule } from './shared/mail/mail.module';
+import { HttpThrottlerGuard } from './shared/presentation/http-throttler.guard';
 
 @Module({
   imports: [
@@ -35,6 +36,6 @@ import { MailModule } from './shared/mail/mail.module';
     GameModule,
     AdminModule,
   ],
-  providers: [{ provide: APP_GUARD, useClass: ThrottlerGuard }],
+  providers: [{ provide: APP_GUARD, useClass: HttpThrottlerGuard }],
 })
 export class AppModule {}

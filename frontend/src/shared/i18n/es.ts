@@ -131,6 +131,21 @@ export const ES: Record<string, string> = {
   'Save deck': 'Guardar mazo',
   Back: 'Volver',
 
+  // Ready-made decks
+  'Ember Wilds': 'Ascuas Salvajes',
+  'Tidal Bastion': 'Bastión de la Marea',
+  'Spellfire Peaks': 'Cumbres de Fuego Arcano',
+  'Deepwood Rivers': 'Ríos del Bosque Hondo',
+  'Shadow Sands': 'Arenas de Sombra',
+  'Twilight Order': 'Orden del Crepúsculo',
+  'Abyssal Tides': 'Mareas Abisales',
+  'Grove Wardens': 'Guardianes de la Arboleda',
+  'Storm Forge': 'Forja de la Tormenta',
+  'Rotwood Swarm': 'Enjambre Podrido',
+  'Rising Blades': 'Hojas Nacientes',
+  'Moonlit Ninjas': 'Ninjas de Luna',
+  'Neon Forest': 'Bosque de Neón',
+
   // Lobby
   'Your match is still going': 'Tu partida sigue en curso',
   'Room {code}. Finish it before starting another one.': 'Sala {code}. Termínala antes de empezar otra.',
@@ -170,6 +185,10 @@ export const ES: Record<string, string> = {
   '5 premium cards: 2 uncommons and 3 rares (each 1 in 4 is mythic).': '5 cartas selectas: 2 infrecuentes y 3 raras (1 de cada 4 es mítica).',
   '10 Sakura Chronicles cards: 6 commons, 3 uncommons and 1 rare (1 in 8 is mythic).': '10 cartas de Crónicas de Sakura: 6 comunes, 3 infrecuentes y 1 rara (1 de cada 8 es mítica).',
   '5 premium Sakura Chronicles cards: 2 uncommons and 3 rares (each 1 in 4 is mythic).': '5 cartas selectas de Crónicas de Sakura: 2 infrecuentes y 3 raras (1 de cada 4 es mítica).',
+  'Genesis Booster': 'Sobre Génesis',
+  'Genesis Vault': 'Cofre Génesis',
+  'Sakura Booster': 'Sobre Sakura',
+  'Sakura Vault': 'Cofre Sakura',
   'Trading cards': 'Cartas coleccionables',
   'Turn the card': 'Girar la carta',
   New: 'Nueva',
@@ -481,6 +500,7 @@ export const ES: Record<string, string> = {
   // Messages from the server (see errors.ts for the ones with values inside)
   'Something went wrong': 'Algo salió mal',
   'Connection problem, try again': 'Problema de conexión, inténtalo de nuevo',
+  'Too many actions at once, slow down': 'Demasiadas acciones a la vez, ve más despacio',
   'Action rejected': 'Acción rechazada',
   'Invalid credentials': 'Correo o contraseña incorrectos',
   Unauthorized: 'Inicia sesión de nuevo',

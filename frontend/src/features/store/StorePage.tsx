@@ -30,7 +30,7 @@ export function StorePage() {
       setCoins(result.coins);
       playSfx('coins');
       setPacks((p) => [...p, ...result.packs]);
-      toast(t('{name} added to your packs', { name: type.name }), 'success');
+      toast(t('{name} added to your packs', { name: t(type.name) }), 'success');
     } catch (err) {
       toast((err as Error).message, 'error');
     } finally {
@@ -56,7 +56,7 @@ export function StorePage() {
                   whileHover={{ y: -12, rotate: -2.5, scale: 1.05 }}
                   onClick={() => navigate(`/store/open/${p.id}`)}
                   style={{ filter: `drop-shadow(0 0 16px ${packStyle(p.packType).glow}66)` }}
-                  aria-label={t('Open {name}', { name: packStyle(p.packType).label })}
+                  aria-label={t('Open {name}', { name: t(packStyle(p.packType).label) })}
                 >
                   <PackArt type={p.packType} className="w-28" />
                 </motion.button>
@@ -80,7 +80,7 @@ export function StorePage() {
                   <PackArt type={type.id} className="w-60" />
                 </TiltGlare>
                 <div className="relative max-w-sm text-center sm:text-left">
-                  <h2 className="text-metal font-display text-4xl font-extrabold leading-tight">{type.name}</h2>
+                  <h2 className="text-metal font-display text-4xl font-extrabold leading-tight">{t(type.name)}</h2>
                   <p className="mb-6 mt-3 text-lg leading-snug [text-shadow:0_2px_6px_#000]">{t(type.description)}</p>
                   <Button size="lg" disabled={buying === type.id || short} onClick={() => buy(type)}>
                     {t('Buy for {price}', { price: type.price })} <CoinIcon className="h-6 w-6" />

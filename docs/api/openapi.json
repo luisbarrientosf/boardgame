@@ -776,6 +776,43 @@
           "rooms"
         ]
       }
+    },
+    "/api/admin/coins": {
+      "post": {
+        "operationId": "AdminController_addCoins",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AddCoinsDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CoinsDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Adds coins to the administrator's own wallet.",
+        "tags": [
+          "admin"
+        ]
+      }
     }
   },
   "info": {
@@ -822,7 +859,7 @@
         "properties": {
           "kind": {
             "type": "string",
-            "description": "heal | empower_attack | empower_move"
+            "description": "heal | empower_attack | empower_move | draw | shield | mend | root | disarm"
           },
           "dice": {
             "$ref": "#/components/schemas/DiceFormulaDto"
@@ -830,6 +867,10 @@
           "cost": {
             "type": "string",
             "description": "Mana cost notation, e.g. \"1W\""
+          },
+          "range": {
+            "type": "number",
+            "description": "Targeted abilities (mend, root, disarm): max distance in steps"
           }
         },
         "required": [
@@ -853,6 +894,50 @@
         "required": [
           "type",
           "perk"
+        ]
+      },
+      "SynergyDto": {
+        "type": "object",
+        "properties": {
+          "kind": {
+            "type": "string",
+            "description": "lord (bonus to your other creatures of the tribe) | swarm (bonus to itself per other one, up to max)"
+          },
+          "tribe": {
+            "type": "string"
+          },
+          "bonus": {
+            "type": "string",
+            "description": "attack | guard"
+          },
+          "amount": {
+            "type": "number"
+          },
+          "max": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "kind",
+          "tribe",
+          "bonus",
+          "amount"
+        ]
+      },
+      "DrawTriggerDto": {
+        "type": "object",
+        "properties": {
+          "on": {
+            "type": "string",
+            "description": "deploy | kill | nexus_hit | death"
+          },
+          "amount": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "on",
+          "amount"
         ]
       },
       "UnitStatsDto": {
@@ -885,6 +970,19 @@
           },
           "terrain": {
             "$ref": "#/components/schemas/TerrainAffinityDto"
+          },
+          "keywords": {
+            "description": "rush (may move the turn it enters) | ambush (may attack the turn it enters)",
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "synergy": {
+            "$ref": "#/components/schemas/SynergyDto"
+          },
+          "draw": {
+            "$ref": "#/components/schemas/DrawTriggerDto"
           }
         },
         "required": [
@@ -899,7 +997,7 @@
         "properties": {
           "effect": {
             "type": "string",
-            "description": "damage | destroy | heal | empower | haste | shield"
+            "description": "damage | destroy | heal | empower | haste | shield | draw | disarm | root | stun"
           },
           "dice": {
             "$ref": "#/components/schemas/DiceFormulaDto"
@@ -907,11 +1005,60 @@
           "nexus": {
             "type": "boolean",
             "description": "damage only: may also target the enemy Nexus"
+          },
+          "amount": {
+            "type": "number",
+            "description": "draw only: number of cards"
           }
         },
         "required": [
           "effect"
         ]
+      },
+      "AuraDto": {
+        "type": "object",
+        "properties": {
+          "kind": {
+            "type": "string",
+            "description": "attack | guard | heal | speed (allies) | weaken (enemies)"
+          },
+          "amount": {
+            "type": "number"
+          },
+          "radius": {
+            "type": "number",
+            "description": "Steps (Manhattan distance)"
+          }
+        },
+        "required": [
+          "kind",
+          "amount",
+          "radius"
+        ]
+      },
+      "WeaponStatsDto": {
+        "type": "object",
+        "properties": {
+          "attack": {
+            "type": "number"
+          },
+          "hp": {
+            "type": "number"
+          },
+          "range": {
+            "type": "number"
+          },
+          "speed": {
+            "type": "number"
+          },
+          "guard": {
+            "type": "number"
+          },
+          "keyword": {
+            "type": "string",
+            "description": "rush | ambush"
+          }
+        }
       },
       "CardDto": {
         "type": "object",
@@ -924,10 +1071,10 @@
           },
           "type": {
             "type": "string",
-            "description": "creature | land | spell"
+            "description": "creature | land | spell | artifact | weapon"
           },
           "colors": {
-            "description": "Color identity: W, U, B, R, G",
+            "description": "Color identity: W, U, B, R, G; empty for colorless cards",
             "type": "array",
             "items": {
               "type": "string"
@@ -960,8 +1107,16 @@
           "art": {
             "type": "string"
           },
+          "set": {
+            "type": "string",
+            "description": "genesis | sakura | basic"
+          },
+          "tribe": {
+            "type": "string",
+            "description": "Creatures only: creature type (spec 010)"
+          },
           "unit": {
-            "description": "Creatures only: tactics board stats (spec 007)",
+            "description": "Creatures and artifacts: tactics board stats (specs 007, 010)",
             "allOf": [
               {
                 "$ref": "#/components/schemas/UnitStatsDto"
@@ -973,6 +1128,22 @@
             "allOf": [
               {
                 "$ref": "#/components/schemas/SpellStatsDto"
+              }
+            ]
+          },
+          "aura": {
+            "description": "Artifacts only (spec 010)",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/AuraDto"
+              }
+            ]
+          },
+          "weapon": {
+            "description": "Weapons only (spec 010)",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/WeaponStatsDto"
               }
             ]
           }
@@ -988,7 +1159,8 @@
           "toughness",
           "rarity",
           "flavor",
-          "art"
+          "art",
+          "set"
         ]
       },
       "RegisterDto": {
@@ -1025,12 +1197,17 @@
           },
           "username": {
             "type": "string"
+          },
+          "isAdmin": {
+            "type": "boolean",
+            "description": "The account may use the admin panel"
           }
         },
         "required": [
           "id",
           "email",
-          "username"
+          "username",
+          "isAdmin"
         ]
       },
       "AuthResponseDto": {
@@ -1264,6 +1441,10 @@
             "type": "string",
             "nullable": true
           },
+          "boardSize": {
+            "type": "number",
+            "description": "Squares per side"
+          },
           "createdAt": {
             "type": "number"
           },
@@ -1287,6 +1468,16 @@
           "deckId": {
             "type": "string",
             "format": "uuid"
+          },
+          "boardSize": {
+            "type": "number",
+            "description": "Squares per side: 5, 7 (default), 9 or 11",
+            "enum": [
+              5,
+              7,
+              9,
+              11
+            ]
           }
         },
         "required": [
@@ -1350,6 +1541,32 @@
           "turns",
           "startedAt",
           "finishedAt"
+        ]
+      },
+      "AddCoinsDto": {
+        "type": "object",
+        "properties": {
+          "amount": {
+            "type": "number",
+            "description": "Coins to add (1-100000)",
+            "minimum": 1,
+            "maximum": 100000
+          }
+        },
+        "required": [
+          "amount"
+        ]
+      },
+      "CoinsDto": {
+        "type": "object",
+        "properties": {
+          "coins": {
+            "type": "number",
+            "description": "Balance after adding them"
+          }
+        },
+        "required": [
+          "coins"
         ]
       }
     }
