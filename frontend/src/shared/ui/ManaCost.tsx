@@ -1,4 +1,5 @@
 import type { Color } from '../api/types';
+import { t } from '../i18n';
 import { COLORS, parseCost } from '../game/mana';
 import { Sigil } from './icons';
 import { COLOR_META } from './theme';
@@ -17,7 +18,7 @@ export function ManaPip({ color, s = 'md', amount }: { color: Color | 'C'; s?: P
         color: pip.ink,
         boxShadow: `0 0 0 0.06em rgb(0 0 0 / 0.75), inset 0 -0.08em 0.14em rgb(0 0 0 / 0.45), inset 0 0.05em 0.08em rgb(255 255 255 / 0.65)`,
       }}
-      title={color === 'C' ? undefined : `${COLOR_META[color].name} mana`}
+      title={color === 'C' ? undefined : t('{color} mana', { color: COLOR_META[color].name })}
     >
       {color === 'C' ? <span className="font-display text-[0.62em] font-black leading-none">{amount ?? ''}</span> : <Sigil color={color} className="h-[68%] w-[68%]" />}
     </span>

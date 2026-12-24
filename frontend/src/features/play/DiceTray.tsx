@@ -2,6 +2,7 @@ import { Dices } from 'lucide-react';
 import { AnimatePresence, motion } from 'motion/react';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import type { Card, DiceRoll, GameView } from '../../shared/api/types';
+import { t } from '../../shared/i18n';
 
 /** Dice tray: tumbling dice, then the result. Re-mounts for every new roll. */
 export function DiceTray({ roll, mineId, cards, game }: { roll: DiceRoll | null; mineId: string; cards: Record<string, Card>; game: GameView }) {
@@ -9,20 +10,21 @@ export function DiceTray({ roll, mineId, cards, game }: { roll: DiceRoll | null;
   if (!roll || roll.seq === first.current) return (
       <div className="flex flex-col items-center gap-1 text-mist/60">
         <Dices className="h-7 w-7" strokeWidth={1.5} aria-hidden />
-        <p className="text-[0.8rem]">Dice rolls show up here</p>
+        <p className="text-[0.8rem]">{t('Dice rolls show up here')}</p>
       </div>
     );
   const unit = [...game.you.battlefield, ...game.opponent.battlefield, ...game.you.graveyard, ...game.opponent.graveyard].find((c) => c.iid === roll.iid);
   const spell = roll.spell ? cards[roll.spell] : undefined;
-  const name = spell ? spell.name : unit ? cards[unit.code]?.name : 'Unit';
+  const name = spell ? spell.name : unit ? cards[unit.code]?.name : t('Unit');
   const label = rollLabel(roll, spell);
   return <DiceResult key={roll.seq} roll={roll} name={name} mine={roll.playerId === mineId} label={label} />;
 }
 
-/** What a roll's total means: damage, healed or squares. */
+/** What a roll's total means: damage, healed HP or movement. */
 export function rollLabel(roll: DiceRoll, spell?: Card): string {
-  if (roll.kind === 'spell') return spell?.spell?.effect === 'heal' ? 'healed' : spell?.spell?.effect === 'haste' ? 'squares' : 'damage';
-  return roll.kind === 'attack' ? 'damage' : roll.kind === 'heal' ? 'healed' : 'squares';
+  const effect = spell?.spell?.effect;
+  if (roll.kind === 'heal' || roll.kind === 'mend' || effect === 'heal') return t('HP healed');
+  return t(roll.kind === 'empower_move' || effect === 'haste' ? 'movement' : 'damage');
 }
 
 function DiceResult({ roll, name, mine, label }: { roll: DiceRoll; name: string; mine: boolean; label: string }) {

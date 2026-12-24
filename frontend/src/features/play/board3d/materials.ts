@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import type { Card } from '../../../shared/api/types';
 import { tokenArt } from '../../../shared/ui/art';
-import { COLOR_META } from '../../../shared/ui/theme';
+import { COLOR_META, realmOf } from '../../../shared/ui/theme';
 import { loadImage } from '../terrainPainter';
 
 export const TEAM = {
@@ -23,7 +23,7 @@ const artCache = new Map<string, THREE.CanvasTexture>();
 export function artTexture(card: Card): THREE.CanvasTexture {
   const cached = artCache.get(card.code);
   if (cached) return cached;
-  const realm = COLOR_META[card.colors[0] ?? 'W'];
+  const realm = COLOR_META[realmOf(card)];
   const vignette = (ctx: CanvasRenderingContext2D, s: number) => {
     const v = ctx.createRadialGradient(s / 2, s / 2, s * 0.3, s / 2, s / 2, s * 0.52);
     v.addColorStop(0, 'rgb(4 6 14 / 0)');

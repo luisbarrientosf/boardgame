@@ -3,6 +3,7 @@ import { motion } from 'motion/react';
 import { useEffect, useMemo, useRef } from 'react';
 import * as THREE from 'three';
 import type { Card } from '../../../shared/api/types';
+import { t } from '../../../shared/i18n';
 import { Html } from './Html';
 import { glowTexture } from './materials';
 import { DamageNumber, realmGlow } from './Token3D';
@@ -79,7 +80,7 @@ export function DeathFx3D({ card, at, lethal, onDone }: { card: Card; at: THREE.
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
   return (
     <group position={at}>
-      <Explosion3D color={realmGlow(card)} label="DESTROYED" lethal={lethal} />
+      <Explosion3D color={realmGlow(card)} label={t('DESTROYED')} lethal={lethal} />
     </group>
   );
 }

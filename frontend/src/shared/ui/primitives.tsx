@@ -1,5 +1,6 @@
 import { playSfx } from '../audio/sfx';
 import { useState, type ButtonHTMLAttributes, type InputHTMLAttributes, type ReactNode } from 'react';
+import { t } from '../i18n';
 
 type Variant = 'primary' | 'ghost' | 'danger' | 'success';
 const VARIANTS: Record<Variant, string> = { primary: 'btn-gold', ghost: 'btn-ghost', danger: 'btn-danger', success: 'btn-success' };
@@ -50,8 +51,8 @@ export function PasswordField({ label, error, ...props }: Omit<InputHTMLAttribut
         <button
           type="button"
           onClick={() => setVisible((v) => !v)}
-          aria-label={visible ? 'Hide password' : 'Show password'}
-          title={visible ? 'Hide password' : 'Show password'}
+          aria-label={visible ? t('Hide password') : t('Show password')}
+          title={visible ? t('Hide password') : t('Show password')}
           className="absolute inset-y-0 right-0 grid w-10 place-items-center text-mist transition hover:text-gold"
         >
           {visible ? <EyeOffIcon /> : <EyeIcon />}
@@ -139,7 +140,7 @@ export function CoinIcon({ className = 'h-5 w-5' }: { className?: string }) {
 
 export function Coins({ amount }: { amount: number | null }) {
   return (
-    <span className="panel-inset inline-flex items-center gap-2 rounded-full py-1 pl-1.5 pr-3.5 font-display font-bold tabular-nums text-gold" title="Coins">
+    <span className="panel-inset inline-flex items-center gap-2 rounded-full py-1 pl-1.5 pr-3.5 font-display font-bold tabular-nums text-gold" title={t('Coins')}>
       <CoinIcon />
       {amount ?? '—'}
     </span>

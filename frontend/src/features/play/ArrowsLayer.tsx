@@ -1,6 +1,7 @@
 import { useEffect, useLayoutEffect, useState } from 'react';
 
 export interface ArrowSpec {
+  id?: string;
   /** CSS selector of the source element (e.g. [data-iid="abc"]) */
   from: string;
   /** CSS selector of the target element, or 'pointer' to follow the mouse */
@@ -86,7 +87,7 @@ export function ArrowsLayer({ arrows, revision }: { arrows: ArrowSpec[]; revisio
       const toRect = a.to === 'pointer' ? null : document.querySelector(a.to)?.getBoundingClientRect();
       if (!from || (a.to !== 'pointer' && !toRect)) continue;
       const to = toRect ? center(toRect) : lastPointer;
-      next.push({ key: `${a.from}>${a.to}`, ...arrowShape(center(from), to), color: a.color });
+      next.push({ key: a.id ?? `${a.from}>${a.to}`, ...arrowShape(center(from), to), color: a.color });
     }
     setDrawn(next);
   };

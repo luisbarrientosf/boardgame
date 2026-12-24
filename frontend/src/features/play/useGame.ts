@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useRef, useState, type RefObject } from 'react';
 import { getSocket } from '../../shared/api/socket';
 import type { GameAction, GameView, Room, Square } from '../../shared/api/types';
+import { t } from '../../shared/i18n';
+import { translateError } from '../../shared/i18n/errors';
 import { toast } from '../../shared/ui/toast';
 import { FLIGHT_MS, type BattleFxHandle } from './fx/BattleFx';
 
@@ -10,18 +12,28 @@ export function useGame(code: string) {
   const [game, setGame] = useState<GameView | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [pending, setPending] = useState(false);
+  /** Every state in order of arrival: React may skip renders, but no step of a combat may be lost */
+  const inbox = useRef<GameView[]>([]);
+  const lastVersion = useRef<{ id: string; version: number } | null>(null);
 
   useEffect(() => {
     const socket = getSocket();
     const watch = () =>
       socket.emit('room:watch', { code }, (res: { ok: boolean; error?: string }) => {
-        if (!res.ok) setError(res.error ?? 'Room not found');
+        if (!res.ok) setError(translateError(res.error ?? 'Room not found'));
       });
     const onState = (payload: { room: Room; game: GameView | null }) => {
       if (payload.room.code !== code) return;
       setRoom(payload.room);
+      const next = payload.game;
+      const last = lastVersion.current;
       // Ignore out-of-order snapshots.
-      setGame((current) => (current && payload.game && payload.game.version < current.version ? current : payload.game));
+      if (next && last?.id === next.id && next.version < last.version) return;
+      if (next) {
+        lastVersion.current = { id: next.id, version: next.version };
+        inbox.current.push(next);
+      }
+      setGame(next);
     };
     socket.on('room:state', onState);
     socket.on('connect', watch); // re-sync after reconnects
@@ -40,15 +52,15 @@ export function useGame(code: string) {
           .timeout(8000)
           .emit('game:action', { code, action }, (err: Error | null, res?: { ok: boolean; error?: string }) => {
             setPending(false);
-            if (err) toast('Connection problem, try again', 'error');
-            else if (!res?.ok) toast(res?.error ?? 'Action rejected', 'error');
+            if (err) toast(t('Connection problem, try again'), 'error');
+            else if (!res?.ok) toast(translateError(res?.error ?? 'Action rejected'), 'error');
             resolve(!err && !!res?.ok);
           });
       }),
     [code],
   );
 
-  return { room, game, error, pending, send };
+  return { room, game, inbox, error, pending, send };
 }
 
 /** The opponent is holding one of their units, aiming at `over` (live hint, not a game action). */
@@ -103,25 +115,41 @@ export function useGrab(code: string) {
 /** How long the board waits after a new attack roll so the 3D dice land before damage shows. */
 export const DICE_SUSPENSE_MS = 1250;
 
+/** Without dice: the arrow goes away first, then the swing or the projectile. */
+const ARROW_OUT_MS = 260;
+/** A backlog this long (the tab was in the background) is applied at once, without animations */
+const MAX_BACKLOG = 5;
+
+/** The attack being played: its arrow is already gone, and once `swing` is set the attacker is hitting. */
+export interface StrikeNow {
+  iid: string;
+  target: Square;
+  seq: number;
+  swing: boolean;
+}
+
 /**
- * Plays incoming game states in order. When a state brings a new attack roll, the board keeps
- * showing the previous state for DICE_SUSPENSE_MS (the dice are rolling), then applies it.
+ * Plays incoming game states in order. When a state brings an attack or a rolled spell, the board keeps showing the
+ * previous state while the arrow leaves, the dice roll and the blow lands; only then it applies the new one,
+ * so a piece that dies leaves after the attack has been seen.
  */
-export function useDelayedGame(live: GameView | null, fx?: RefObject<BattleFxHandle | null>) {
+export function useDelayedGame(live: GameView | null, inbox: RefObject<GameView[]>, fx?: RefObject<BattleFxHandle | null>) {
   const [shown, setShown] = useState<GameView | null>(live);
   const [lagging, setLagging] = useState(false);
-  const queue = useRef<GameView[]>([]);
+  const [strike, setStrike] = useState<StrikeNow | null>(null);
   const current = useRef<GameView | null>(live);
   const busy = useRef(false);
 
   const pump = useCallback(() => {
     if (busy.current) return;
-    const next = queue.current.shift();
+    if (inbox.current.length > MAX_BACKLOG) inbox.current.splice(0, inbox.current.length - 1);
+    const next = inbox.current.shift();
     if (!next) return setLagging(false);
     const prev = current.current;
     const show = () => {
       current.current = next;
       setShown(next);
+      setStrike(null);
       // After the paint, so new pieces are already measurable
       if (prev && prev.id === next.id) requestAnimationFrame(() => fx?.current?.applied(prev, next));
       pump();
@@ -130,22 +158,24 @@ export function useDelayedGame(live: GameView | null, fx?: RefObject<BattleFxHan
     const strikes = !!prev && prev.id === next.id && !!roll && roll.seq !== prev.lastRoll?.seq && (roll.kind === 'attack' || roll.kind === 'spell');
     if (!strikes) return show();
     // Dice need time to land; flat damage only waits for the swing or the projectile
-    const wait = roll.rolls.length ? DICE_SUSPENSE_MS : FLIGHT_MS;
+    const wait = roll.rolls.length ? DICE_SUSPENSE_MS : ARROW_OUT_MS + FLIGHT_MS;
     busy.current = true;
     setLagging(true);
+    if (roll.kind === 'attack' && roll.target) {
+      const now = { iid: roll.iid, target: roll.target, seq: roll.seq };
+      setStrike({ ...now, swing: false });
+      setTimeout(() => setStrike({ ...now, swing: true }), wait - FLIGHT_MS);
+    }
     fx?.current?.strike(prev, next, wait);
     setTimeout(() => {
       busy.current = false;
       show();
     }, wait);
-  }, [fx]);
+  }, [fx, inbox]);
 
   useEffect(() => {
-    if (!live) return;
-    if (current.current && live.id !== current.current.id) queue.current = [];
-    queue.current.push(live);
-    pump();
+    if (live) pump();
   }, [live, pump]);
 
-  return { game: shown, lagging };
+  return { game: shown, lagging, strike };
 }

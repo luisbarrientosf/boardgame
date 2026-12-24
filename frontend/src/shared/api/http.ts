@@ -1,3 +1,4 @@
+import { translateError } from '../i18n/errors';
 import { useAuth } from '../store/auth';
 import type { AuthResponse, Card, Deck, DeckEntry, MatchSummary, Pack, PackType, Room, User } from './types';
 
@@ -23,7 +24,7 @@ async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
   if (!response.ok) {
     const body = await response.json().catch(() => ({}));
     const message = Array.isArray(body.message) ? body.message[0] : body.message;
-    throw new ApiError(response.status, message ?? 'Something went wrong');
+    throw new ApiError(response.status, translateError(message ?? 'Something went wrong'));
   }
   return response.status === 204 ? (undefined as T) : response.json();
 }
@@ -53,9 +54,11 @@ export const api = {
 
   openRooms: () => request<Room[]>('/rooms'),
   myRooms: () => request<Room[]>('/rooms/mine'),
-  createRoom: (deckId: string) => post<Room>('/rooms', { deckId }),
-  createBotRoom: (deckId: string) => post<Room>('/rooms/bot', { deckId }),
+  createRoom: (deckId: string, boardSize: number) => post<Room>('/rooms', { deckId, boardSize }),
+  createBotRoom: (deckId: string, boardSize: number) => post<Room>('/rooms/bot', { deckId, boardSize }),
   joinRoom: (code: string, deckId: string) => post<Room>(`/rooms/${code}/join`, { deckId }),
   closeRoom: (code: string) => request<void>(`/rooms/${code}`, { method: 'DELETE' }),
   matches: () => request<MatchSummary[]>('/matches'),
+
+  addCoins: (amount: number) => post<{ coins: number }>('/admin/coins', { amount }),
 };

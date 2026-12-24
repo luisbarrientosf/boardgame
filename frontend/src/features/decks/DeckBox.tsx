@@ -29,7 +29,7 @@ export function DeckBox({ deck, selected = false, className = '' }: { deck: Deck
   const cards = useCatalog((s) => s.cards);
   const colors = deckColors(deck, cards);
   const champion = deckChampion(deck, cards);
-  const [a, b] = [COLOR_META[colors[0] ?? 'W'], COLOR_META[colors[1] ?? colors[0] ?? 'W']];
+  const [a, b] = [COLOR_META[colors[0] ?? 'C'], COLOR_META[colors[1] ?? colors[0] ?? 'C']];
   return (
     <div className={`relative aspect-[3/4] w-full ${className}`}>
       {/* Side of the box */}

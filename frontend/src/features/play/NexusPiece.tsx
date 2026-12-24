@@ -1,7 +1,8 @@
 import { motion, useAnimate } from 'motion/react';
 import { useEffect, useState } from 'react';
 import type { Square } from '../../shared/api/types';
-import { key, SIZE } from '../../shared/game/board';
+import { key } from '../../shared/game/board';
+import { t } from '../../shared/i18n';
 import { uiArt } from '../../shared/ui/art';
 import { ImpactBurst, shake, useHit } from '../../shared/ui/fx';
 import { DamageFloat, RIM } from './Token';
@@ -40,7 +41,7 @@ export function NexusMedal({ hp, mine, className = '' }: { hp: number; mine: boo
   );
 }
 
-export function NexusPiece({ hp, mine, view, sq, destroyed }: { hp: number; mine: boolean; view: { col: number; row: number }; sq: Square; destroyed: boolean }) {
+export function NexusPiece({ hp, mine, view, size, sq, destroyed }: { hp: number; mine: boolean; view: { col: number; row: number }; size: number; sq: Square; destroyed: boolean }) {
   const hit = useHit(hp);
   const [scope, animate] = useAnimate<HTMLDivElement>();
   useEffect(() => {
@@ -51,8 +52,8 @@ export function NexusPiece({ hp, mine, view, sq, destroyed }: { hp: number; mine
       data-cell={key(sq)}
       data-target={mine ? 'me' : 'opponent'}
       className={`pointer-events-auto absolute left-0 top-0 ${destroyed ? 'z-30' : ''}`}
-      style={{ width: `${100 / SIZE}%`, height: `${100 / SIZE}%`, transform: `translate(${view.col * 100}%, ${view.row * 100}%)` }}
-      title={`${mine ? 'Your' : 'Enemy'} Nexus: ${hp} of ${NEXUS_MAX}`}
+      style={{ width: `${100 / size}%`, height: `${100 / size}%`, transform: `translate(${view.col * 100}%, ${view.row * 100}%)` }}
+      title={`${t(mine ? 'Your Nexus' : 'Enemy Nexus')}: ${t('{hp} of {max}', { hp, max: NEXUS_MAX })}`}
     >
       <div ref={scope} style={destroyed ? { opacity: 0, transition: 'opacity 0.3s 0.45s' } : undefined} className="absolute inset-0">
         <span className="absolute inset-[-14%] rounded-full opacity-70 [animation:pulse-glow_2.6s_ease-in-out_infinite]" style={{ background: `radial-gradient(circle, ${mine ? 'rgb(89 199 255 / 0.55)' : 'rgb(255 93 85 / 0.55)'}, transparent 68%)` }} />
@@ -114,7 +115,7 @@ function NexusExplosion({ mine }: { mine: boolean }) {
         animate={{ scale: 1, opacity: 1, rotate: -4 }}
         transition={{ delay: 0.7, type: 'spring', stiffness: 260, damping: 14 }}
       >
-        NEXUS DESTROYED
+        {t('NEXUS DESTROYED')}
       </motion.span>
     </div>
   );

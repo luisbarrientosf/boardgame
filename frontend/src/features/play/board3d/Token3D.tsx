@@ -3,10 +3,10 @@ import { useFrame, type ThreeEvent } from '@react-three/fiber';
 import { motion } from 'motion/react';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import * as THREE from 'three';
-import type { Card, CardInstance, TerrainPerk } from '../../../shared/api/types';
-import { COLOR_META } from '../../../shared/ui/theme';
-import { AsleepDisc, AttackPlate, HpPlate, MovesPlate, PerkDisc, ReachPlate } from '../badges';
-import { UnitTooltip } from '../tooltips';
+import type { Card, CardInstance } from '../../../shared/api/types';
+import { useCatalog } from '../../../shared/store/catalog';
+import { COLOR_META, realmOf } from '../../../shared/ui/theme';
+import { AttackPlate, GearDiscs, HpPlate, MovesPlate, ReachPlate, StatusDiscs } from '../badges';
 import { Html } from './Html';
 import { artTexture, glowTexture, TEAM } from './materials';
 
@@ -53,6 +53,14 @@ const coinGeometry = new THREE.LatheGeometry(
   48,
 );
 
+/** Artifacts stand on a cut octagonal stone instead of a coin */
+const stoneGeometry = (() => {
+  const g = new THREE.CylinderGeometry(0.41, 0.47, 0.215, 8);
+  g.rotateY(Math.PI / 8);
+  g.translate(0, 0.1075, 0);
+  return g;
+})();
+
 /** Translucent pulsing bubble around a shielded token. */
 function ShieldBubble() {
   const ref = useRef<THREE.Mesh>(null);
@@ -67,6 +75,8 @@ function ShieldBubble() {
   );
 }
 
+const LUNGE_MS = 600;
+
 export interface Token3DProps {
   unit: CardInstance;
   card: Card;
@@ -80,19 +90,20 @@ export interface Token3DProps {
   lifted?: boolean;
   /** Your unit has nothing left to do this turn: drawn dull */
   spent?: boolean;
-  /** Terrain perk active on its square */
-  perk?: TerrainPerk | null;
+  /** It has announced an attack */
+  declared?: boolean;
   onHover: (h: boolean) => void;
   onPress?: (e: ThreeEvent<PointerEvent>) => void;
   onClick?: () => void;
 }
 
-export function Token3D({ unit, card, mine, ready, at, dimmed, hovered, lunge, lifted, spent, perk, onHover, onPress, onClick }: Token3DProps) {
+export function Token3D({ unit, card, mine, ready, at, dimmed, hovered, lunge, lifted, spent, declared, onHover, onPress, onClick }: Token3DProps) {
   const group = useRef<THREE.Group>(null);
   const body = useRef<THREE.Group>(null);
   const flash = useRef<THREE.MeshBasicMaterial>(null);
   const halo = useRef<THREE.MeshBasicMaterial>(null);
-  const stats = card.unit!;
+  const cards = useCatalog((s) => s.cards);
+  const artifact = card.type === 'artifact';
   const art = useMemo(() => artTexture(card), [card]);
   const team = mine ? TEAM.ally : TEAM.foe;
 
@@ -140,12 +151,13 @@ export function Token3D({ unit, card, mine, ready, at, dimmed, hovered, lunge, l
       let lx = 0;
       let lz = 0;
       let ly = 0;
-      const lt = (now - lungeStart.current) / 340;
+      const lt = (now - lungeStart.current) / LUNGE_MS;
       if (lunge && lt < 1) {
-        const k = Math.sin(lt * Math.PI);
-        lx = lunge.dir.x * k * 0.5;
-        lz = lunge.dir.z * k * 0.5;
-        ly = k * 0.25;
+        // Pulls back, hits at 55% (when the damage shows) and returns
+        const k = lt < 0.3 ? -0.3 * Math.sin((lt / 0.3) * (Math.PI / 2)) : lt < 0.55 ? -0.3 + 1.3 * ((lt - 0.3) / 0.25) ** 2 : 1 - (lt - 0.55) / 0.45;
+        lx = lunge.dir.x * k * 0.55;
+        lz = lunge.dir.z * k * 0.55;
+        ly = Math.max(0, Math.sin(lt * Math.PI)) * 0.25;
       }
       const fall = age < 1 ? (1 - age) ** 2 * 1.6 : 0;
       const rest = lifted ? 0.42 + Math.sin(now / 160) * 0.04 : hovered ? 0.09 : ready ? 0.045 : 0;
@@ -177,8 +189,8 @@ export function Token3D({ unit, card, mine, ready, at, dimmed, hovered, lunge, l
           onClick?.();
         }}
       >
-        <mesh geometry={coinGeometry} castShadow receiveShadow>
-          <meshStandardMaterial color={spent ? (mine ? '#2c6c98' : '#93302a') : metal} emissive={ready ? '#c98a1f' : team.dark} emissiveIntensity={ready ? 0.45 : 0.25} roughness={0.28} metalness={0.95} transparent={dimmed} opacity={fade} envMapIntensity={spent ? 0.4 : 1.3} />
+        <mesh geometry={artifact ? stoneGeometry : coinGeometry} castShadow receiveShadow>
+          <meshStandardMaterial color={spent ? (mine ? '#2c6c98' : '#93302a') : metal} emissive={ready ? '#c98a1f' : team.dark} emissiveIntensity={ready ? 0.45 : 0.25} roughness={artifact ? 0.6 : 0.28} metalness={artifact ? 0.45 : 0.95} flatShading={artifact} transparent={dimmed} opacity={fade} envMapIntensity={spent ? 0.4 : 1.3} />
         </mesh>
         {/* The painting, facing up and upright from the camera */}
         <mesh position={[0, 0.222, 0]} rotation={[-Math.PI / 2, 0, 0]}>
@@ -189,22 +201,26 @@ export function Token3D({ unit, card, mine, ready, at, dimmed, hovered, lunge, l
           <circleGeometry args={[0.43, 40]} />
           <meshBasicMaterial ref={flash} color="#ff3a2a" transparent opacity={0} depthWrite={false} toneMapped={false} />
         </mesh>
-        {!dimmed && <HpBar3D hp={unit.hp} max={stats.hp} y={0.1} z={0.5} />}
+        {!dimmed && <HpBar3D hp={unit.hp} max={unit.live?.maxHp ?? card.unit!.hp} y={0.1} z={0.5} />}
         {unit.shielded && <ShieldBubble />}
         {/* Attack and HP numbers on top of the token, the rest at its foot */}
-        <Html position={[0, 0.34, -0.46]} center zIndexRange={[12, 2]} style={{ pointerEvents: 'none' }}>
-          <span className={`flex w-[4.6rem] justify-between text-[11px] ${dimmed ? 'opacity-30' : ''}`}>
-            <AttackPlate unit={unit} card={card} perk={perk} />
+        {/* Their size follows the squares on screen (--cell, set by the board) */}
+        <Html position={[0, 0.3, -0.3]} center zIndexRange={[12, 2]} style={{ pointerEvents: 'none' }}>
+          <span className={`flex w-[calc(var(--cell)*0.84)] justify-between text-[calc(var(--cell)*0.155)] ${dimmed ? 'opacity-30' : ''}`}>
+            <AttackPlate unit={unit} card={card} />
             <HpPlate unit={unit} card={card} />
           </span>
         </Html>
-        <Html position={[0, 0.06, 0.5]} center zIndexRange={[10, 0]} style={{ pointerEvents: 'none' }}>
-          <span className={`flex w-[5rem] items-center justify-between text-[10px] ${dimmed ? 'opacity-30' : ''}`}>
-            <span className="flex items-center gap-0.5">
-              <ReachPlate card={card} perk={perk} />
-              {perk && stats.terrain && <PerkDisc card={card} perk={perk} />}
+        <Html position={[0, 0.06, 0.4]} center zIndexRange={[10, 0]} style={{ pointerEvents: 'none' }}>
+          <span className={`flex w-[calc(var(--cell)*0.9)] items-end justify-between text-[calc(var(--cell)*0.14)] ${dimmed ? 'opacity-30' : ''}`}>
+            <span className="flex flex-col items-start gap-0.5">
+              <GearDiscs unit={unit} card={card} cards={cards} />
+              <ReachPlate unit={unit} card={card} />
             </span>
-            {unit.summoningSick ? <AsleepDisc /> : mine && ready && unit.movesLeft > 0 && <MovesPlate squares={unit.movesLeft} />}
+            <span className="flex flex-col items-end gap-0.5">
+              <StatusDiscs unit={unit} declared={declared} />
+              {mine && ready && unit.movesLeft > 0 && <MovesPlate squares={unit.movesLeft} />}
+            </span>
           </span>
         </Html>
       </group>
@@ -213,14 +229,6 @@ export function Token3D({ unit, card, mine, ready, at, dimmed, hovered, lunge, l
           <DamageNumber amount={h.amount} />
         </Html>
       ))}
-      {hovered && (
-        <Html position={[0.55, 0.3, 0]} zIndexRange={[70, 60]} style={{ pointerEvents: 'none' }}>
-          {/* Beside the token (vertically centred) so it never runs off the top of the canvas */}
-          <div className="-translate-y-1/2 pl-2">
-            <UnitTooltip unit={unit} card={card} mine={mine} below={false} position="relative" perk={perk} />
-          </div>
-        </Html>
-      )}
     </group>
   );
 }
@@ -269,4 +277,4 @@ export function GhostToken({ card, at, attack }: { card: Card; at: THREE.Vector3
   );
 }
 
-export const realmGlow = (card: Card) => COLOR_META[card.colors[0] ?? 'W'].glow;
+export const realmGlow = (card: Card) => COLOR_META[realmOf(card)].glow;

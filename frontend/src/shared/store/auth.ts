@@ -6,6 +6,8 @@ interface AuthState {
   token: string | null;
   user: User | null;
   setSession: (token: string, user: User) => void;
+  /** Fresh account data for the current session */
+  setUser: (user: User) => void;
   logout: () => void;
 }
 
@@ -16,6 +18,7 @@ export const useAuth = create<AuthState>()(
       token: null,
       user: null,
       setSession: (token, user) => set({ token, user }),
+      setUser: (user) => set({ user }),
       logout: () => set({ token: null, user: null }),
     }),
     { name: 'arcane-auth' },

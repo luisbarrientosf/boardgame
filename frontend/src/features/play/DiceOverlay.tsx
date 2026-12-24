@@ -4,6 +4,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import * as THREE from 'three';
 import type { DiceRoll } from '../../shared/api/types';
 import { useCatalog } from '../../shared/store/catalog';
+import { rollLabel } from './DiceTray';
 
 /**
  * 3D dice in the middle of the screen for every roll (three.js via react-three-fiber),
@@ -214,8 +215,7 @@ function Total({ roll, mine }: { roll: DiceRoll; mine: boolean }) {
     timers.push(setTimeout(() => setStep(parts.length + 1), 1150 + parts.length * 180));
     return () => timers.forEach(clearTimeout);
   }, [roll.seq]); // eslint-disable-line react-hooks/exhaustive-deps
-  const effect = roll.spell ? useCatalog.getState().cards[roll.spell]?.spell?.effect : undefined;
-  const label = roll.kind === 'spell' ? (effect === 'heal' ? 'healed' : effect === 'haste' ? 'squares' : 'damage') : roll.kind === 'attack' ? 'damage' : roll.kind === 'heal' ? 'healed' : 'squares';
+  const label = rollLabel(roll, roll.spell ? useCatalog.getState().cards[roll.spell] : undefined);
   const big = Math.min(roll.total, 14);
   return (
     <div className={`-mt-6 flex min-h-[90px] flex-col items-center px-10 py-2 transition-opacity duration-300 ${step > 0 ? 'bg-[radial-gradient(closest-side,rgb(5_7_18/0.9),transparent)]' : ''}`}>

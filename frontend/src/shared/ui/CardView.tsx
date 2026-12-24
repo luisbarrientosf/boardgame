@@ -1,13 +1,15 @@
 import { AnimatePresence, motion, useAnimate } from 'motion/react';
 import { memo, useEffect, useState, type CSSProperties, type MouseEvent } from 'react';
 import type { Card } from '../api/types';
-import { ABILITY_LABEL, FEET_PER_SQUARE, formatDice, PERK_LABEL, reachText, SPELL_LABEL, spellText, TERRAIN_META } from '../game/board';
+import { formatDice } from '../game/board';
+import { bonusText, cardRules, cardSummary, movementOf, reachText, spellName, typeLine } from '../game/cardText';
+import { t } from '../i18n';
 import { cardArt, cardThumb, uiArt } from './art';
 import { ImpactBurst, shake, useHit } from './fx';
 import { CardTypeIcon, Footprints, Heart, Reach, Swords, TerrainIcon } from './icons';
 import { ManaCost } from './ManaCost';
 import { openPreview } from './CardPreview';
-import { COLOR_META, isFullArt, RARITY_META } from './theme';
+import { COLOR_META, isFullArt, RARITY_META, realmOf } from './theme';
 
 /**
  * Fixed sizes for pages (sm/md/lg/xl) and viewport-relative sizes for the game table (land/field/hand).
@@ -49,6 +51,8 @@ interface Props {
   preview?: boolean;
   hover?: boolean;
   title?: string;
+  /** Cards around this one: the large preview can walk through them with the arrows */
+  siblings?: Card[];
 }
 
 /** The painting. Falls back to the card's emoji while the illustration is missing. */
@@ -57,14 +61,12 @@ function Painting({ card, thumb, className = '', style }: { card: Card; thumb: b
   useEffect(() => setMissing(false), [card.code]);
   if (missing)
     return (
-      <span className={`grid place-items-center ${className}`} style={{ background: `radial-gradient(circle at 50% 35%, ${COLOR_META[card.colors[0] ?? 'W'].metal[2]}, #06070c 75%)`, ...style }}>
+      <span className={`grid place-items-center ${className}`} style={{ background: `radial-gradient(circle at 50% 35%, ${COLOR_META[realmOf(card)].metal[2]}, #06070c 75%)`, ...style }}>
         <span className="text-[34cqw]">{card.art}</span>
       </span>
     );
   return <img src={thumb ? cardThumb(card.code) : cardArt(card.code)} alt="" loading="lazy" decoding="async" draggable={false} onError={() => setMissing(true)} className={`object-cover ${className}`} style={style} />;
 }
-
-const typeLine = (card: Card) => (card.type === 'land' ? 'Basic Land' : card.spell ? `Spell · ${SPELL_LABEL[card.spell.effect]}` : (card.unit?.range ?? 1) > 1 ? 'Creature · Ranged' : 'Creature');
 
 /** Long names shrink so they fit next to the cost (down to a readable minimum, then they are cut). */
 const nameSize = (card: Card, compact: boolean) => {
@@ -75,7 +77,7 @@ const nameSize = (card: Card, compact: boolean) => {
 
 /** The printed face: metal frame, painting, name plate, type line, rules and stats. */
 export function CardFace({ card, size = 'md' }: { card: Card; size?: CardSize }) {
-  const realm = COLOR_META[card.colors[0] ?? 'W'];
+  const realm = COLOR_META[realmOf(card)];
   const rarity = RARITY_META[card.rarity];
   const { compact } = SIZES[size];
   const land = card.type === 'land';
@@ -139,37 +141,34 @@ export function CardFace({ card, size = 'md' }: { card: Card; size?: CardSize })
   );
 }
 
+/** The card's text. Long texts get smaller letters, and the flavor only shows when there is room for it. */
 function Rules({ card }: { card: Card }) {
-  const u = card.unit;
-  const ability = u?.ability;
   const flavor = <p className="line-clamp-3 text-[4.4cqw] italic text-[#c2b79f]">{card.flavor}</p>;
-  if (card.type === 'land') return flavor;
-  if (card.spell)
-    return (
-      <>
-        <p className="text-[5.2cqw]">{spellText(card.spell)}</p>
-        <span className="mx-auto h-px w-2/3 bg-gradient-to-r from-transparent via-[var(--m2)] to-transparent" />
-        {flavor}
-      </>
-    );
+  const rules = cardRules(card);
+  if (!rules.length) return flavor;
+  const letters = rules.reduce((n, r) => n + (r.label?.length ?? 0) + r.text.length + 6, 0);
+  // Units give the bottom of the box to their stats
+  const room = card.unit ? 1 : 1.5;
+  const size = letters < 70 * room ? 5 : letters < 115 * room ? 4.5 : letters < 160 * room ? 4 : 3.6;
   return (
     <>
-      {ability && (
-        <p className="flex items-baseline gap-[1.2cqw] text-[4.9cqw]">
-          <span className="translate-y-[0.8cqw] text-[5.4cqw]">
-            <ManaCost cost={ability.cost} s="em" />
-          </span>
-          <span>
-            {ABILITY_LABEL[ability.kind]} <b>{formatDice(ability.dice)}</b>
-          </span>
+      {rules.map((r, i) => (
+        <p key={i} style={{ fontSize: `${size}cqw` }}>
+          {r.cost && (
+            <span className="mr-[1cqw] inline-flex translate-y-[0.12em] align-baseline">
+              <ManaCost cost={r.cost} s="em" />
+            </span>
+          )}
+          {r.label && <b>{r.label}: </b>}
+          {r.text}
         </p>
+      ))}
+      {letters < 62 * room && (
+        <>
+          {!card.unit && <span className="mx-auto h-px w-2/3 shrink-0 bg-gradient-to-r from-transparent via-[var(--m2)] to-transparent" />}
+          {flavor}
+        </>
       )}
-      {u?.terrain && (
-        <p className="text-[4.7cqw]">
-          <b>{TERRAIN_META[u.terrain.type].label} native:</b> {PERK_LABEL[u.terrain.perk]}
-        </p>
-      )}
-      {!(ability && u?.terrain) && flavor}
     </>
   );
 }
@@ -189,18 +188,25 @@ const Gem = ({ tone, children }: { tone: 'atk' | 'hp' | 'plain'; children: React
 
 function StatBar({ card }: { card: Card }) {
   const u = card.unit!;
+  const creature = card.type === 'creature';
   return (
-    <div className="absolute inset-x-[3cqw] bottom-[2.6cqw] flex items-center justify-between">
-      <Gem tone="atk">
-        <Swords className="h-[5.4cqw] w-[5.4cqw]" strokeWidth={2.4} /> {formatDice(u.attack)}
-      </Gem>
-      <span className="flex items-center gap-[2.4cqw] font-display text-[5.2cqw] font-bold text-[#dfe6f5]">
-        <span className="flex items-center gap-[0.8cqw]" title={`Speed ${u.speed} ft`}>
-          <Footprints className="h-[5cqw] w-[5cqw]" strokeWidth={2.2} />
-          {u.speed / FEET_PER_SQUARE}
-        </span>
-        <Reach unit={u} />
-      </span>
+    <div className={`absolute inset-x-[3cqw] bottom-[2.6cqw] flex items-center ${creature ? 'justify-between' : 'justify-end'}`}>
+      {creature && (
+        <>
+          <Gem tone="atk">
+            <Swords className="h-[5.4cqw] w-[5.4cqw]" strokeWidth={2.4} /> {formatDice(u.attack)}
+          </Gem>
+          <span className="flex items-center gap-[2.4cqw] font-display text-[5.2cqw] font-bold text-[#dfe6f5]">
+            <span className="flex items-center gap-[0.8cqw]" title={`${t('Movement')}: ${movementOf(card)}`}>
+              <Footprints className="h-[5cqw] w-[5cqw]" strokeWidth={2.2} />
+              {movementOf(card)}
+            </span>
+            <span title={`${t('Range')}: ${reachText(u)}`}>
+              <Reach unit={u} />
+            </span>
+          </span>
+        </>
+      )}
       <Gem tone="hp">
         <Heart className="h-[5.2cqw] w-[5.2cqw] fill-current" strokeWidth={0} /> {u.hp}
       </Gem>
@@ -215,34 +221,42 @@ function CompactFoot({ card }: { card: Card }) {
   if (card.unit)
     return (
       <div className={`${base} justify-between text-[11.5cqw]`} style={shadow}>
-        <span className="flex items-center gap-[1.4cqw] rounded-[2.4cqw] bg-[#7d1b11]/90 px-[2.4cqw] py-[1.4cqw] ring-[0.7cqw] ring-[var(--m2)]">
-          <Swords className="h-[9cqw] w-[9cqw]" strokeWidth={2.6} />
-          {formatDice(card.unit.attack)}
-        </span>
+        {card.type === 'creature' ? (
+          <span className="flex items-center gap-[1.4cqw] rounded-[2.4cqw] bg-[#7d1b11]/90 px-[2.4cqw] py-[1.4cqw] ring-[0.7cqw] ring-[var(--m2)]">
+            <Swords className="h-[9cqw] w-[9cqw]" strokeWidth={2.6} />
+            {formatDice(card.unit.attack)}
+          </span>
+        ) : (
+          <CardTypeIcon card={card} className="h-[12cqw] w-[12cqw] text-[var(--m1)]" />
+        )}
         <span className="flex items-center gap-[1.4cqw] rounded-[2.4cqw] bg-[#12613a]/90 px-[2.4cqw] py-[1.4cqw] ring-[0.7cqw] ring-[var(--m2)]">
           <Heart className="h-[8.6cqw] w-[8.6cqw] fill-current" strokeWidth={0} />
           {card.unit.hp}
         </span>
       </div>
     );
+  // Weapons show their main bonus, spells what they do
+  const bonus = card.weapon && (['attack', 'speed', 'hp', 'range', 'guard'] as const).find((b) => card.weapon![b]);
   return (
-    <div className={`${base} justify-center gap-[2cqw] pb-[1.5cqw] text-[9.6cqw]`} style={{ ...shadow, color: 'var(--m1)' }}>
+    <div className={`${base} justify-center gap-[2cqw] pb-[1.5cqw] text-[9cqw]`} style={{ ...shadow, color: 'var(--m1)' }}>
       <CardTypeIcon card={card} className="h-[11cqw] w-[11cqw]" />
       {card.spell && (
         <span>
-          {SPELL_LABEL[card.spell.effect]} {card.spell.dice ? formatDice(card.spell.dice) : ''}
+          {spellName(card.spell.effect)} {card.spell.dice ? formatDice(card.spell.dice) : (card.spell.amount ?? '')}
         </span>
       )}
+      {bonus && <span>{bonusText(bonus, card.weapon![bonus]!)}</span>}
     </div>
   );
 }
 
 /** A card with its game behaviour: hover, tap rotation, damage juice, highlight and preview on click. */
-export const CardView = memo(function CardView({ card, size = 'md', tapped, damage, dimmed, highlight, badge, iid, onClick, preview = true, hover = true, title }: Props) {
-  const click = onClick ?? (preview ? () => openPreview(card) : undefined);
+export const CardView = memo(function CardView({ card, size = 'md', tapped, damage, dimmed, highlight, badge, iid, onClick, preview = true, hover = true, title, siblings }: Props) {
+  const show = () => openPreview(card, { siblings });
+  const click = onClick ?? (preview ? show : undefined);
   const contextMenu = (e: MouseEvent) => {
     e.preventDefault();
-    openPreview(card);
+    show();
   };
   // Damage juice: shake + red flash + floating number whenever marked damage grows
   const hit = useHit(-(damage ?? 0));
@@ -295,18 +309,6 @@ export const CardView = memo(function CardView({ card, size = 'md', tapped, dama
     </motion.div>
   );
 });
-
-/** One-line hover summary with the stats that matter on the board (not the legacy power/toughness). */
-export function cardSummary(card: Card): string {
-  if (card.type === 'land') return `${card.name}: basic land, gives ${COLOR_META[card.produces ?? 'W'].name} mana`;
-  if (card.spell) return `${card.name}: ${spellText(card.spell)}`;
-  const u = card.unit;
-  if (!u) return card.name;
-  const parts = [`Attack ${formatDice(u.attack)}`, `${u.hp} HP`, `Speed ${u.speed} ft`, reachText(u)];
-  if (u.ability) parts.push(`${ABILITY_LABEL[u.ability.kind]} ${formatDice(u.ability.dice)}`);
-  if (u.terrain) parts.push(`${TERRAIN_META[u.terrain.type].label}: ${PERK_LABEL[u.terrain.perk]}`);
-  return `${card.name}: ${parts.join(' · ')}`;
-}
 
 export function CardBack({ size = 'sm', className = '' }: { size?: CardSize; className?: string }) {
   return (

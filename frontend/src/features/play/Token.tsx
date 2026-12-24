@@ -1,11 +1,14 @@
 import { Shield } from 'lucide-react';
 import { motion, useAnimate, useIsPresent } from 'motion/react';
 import { createContext, useContext, useEffect, useState, type RefObject } from 'react';
-import type { Card, CardInstance, DiceRoll, TerrainPerk } from '../../shared/api/types';
+import type { Card, CardInstance, DiceRoll } from '../../shared/api/types';
 import { tokenArt } from '../../shared/ui/art';
 import { ImpactBurst, shake, useHit } from '../../shared/ui/fx';
-import { COLOR_META } from '../../shared/ui/theme';
-import { AsleepDisc, AttackPlate, HpPlate, MovesPlate, PerkDisc, ReachPlate } from './badges';
+import { t } from '../../shared/i18n';
+import { Gem } from '../../shared/ui/icons';
+import { COLOR_META, realmOf } from '../../shared/ui/theme';
+import { useCatalog } from '../../shared/store/catalog';
+import { AttackPlate, GearDiscs, HpPlate, MovesPlate, ReachPlate, StatusDiscs } from './badges';
 
 /** Latest dice roll, readable by tokens that are already unmounting (their props are frozen). */
 export const RollContext = createContext<RefObject<DiceRoll | null> | null>(null);
@@ -30,7 +33,7 @@ export function HpBar({ hp, max, className = 'h-[9%] min-h-[5px]' }: { hp: numbe
 /** The card's painting, or its glyph while the illustration is missing. */
 export function TokenArt({ card, className = '' }: { card: Card; className?: string }) {
   const [missing, setMissing] = useState(false);
-  const realm = COLOR_META[card.colors[0] ?? card.produces ?? 'W'];
+  const realm = COLOR_META[realmOf(card)];
   return (
     <span className={`absolute inset-0 grid place-items-center overflow-hidden ${className}`} style={{ background: `radial-gradient(circle at 50% 35%, ${realm.glow}55, #05070f 80%)` }}>
       {missing ? (
@@ -50,15 +53,19 @@ interface TokenProps {
   /** Your unit has nothing left to do this turn */
   spent?: boolean;
   lifted?: boolean;
+  /** Its attack is being played: swing towards the target */
   lunge?: { seq: number; dx: number; dy: number };
-  /** Terrain perk active on its current square */
-  perk?: TerrainPerk | null;
+  /** It has announced an attack */
+  declared?: boolean;
 }
 
-const PLATE = 'absolute z-10 text-[clamp(9px,1.35vh,13px)]';
+const PLATE = 'absolute z-10 text-[clamp(10px,1.65vh,16px)]';
+/** Pulls back, hits at 55% (when the damage shows) and returns */
+const LUNGE_MS = 600;
 
-/** A creature on the board: its painting in a metal frame, numbers on top and the HP bar at the bottom. */
-export function Token({ unit, card, mine, ready, spent, lifted, lunge, perk }: TokenProps) {
+/** A creature or artifact on the board: its painting in a metal frame, numbers on top and the HP bar at the bottom. */
+export function Token({ unit, card, mine, ready, spent, lifted, lunge, declared }: TokenProps) {
+  const cards = useCatalog((s) => s.cards);
   const present = useIsPresent();
   const hit = useHit(unit.hp);
   const [scope, animate] = useAnimate<HTMLDivElement>();
@@ -66,11 +73,14 @@ export function Token({ unit, card, mine, ready, spent, lifted, lunge, perk }: T
     if (hit.id && scope.current) animate(scope.current, shake(hit.amount, 3), { duration: 0.4 });
   }, [hit, animate, scope]);
   useEffect(() => {
-    if (lunge && scope.current) animate(scope.current, { x: ['0%', `${lunge.dx * 42}%`, '0%'], y: ['0%', `${lunge.dy * 42}%`, '0%'] }, { duration: 0.34, ease: 'easeOut' });
+    if (lunge && scope.current) animate(scope.current, { x: ['0%', `${lunge.dx * -14}%`, `${lunge.dx * 46}%`, '0%'], y: ['0%', `${lunge.dy * -14}%`, `${lunge.dy * 46}%`, '0%'] }, { duration: LUNGE_MS / 1000, times: [0, 0.3, 0.55, 1], ease: 'easeInOut' });
   }, [lunge?.seq]); // eslint-disable-line react-hooks/exhaustive-deps
 
   if (!present) return <DestroyedToken card={card} unit={unit} />;
   const big = Math.min(hit.amount, 12);
+  const artifact = card.type === 'artifact';
+  /** Artifacts are drawn as cut stones instead of coins */
+  const shape = artifact ? 'rounded-[6%] [clip-path:polygon(16%_0,84%_0,100%_16%,100%_84%,84%_100%,16%_100%,0_84%,0_16%)]' : 'rounded-[20%]';
   const precious = card.rarity === 'rare' || card.rarity === 'mythic';
 
   return (
@@ -78,18 +88,18 @@ export function Token({ unit, card, mine, ready, spent, lifted, lunge, perk }: T
       {ready && <span className="token-ready pointer-events-none absolute inset-0 rounded-[20%]" />}
       <div ref={scope} className="relative h-full w-full">
         <div
-          className={`relative h-full w-full rounded-[20%] p-[4.5%] transition-[filter] duration-300 ${lifted ? 'shadow-[0_16px_26px_rgb(0_0_0/0.85)]' : 'shadow-[0_5px_9px_rgb(0_0_0/0.8),0_0_0_1px_rgb(0_0_0/0.9)]'} ${
+          className={`relative h-full w-full ${shape} p-[4.5%] transition-[filter] duration-300 ${lifted ? 'shadow-[0_16px_26px_rgb(0_0_0/0.85)]' : 'shadow-[0_5px_9px_rgb(0_0_0/0.8),0_0_0_1px_rgb(0_0_0/0.9)]'} ${
             spent ? 'brightness-[0.55] saturate-[0.35]' : ''
           }`}
           style={{ background: ready ? RIM.ready : mine ? RIM.ally : RIM.foe }}
         >
-          <div className="relative h-full w-full overflow-hidden rounded-[17%] shadow-[0_0_0_1px_#05070f]">
+          <div className={`relative h-full w-full overflow-hidden ${artifact ? shape : 'rounded-[17%]'} shadow-[0_0_0_1px_#05070f]`}>
             <TokenArt card={card} />
             <span className={`absolute inset-0 bg-gradient-to-t ${mine ? 'from-[#0b3557]/90' : 'from-[#5a0f10]/90'} via-transparent via-45% to-black/25`} />
             <span className="absolute inset-0 rounded-[inherit] shadow-[inset_0_1px_2px_rgb(255_255_255/0.45),inset_0_-3px_8px_rgb(0_0_0/0.6)]" />
             {precious && !spent && <span className="sheen" />}
             <div className="absolute inset-x-[9%] bottom-[7%]">
-              <HpBar hp={unit.hp} max={card.unit!.hp} className="h-[clamp(5px,0.85vh,8px)]" />
+              <HpBar hp={unit.hp} max={unit.live?.maxHp ?? card.unit!.hp} className="h-[clamp(5px,0.85vh,8px)]" />
             </div>
             {hit.id > 0 && (
               <motion.span key={`flash-${hit.id}`} className="pointer-events-none absolute inset-0 bg-[#ff4a3d] mix-blend-screen" initial={{ opacity: 0.85 }} animate={{ opacity: 0 }} transition={{ duration: 0.5 }} />
@@ -97,15 +107,18 @@ export function Token({ unit, card, mine, ready, spent, lifted, lunge, perk }: T
           </div>
         </div>
         {/* Numbers on top (attack left, HP right); reach, movement and sleep below */}
-        <AttackPlate unit={unit} card={card} perk={perk} className={`${PLATE} -left-[15%] -top-[11%]`} />
-        <HpPlate unit={unit} card={card} className={`${PLATE} -right-[15%] -top-[11%]`} />
-        <ReachPlate card={card} perk={perk} className={`${PLATE} -bottom-[7%] -left-[7%]`} />
-        {perk && card.unit?.terrain && <PerkDisc card={card} perk={perk} className={`${PLATE} -left-[11%] top-[36%]`} />}
-        {unit.summoningSick ? (
-          <AsleepDisc className={`${PLATE} -bottom-[8%] -right-[8%]`} />
+        {artifact ? (
+          <span className={`${PLATE} -left-[3%] -top-[4%] grid h-[1.5em] w-[1.5em] place-items-center rounded-[0.35em] bg-[#0b0f1f]/95 text-gold ring-1 ring-[#ecc877]/80`} title={t('Artifact')}>
+            <Gem className="h-[1em] w-[1em]" aria-hidden />
+          </span>
         ) : (
-          mine && ready && unit.movesLeft > 0 && <MovesPlate squares={unit.movesLeft} className={`${PLATE} -bottom-[7%] -right-[7%]`} />
+          <AttackPlate unit={unit} card={card} className={`${PLATE} -left-[3%] -top-[4%]`} />
         )}
+        <HpPlate unit={unit} card={card} className={`${PLATE} -right-[3%] -top-[4%]`} />
+        <ReachPlate unit={unit} card={card} className={`${PLATE} -bottom-[4%] -left-[3%]`} />
+        <GearDiscs unit={unit} card={card} cards={cards} className={`${PLATE} -left-[6%] top-[34%]`} />
+        <StatusDiscs unit={unit} declared={declared} className={`${PLATE} -right-[6%] top-[34%] flex-col`} />
+        {mine && ready && unit.movesLeft > 0 && <MovesPlate squares={unit.movesLeft} className={`${PLATE} -bottom-[4%] -right-[3%]`} />}
       </div>
       {/* Shield: a bubble around the token */}
       {unit.shielded && (
@@ -114,7 +127,7 @@ export function Token({ unit, card, mine, ready, spent, lifted, lunge, perk }: T
           initial={{ scale: 1.5, opacity: 0 }}
           animate={{ scale: [1, 1.04, 1], opacity: 1 }}
           transition={{ scale: { duration: 2, repeat: Infinity }, opacity: { duration: 0.3 } }}
-          title="Shielded: immune until its next turn"
+          title={t('Shielded: immune until its next turn')}
         >
           <Shield className="absolute bottom-[8%] left-1/2 h-[24%] w-[24%] -translate-x-1/2 text-[#e8fcff] drop-shadow-[0_1px_2px_rgb(0_0_0/0.9)]" fill="#1a7fa3" strokeWidth={2.4} aria-hidden />
         </motion.span>
@@ -190,7 +203,7 @@ function DestroyedToken({ card, unit }: { card: Card; unit: CardInstance }) {
         animate={{ scale: 1, opacity: [0, 1, 1, 0], rotate: -6 }}
         transition={{ duration: 1.2, delay: 0.15, times: [0, 0.2, 0.85, 1] }}
       >
-        DESTROYED
+        {t('DESTROYED')}
       </motion.span>
     </div>
   );

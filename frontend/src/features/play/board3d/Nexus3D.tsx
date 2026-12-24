@@ -1,6 +1,7 @@
 import { useFrame } from '@react-three/fiber';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import * as THREE from 'three';
+import { t } from '../../../shared/i18n';
 import { Explosion3D } from './effects';
 import { Html } from './Html';
 import { glowTexture, TEAM } from './materials';
@@ -123,7 +124,7 @@ export function Nexus3D({ at, hp, mine, destroyed }: { at: THREE.Vector3; hp: nu
           <DamageNumber amount={h.amount} />
         </Html>
       ))}
-      {destroyed && <Explosion3D color={team.glow} big label="NEXUS DESTROYED" />}
+      {destroyed && <Explosion3D color={team.glow} big label={t('NEXUS DESTROYED')} />}
     </group>
   );
 }

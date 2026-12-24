@@ -1,6 +1,7 @@
 import { Volume2, VolumeX } from 'lucide-react';
 import { playSfx } from '../audio/sfx';
 import { useSettings } from '../store/settings';
+import { t } from '../i18n';
 
 /** Mute button with a volume slider that opens on hover or focus. */
 export function SoundButton() {
@@ -14,8 +15,8 @@ export function SoundButton() {
           toggleSound();
           playSfx('myTurn');
         }}
-        title={sound ? 'Mute' : 'Turn sound on'}
-        aria-label={sound ? 'Mute' : 'Turn sound on'}
+        title={sound ? t('Mute') : t('Turn sound on')}
+        aria-label={sound ? t('Mute') : t('Turn sound on')}
         className="grid h-10 w-10 place-items-center rounded-md text-mist transition hover:bg-white/10 hover:text-gold"
       >
         <Icon className="h-5 w-5" />
@@ -29,7 +30,7 @@ export function SoundButton() {
           value={sound ? volume : 0}
           onChange={(e) => setVolume(Number(e.target.value))}
           onPointerUp={() => playSfx('coins')}
-          aria-label="Volume"
+          aria-label={t('Volume')}
           className="block w-36 rounded-md bg-[#0b0f1d] p-3 accent-[#ecc877] shadow-[0_0_0_1px_#05070e,0_0_0_2px_rgb(156_116_51/0.7)]"
         />
       </div>
