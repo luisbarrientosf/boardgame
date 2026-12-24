@@ -10,6 +10,7 @@ import { TiltGlare } from '../../shared/ui/TiltGlare';
 import { RARITY_META } from '../../shared/ui/theme';
 import { toast } from '../../shared/ui/toast';
 import { PackArt, packStyle, TEAR_AT } from './PackArt';
+import { t } from '../../shared/i18n';
 
 const RARITY_ORDER = { common: 0, uncommon: 1, rare: 2, mythic: 3 };
 const TEAR_MS = 1500;
@@ -66,7 +67,7 @@ function RevealBurst({ rarity }: { rarity: Rarity }) {
 }
 
 /** A dealt card: comes out of the pack, waits face down with a hint of its rarity, turns in 3D. */
-function FlipCard({ card, isNew, revealed, onReveal, index, total }: { card: Card; isNew: boolean; revealed: boolean; onReveal: () => void; index: number; total: number }) {
+function FlipCard({ card, siblings, isNew, revealed, onReveal, index, total }: { card: Card; siblings: Card[]; isNew: boolean; revealed: boolean; onReveal: () => void; index: number; total: number }) {
   const special = card.rarity === 'rare' || card.rarity === 'mythic';
   return (
     <motion.div
@@ -87,7 +88,7 @@ function FlipCard({ card, isNew, revealed, onReveal, index, total }: { card: Car
           onKeyDown={(e) => (e.key === 'Enter' || e.key === ' ') && onReveal()}
           role={revealed ? undefined : 'button'}
           tabIndex={revealed ? undefined : 0}
-          aria-label={revealed ? undefined : 'Turn the card'}
+          aria-label={revealed ? undefined : t('Turn the card')}
         >
           <div className="backface-hidden cursor-pointer">
             <div className={`relative rounded-[4.6%/3.3%] ${RARITY_META[card.rarity].glow}`}>
@@ -95,7 +96,7 @@ function FlipCard({ card, isNew, revealed, onReveal, index, total }: { card: Car
             </div>
           </div>
           <div className="backface-hidden absolute inset-0" style={{ transform: 'rotateY(180deg)' }}>
-            <CardView card={card} size="md" hover={false} />
+            <CardView card={card} size="md" hover={false} siblings={siblings} />
             {/* First copy of a card the player did not own before */}
             {isNew && revealed && (
               <motion.span
@@ -104,7 +105,7 @@ function FlipCard({ card, isNew, revealed, onReveal, index, total }: { card: Car
                 transition={{ delay: 0.45, type: 'spring', stiffness: 420, damping: 16 }}
                 className="btn-gold pointer-events-none absolute -left-3 -top-2 z-10 rounded px-2 py-1 font-display text-xs font-extrabold leading-none"
               >
-                New
+                {t('New')}
               </motion.span>
             )}
           </div>
@@ -172,12 +173,15 @@ export function PackOpeningPage() {
   const revealAll = () => cards?.forEach((_, i) => !revealed.has(i) && setTimeout(() => reveal(i), i * 160));
   const allRevealed = cards && revealed.size === cards.length;
 
+  /** The preview only walks through cards that are already face up */
+  const turned = cards?.filter((_, i) => revealed.has(i)).map((c) => c.card) ?? [];
+
   const style = packStyle(packType);
   const glow = { '--glow': style.glow } as CSSProperties;
   return (
     <div className="relative flex min-h-[calc(100dvh-9rem)] flex-col items-center justify-center" style={glow}>
       {stage !== 'open' ? (
-        <motion.button onClick={open} initial="sealed" animate={stage === 'tearing' ? 'tearing' : 'sealed'} className="relative grid place-items-center" aria-label="Open the pack">
+        <motion.button onClick={open} initial="sealed" animate={stage === 'tearing' ? 'tearing' : 'sealed'} className="relative grid place-items-center" aria-label={t('Open the pack')}>
           <span className="absolute grid place-items-center opacity-40">
             <Rays color={style.glow} className="h-[46rem] w-[46rem]" />
           </span>
@@ -212,21 +216,21 @@ export function PackOpeningPage() {
               </>
             )}
           </motion.span>
-          {stage === 'sealed' && <span className="text-metal relative mt-9 font-display text-2xl font-bold">Tear it open</span>}
+          {stage === 'sealed' && <span className="text-metal relative mt-9 font-display text-2xl font-bold">{t('Tear it open')}</span>}
         </motion.button>
       ) : (
         <>
           <div className={`flex flex-wrap justify-center gap-x-6 gap-y-3 ${cards!.length > 5 ? 'max-w-[66rem]' : ''}`}>
             {cards!.map(({ card, isNew }, i) => (
-              <FlipCard key={i} card={card} isNew={isNew} index={i} total={cards!.length} revealed={revealed.has(i)} onReveal={() => reveal(i)} />
+              <FlipCard key={i} card={card} siblings={turned} isNew={isNew} index={i} total={cards!.length} revealed={revealed.has(i)} onReveal={() => reveal(i)} />
             ))}
           </div>
           <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} transition={{ delay: 1 }} className="relative z-10 mt-7 flex flex-wrap justify-center gap-4">
-            {!allRevealed && <Button onClick={revealAll}>Turn them all</Button>}
-            {allRevealed && <Button onClick={() => navigate('/store')}>Back to the store</Button>}
+            {!allRevealed && <Button onClick={revealAll}>{t('Turn them all')}</Button>}
+            {allRevealed && <Button onClick={() => navigate('/store')}>{t('Back to the store')}</Button>}
             {allRevealed && (
               <Button variant="ghost" onClick={() => navigate('/cards')}>
-                See my collection
+                {t('See my collection')}
               </Button>
             )}
           </motion.div>

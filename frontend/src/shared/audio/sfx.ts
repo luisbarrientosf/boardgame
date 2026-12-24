@@ -1,4 +1,4 @@
-import type { Color } from '../api/types';
+import type { Realm } from '../ui/theme';
 import { useSettings } from '../store/settings';
 
 /**
@@ -123,7 +123,12 @@ const thump = (bus: Bus, at = 0, gain = 0.5, f = 130) => {
   hiss(bus, { at, dur: 0.09, f: 900, type: 'lowpass', gain: gain * 0.5 });
 };
 
-const REALM: Record<Color, (b: Bus) => void> = {
+const REALM: Record<Realm, (b: Bus) => void> = {
+  // Steel: struck metal
+  C: (b) => {
+    [415, 622, 1245].forEach((f, i) => bell(b, f, i * 0.04, 0.12, 1.1));
+    hiss(b, { dur: 0.25, f: 4200, to: 2600, q: 2, gain: 0.12 });
+  },
   // Light: rising glassy chord
   W: (b) => [523, 659, 784, 1047].forEach((f, i) => bell(b, f, i * 0.05, 0.1, 1.5)),
   // Water: sweeping filtered wash and drops
@@ -216,6 +221,19 @@ export const RECIPES = {
   },
   empower: (b: Bus) => [196, 294, 392, 587].forEach((f, i) => tone(b, { at: i * 0.05, f, to: f * 1.12, dur: 0.42, gain: 0.09, type: 'sawtooth', attack: 0.04, reverb: 1.4 })),
   haste: (b: Bus) => [0, 0.09, 0.18].forEach((at) => hiss(b, { at, dur: 0.2, f: 900, to: 4400, q: 1.8, gain: 0.17, attack: 0.07 })),
+  equip: (b: Bus) => {
+    hiss(b, { dur: 0.22, f: 1800, to: 6200, q: 2.4, gain: 0.2, attack: 0.03 });
+    bell(b, 1320, 0.1, 0.07, 0.7);
+  },
+  deny: (b: Bus) => {
+    [0, 0.08, 0.16].forEach((at) => tone(b, { at, f: 1100, to: 480, dur: 0.06, gain: 0.1, type: 'square', reverb: 1 }));
+    tone(b, { at: 0.2, f: 150, to: 70, dur: 0.4, gain: 0.25, type: 'triangle', reverb: 1.2 });
+  },
+  combat: (b: Bus) => {
+    [0, 0.17, 0.34].forEach((at) => thump(b, at, 0.55, 110));
+    [147, 220].forEach((f) => tone(b, { at: 0.34, f, dur: 0.9, gain: 0.09, type: 'sawtooth', attack: 0.05, reverb: 1.6 }));
+  },
+  tick: (b: Bus) => tone(b, { f: 1250, to: 900, dur: 0.05, gain: 0.09, type: 'square', reverb: 0.4 }),
   myTurn: (b: Bus) => {
     bell(b, 392, 0, 0.15, 1.6);
     bell(b, 587, 0.11, 0.15, 1.9);
@@ -261,7 +279,7 @@ export const RECIPES = {
 } satisfies Record<string, (b: Bus) => void>;
 
 export type Sfx = keyof typeof RECIPES;
-export const realmRecipe = (color: Color) => REALM[color];
+export const realmRecipe = (color: Realm) => REALM[color];
 
 let bus: Bus | null = null;
 const last = new Map<string, number>();
@@ -286,4 +304,4 @@ function run(name: string, recipe: (b: Bus) => void) {
 }
 
 export const playSfx = (name: Sfx) => run(name, RECIPES[name]);
-export const playRealm = (color: Color) => run(`realm-${color}`, REALM[color]);
+export const playRealm = (color: Realm) => run(`realm-${color}`, REALM[color]);

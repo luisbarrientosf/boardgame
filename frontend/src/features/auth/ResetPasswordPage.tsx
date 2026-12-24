@@ -4,6 +4,7 @@ import { api } from '../../shared/api/http';
 import { Button, PasswordField } from '../../shared/ui/primitives';
 import { toast } from '../../shared/ui/toast';
 import { AuthShell } from './AuthShell';
+import { t } from '../../shared/i18n';
 
 export function ResetPasswordPage() {
   const [params] = useSearchParams();
@@ -15,9 +16,9 @@ export function ResetPasswordPage() {
 
   async function submit(e: FormEvent) {
     e.preventDefault();
-    if (password !== confirm) return setError('Passwords do not match');
+    if (password !== confirm) return setError(t('Passwords do not match'));
     try {
-      toast((await api.resetPassword(token, password)).message, 'success');
+      toast(t((await api.resetPassword(token, password)).message), 'success');
       navigate('/login');
     } catch (err) {
       setError((err as Error).message);
@@ -25,19 +26,19 @@ export function ResetPasswordPage() {
   }
 
   return (
-    <AuthShell title="Choose a new password" subtitle="The link is valid for 30 minutes and can be used once.">
+    <AuthShell title={t('Choose a new password')} subtitle={t('The link is valid for 30 minutes and can be used once.')}>
       {!token ? (
-        <p className="text-sm text-foe">This link is missing its token. Request a new one.</p>
+        <p className="text-sm text-foe">{t('This link is missing its token. Request a new one.')}</p>
       ) : (
         <form onSubmit={submit} className="space-y-4">
-          <PasswordField label="New password" autoComplete="new-password" required minLength={8} value={password} onChange={(e) => setPassword(e.target.value)} />
-          <PasswordField label="Repeat password" autoComplete="new-password" required value={confirm} onChange={(e) => setConfirm(e.target.value)} />
+          <PasswordField label={t('New password')} autoComplete="new-password" required minLength={8} value={password} onChange={(e) => setPassword(e.target.value)} />
+          <PasswordField label={t('Repeat password')} autoComplete="new-password" required value={confirm} onChange={(e) => setConfirm(e.target.value)} />
           {error && <p className="text-sm text-foe">{error}</p>}
-          <Button className="w-full">Update password</Button>
+          <Button className="w-full">{t('Update password')}</Button>
         </form>
       )}
       <p className="mt-6 text-center text-sm">
-        <Link to="/forgot-password" className="text-mist hover:text-gold">Request a new link</Link>
+        <Link to="/forgot-password" className="text-mist hover:text-gold">{t('Request a new link')}</Link>
       </p>
     </AuthShell>
   );

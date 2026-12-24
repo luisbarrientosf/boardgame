@@ -1,25 +1,30 @@
-import { Flag, House, ScrollText } from 'lucide-react';
+import { Flag, House, ScrollText, Shield, Swords } from 'lucide-react';
 import { AnimatePresence, animate, motion } from 'motion/react';
 import { lazy, Suspense, useEffect, useRef, useState, type ReactNode, type RefObject } from 'react';
 import { useNavigate, useParams } from 'react-router';
-import type { Card, CardInstance, Square } from '../../shared/api/types';
-import { ABILITY_LABEL, attackLabel, formatDice, liveBonusDice, perkOf, TERRAIN_META, isDeploySquare, isHostileSpell, key, spellTargets, unitOptions, type UnitActions, type UnitOrder } from '../../shared/game/board';
+import type { Card, CardInstance, GameView } from '../../shared/api/types';
+import { abilityReady, abilityTargets, attackLabel, castTargets, isDeclared, isHostileSpell, key, liveBonusDice, needsTarget, unitOptions, type UnitActions, type UnitOrder } from '../../shared/game/board';
+import { abilityName } from '../../shared/game/cardText';
 import { canAfford, canAffordCost } from '../../shared/game/mana';
 import { playSfx } from '../../shared/audio/sfx';
+import { t } from '../../shared/i18n';
+import { endReasonText } from '../../shared/i18n/log';
 import { useAuth } from '../../shared/store/auth';
 import { useCatalog } from '../../shared/store/catalog';
 import { useSettings } from '../../shared/store/settings';
 import { useWallet } from '../../shared/store/wallet';
-import { openPreview, type PreviewAction, type PreviewLive } from '../../shared/ui/CardPreview';
+import { openPreviewSet, type PreviewAction } from '../../shared/ui/CardPreview';
 import { CardView, type Highlight } from '../../shared/ui/CardView';
 import { shake, useHit } from '../../shared/ui/fx';
 import { Button, CoinIcon, Spinner } from '../../shared/ui/primitives';
 import { uiArt } from '../../shared/ui/art';
+import { SettingsButton } from '../../shared/ui/SettingsPanel';
 import { SoundButton } from '../../shared/ui/SoundButton';
 import { Embers, Scene } from '../../shared/ui/Scene';
 import { toast } from '../../shared/ui/toast';
-import { GameLog, LandsPanel, OpponentHand, PlayerBox, MatchClock, TurnBanner, TurnTracker } from './board';
-import { cellUnderPointer, TacticsBoard, type FoeArrow } from './TacticsBoard';
+import { CountDown, GameLog, GraveyardZone, LandsPanel, MatchClock, OpponentHand, PhaseTrack, PlayerBox, TurnBanner, TurnTracker } from './board';
+import { squareOf, type BoardProps } from './boardInput';
+import { squareAt, TacticsBoard } from './TacticsBoard';
 import { DiceTray } from './DiceTray';
 import { ArrowsLayer } from './ArrowsLayer';
 import { BattleFx, type BattleFxHandle } from './fx/BattleFx';
@@ -30,28 +35,18 @@ const Board3D = lazy(() => import('./Board3D'));
 // Fetch the three.js chunks up front so the first dice roll is not late (the board waits only DICE_SUSPENSE_MS).
 const preload3d = () => void Promise.all([import('./DiceOverlay'), import('./Board3D')]);
 
-/** Square under a viewport point (board cells and tokens carry data-cell="x,y"). */
-const cellAt = (x: number, y: number): Square | null => {
-  // elementsFromPoint looks through the dragged card and any hand card overlapping the board edge.
-  const hit = document.elementsFromPoint(x, y).find((el) => el.closest('[data-cell]') && !el.closest('[data-hand-iid]'));
-  const k = (hit?.closest('[data-cell]') as HTMLElement | null)?.dataset.cell;
-  if (!k) return null;
-  const [cx, cy] = k.split(',').map(Number);
-  return { x: cx, y: cy };
-};
-
 export function GamePage() {
   const code = useParams().code!.toUpperCase();
   const navigate = useNavigate();
   const me = useAuth((s) => s.user)!;
   const cards = useCatalog((s) => s.cards);
-  const { tableView, toggleTableView } = useSettings();
+  const { tableView, toggleTableView, autoPass } = useSettings();
   const is3d = tableView === '3d';
-  const { room, game: liveGame, error, pending, send } = useGame(code);
+  const { room, game: liveGame, inbox, error, pending, send } = useGame(code);
   const { foeGrab, sendGrab } = useGrab(code);
   // The board lags a little behind the server while 3D dice roll for an attack.
   const fx = useRef<BattleFxHandle>(null);
-  const { game, lagging } = useDelayedGame(liveGame, fx);
+  const { game, lagging, strike } = useDelayedGame(liveGame, inbox, fx);
   const [showLog, setShowLog] = useState(() => window.innerWidth >= 1280);
   const [dragging, setDragging] = useState<CardInstance | null>(null);
   /** A land being dragged is over a valid drop zone (board or lands zone) */
@@ -62,10 +57,8 @@ export function GamePage() {
 
   // "Play" from the preview: the card floats with the cursor and an arrow until you click a square.
   const [placing, setPlacing] = useState<CardInstance | null>(null);
-  /** Move/attack picked from the large preview: the board waits for a square */
+  /** Move, attack or ability picked from the large preview: the board waits for a square */
   const [order, setOrder] = useState<UnitOrder | null>(null);
-  /** The opponent's attack being rolled: shown as an arrow from attacker to target */
-  const [foeArrow, setFoeArrow] = useState<FoeArrow | null>(null);
   const suppressInspectUntil = useRef(0);
   useEffect(preload3d, []);
   /** A card flying across the screen: back to the hand (cancelled placement) or into the lands zone */
@@ -99,9 +92,9 @@ export function GamePage() {
     window.addEventListener('pointermove', move);
     window.addEventListener('keydown', keydown);
     // Arm the click on the next tick so the press on "Play" itself does not count.
-    const t = setTimeout(() => window.addEventListener('pointerdown', down, true), 0);
+    const timer = setTimeout(() => window.addEventListener('pointerdown', down, true), 0);
     return () => {
-      clearTimeout(t);
+      clearTimeout(timer);
       window.removeEventListener('pointermove', move);
       window.removeEventListener('keydown', keydown);
       window.removeEventListener('pointerdown', down, true);
@@ -111,67 +104,66 @@ export function GamePage() {
   const [showGameOver, setShowGameOver] = useState(false);
   useEffect(() => {
     if (game?.status !== 'finished') return setShowGameOver(false);
-    const t = setTimeout(() => setShowGameOver(true), 2300);
-    return () => clearTimeout(t);
+    const timer = setTimeout(() => setShowGameOver(true), 2300);
+    return () => clearTimeout(timer);
   }, [game?.status]);
-  const liveRoll = liveGame?.lastRoll;
-  useEffect(() => {
-    if (!liveRoll || liveRoll.kind !== 'attack' || liveRoll.playerId === me.id || !liveRoll.target) return;
-    setFoeArrow({ iid: liveRoll.iid, target: liveRoll.target, seq: liveRoll.seq });
-    const t = setTimeout(() => setFoeArrow((a) => (a?.seq === liveRoll.seq ? null : a)), 2800);
-    return () => clearTimeout(t);
-  }, [liveRoll?.seq]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {
     if (!returning) return;
-    const t = setTimeout(() => setReturning(null), returning.land ? 700 : 450);
-    return () => clearTimeout(t);
+    const timer = setTimeout(() => setReturning(null), returning.land ? 700 : 450);
+    return () => clearTimeout(timer);
   }, [returning]);
 
   if (error)
     return (
       <Centered>
         <p className="mb-4 text-lg text-foe">{error}</p>
-        <Button onClick={() => navigate('/')}>Back to lobby</Button>
+        <Button onClick={() => navigate('/')}>{t('Back to lobby')}</Button>
       </Centered>
     );
   if (!game || !room)
     return (
       <Centered>
-        <Spinner label={room ? `Waiting for an opponent to join room ${code}…` : 'Connecting…'} />
-        <Button variant="ghost" className="mt-4" onClick={() => navigate('/')}>Back to lobby</Button>
+        <Spinner label={room ? t('Waiting for an opponent to join room {code}…', { code }) : t('Connecting…')} />
+        <Button variant="ghost" className="mt-4" onClick={() => navigate('/')}>{t('Back to lobby')}</Button>
       </Centered>
     );
 
   const myTurn = game.activePlayerId === me.id;
+  const awaited = game.awaitingPlayerId === me.id;
   const myAction = game.awaitingPlayerId === me.id && !pending && !lagging;
   /** Card from the hand currently carried over the board (dragged or placed via Play) */
   const carried = dragging ?? placing;
   const lands = (list: CardInstance[]) => list.filter((c) => cards[c.code]?.type === 'land');
-  const occupied = new Set([key(game.you.nexus), key(game.opponent.nexus), ...[...game.you.battlefield, ...game.opponent.battlefield].filter((c) => c.pos).map((c) => key(c.pos!))]);
+  const inCombat = game.phase === 'combat';
+  const affordable = (def: Card) => canAfford(def, game.you.manaPool, game.you.battlefield, cards);
+  /** In combat only spells can be played; the rest waits for a main phase */
+  const rightTime = (def: Card) => !inCombat || def.type === 'spell';
 
   // ---------------------------------------------------------------- hand
   const handHighlight = (c: CardInstance): Highlight => {
     if (!myAction) return null;
     const def = cards[c.code];
+    if (!rightTime(def)) return null;
     if (def.type === 'land') return game.you.landPlayed ? null : 'playable';
-    if (def.spell && !spellTargets(game, cards, def.spell).length) return null;
-    return canAfford(def, game.you.manaPool, game.you.battlefield, cards) ? 'playable' : null;
+    return affordable(def) && castTargets(game, cards, def).length ? 'playable' : null;
   };
-  const deploy = (c: CardInstance, at: Square | null) => {
-    if (!at) return toast('Your first two rows are full', 'info');
-    send({ type: 'cast', iid: c.iid, ...at });
+  const cast = (c: CardInstance, k: string) => {
+    suppressInspect();
+    void send({ type: 'cast', iid: c.iid, ...squareOf(k) });
   };
+  /** Squares a hand card can go to right now */
+  const validFor = (c: CardInstance): Set<string> => new Set(myAction && rightTime(cards[c.code]) ? castTargets(game, cards, cards[c.code]) : []);
   /** Preview buttons: "Play" only when the card can really be played now, otherwise a discreet reason. */
   const previewFor = (c: CardInstance): { actions: PreviewAction[]; note: string | null } => {
     const def = cards[c.code];
-    if (!myTurn) return { actions: [], note: 'You can play cards on your turn.' };
-    if (!myAction) return { actions: [], note: null };
+    if (!myAction) return { actions: [], note: awaited ? null : t(inCombat ? 'Wait for your priority to respond.' : 'You can play cards on your turn.') };
+    if (!rightTime(def)) return { actions: [], note: t('In combat you can only respond with spells and abilities.') };
     if (def.type === 'land') {
-      if (game.you.landPlayed) return { actions: [], note: 'You already played a land this turn.' };
+      if (game.you.landPlayed) return { actions: [], note: t('You already played a land this turn.') };
       return {
         actions: [
           {
-            label: 'Play',
+            label: t('Play'),
             run: () => {
               const r = document.querySelector(`[data-hand-iid="${c.iid}"]`)?.getBoundingClientRect();
               playLand(c, r ? { x: r.left + r.width / 2, y: r.top + r.height / 2 } : lastPointer.current);
@@ -182,51 +174,27 @@ export function GamePage() {
         note: null,
       };
     }
-    if (!canAfford(def, game.you.manaPool, game.you.battlefield, cards)) return { actions: [], note: `Not enough mana to play it (${def.manaCost}).` };
-    if (def.spell) {
-      if (!spellTargets(game, cards, def.spell).length) return { actions: [], note: 'No valid target for it right now.' };
-      return { actions: [{ label: 'Cast', run: () => setPlacing(c), variant: isHostileSpell(def.spell) ? 'danger' : 'success' }], note: null };
-    }
-    if (!freeDeploySquares().length) return { actions: [], note: 'Your first two rows are full.' };
-    return { actions: [{ label: 'Play', run: () => setPlacing(c), variant: 'success' }], note: null };
+    if (!affordable(def)) return { actions: [], note: t('Not enough mana to play it.') };
+    if (!castTargets(game, cards, def).length) return { actions: [], note: t(def.type === 'spell' ? 'No valid target for it right now.' : def.type === 'weapon' ? 'You need a creature to carry it.' : 'There is no free square for it.') };
+    if (def.spell?.effect === 'draw') return { actions: [{ label: t('Cast'), run: () => cast(c, key(game.you.nexus)), variant: 'success' }], note: null };
+    return { actions: [{ label: t(def.spell ? 'Cast' : def.weapon ? 'Equip' : 'Play'), run: () => setPlacing(c), variant: def.spell && isHostileSpell(def.spell) ? 'danger' : 'success' }], note: null };
   };
   /** Large view of a hand card; the rest of the hand is shown below and ← / → browse it. */
   const openHandPreview = (i: number) => {
     const hand = game.you.hand;
-    const p = previewFor(hand[i]);
-    openPreview(cards[hand[i].code], p.actions, p.note, { cards: hand.map((c) => cards[c.code]), index: i, resolve: (j) => previewFor(hand[j]) });
+    openPreviewSet({ cards: hand.map((c) => cards[c.code]), index: i, resolve: (j) => previewFor(hand[j]) });
   };
-  const freeDeploySquares = () => {
-    const out: string[] = [];
-    for (let x = 0; x < 9; x++) for (let y = 0; y < 9; y++) if (isDeploySquare(game.you.homeRow, { x, y }) && !occupied.has(key({ x, y }))) out.push(key({ x, y }));
-    return out;
+  /** The legal square under a screen point for a hand card, or nothing (no snapping to another square) */
+  const aimAt = (c: CardInstance, p: { x: number; y: number }) => {
+    const k = squareAt(p.x, p.y);
+    return k && validFor(c).has(k) ? k : null;
   };
-  /** Squares a hand card can go to: free deploy squares for creatures, targets for spells */
-  const validFor = (c: CardInstance): string[] => {
-    const def = cards[c.code];
-    if (def.spell) return spellTargets(game, cards, def.spell);
-    return def.type === 'creature' ? freeDeploySquares() : [];
-  };
-  placingApi.current = {
-    // Click-to-place is strict: the pointer must be on (or right next to) a valid square.
-    snap: (c, p) => cellUnderPointer(p.x, p.y, validFor(c))?.key ?? null,
-    commit: (c, k) => {
-      const [x, y] = k.split(',').map(Number);
-      suppressInspect();
-      deploy(c, { x, y });
-    },
-  };
+  placingApi.current = { snap: aimAt, commit: cast };
   const overLandZone = (point: { x: number; y: number }) =>
     document.elementsFromPoint(point.x, point.y).some((el) => el.closest('[data-drop="lands"], [data-board-area]') && !el.closest('[data-hand-iid]'));
   const dragOverBoard = (c: CardInstance, point: { x: number; y: number }) => {
-    if (cards[c.code].type === 'land') {
-      const t = myAction && !game!.you.landPlayed && overLandZone(point);
-      setLandTarget((cur) => (cur === t ? cur : t));
-      return;
-    }
-    if (!myAction || cards[c.code].type === 'land') return;
-    const snap = cellUnderPointer(point.x, point.y, validFor(c))?.key ?? null;
-    setDeploySnap((cur) => (cur === snap ? cur : snap));
+    if (cards[c.code].type === 'land') setLandTarget(myAction && !inCombat && !game.you.landPlayed && overLandZone(point));
+    else setDeploySnap(aimAt(c, point));
   };
   /** Play a land: the card flies from `from` into your lands zone (it never occupies a square). */
   const playLand = (c: CardInstance, from: { x: number; y: number }) => {
@@ -237,100 +205,98 @@ export function GamePage() {
   const dropFromHand = (c: CardInstance, point: { x: number; y: number }) => {
     setDeploySnap(null);
     setLandTarget(false);
-    if (!myAction) return toast('Wait for your turn', 'info');
+    if (!myAction) return toast(t('Wait for your turn'), 'info');
     const def = cards[c.code];
-    if (def.type === 'creature' || def.type === 'spell') {
-      const snap = cellUnderPointer(point.x, point.y, validFor(c))?.key;
-      if (!snap) return;
-      const [x, y] = snap.split(',').map(Number);
-      suppressInspect();
-      return deploy(c, { x, y });
-    }
-    const sq = cellAt(point.x, point.y);
+    if (!rightTime(def)) return toast(t('In combat you can only respond with spells and abilities.'), 'info');
     if (def.type === 'land') {
-      if (game.you.landPlayed) return toast('You already played a land this turn', 'info');
+      if (game.you.landPlayed) return toast(t('You already played a land this turn.'), 'info');
       // Dropped anywhere on the board (2D or 3D) or on the lands zone
       if (overLandZone(point)) playLand(c, point);
       return;
     }
-    if (!sq) return;
-    if (!isDeploySquare(game.you.homeRow, sq) || occupied.has(key(sq))) return toast('Deploy on a free square of your first two rows', 'info');
-    deploy(c, sq);
+    // Cards without a target can be dropped anywhere on the board
+    const k = def.spell?.effect === 'draw' && overLandZone(point) ? key(game.you.nexus) : aimAt(c, point);
+    if (!k) return;
+    if (!affordable(def)) return toast(t('Not enough mana to play it.'), 'info');
+    cast(c, k);
   };
 
   // ---------------------------------------------------------------- board
   // The click that ends a drag or an order lands on whatever token is under the pointer (often the enemy you
   // just attacked): it must not open that token's card.
   const suppressInspect = () => (suppressInspectUntil.current = performance.now() + 400);
-  const inspect = (unit: CardInstance, mine: boolean) => {
-    if (performance.now() < suppressInspectUntil.current) return;
+  const abilityUsable = (u: CardInstance) => {
+    const ability = cards[u.code].unit?.ability;
+    return !!ability && abilityReady(game, cards, u) && canAffordCost(ability.cost, game.you.manaPool, game.you.battlefield, cards);
+  };
+  /** Buttons and note of one of the pieces on the board, as shown in the large preview */
+  const unitPreview = (unit: CardInstance, mine: boolean): { actions: PreviewAction[]; note: string | null; unit: CardInstance } => {
     const def = cards[unit.code];
     const ability = def.unit?.ability;
     const actions: PreviewAction[] = [];
-    let note: string | undefined;
-    if (mine && !myAction) note = myTurn ? 'Wait for the current action to finish.' : 'Your units act only on your turn.';
-    else if (mine && unit.summoningSick) note = 'This unit just arrived: it can act next turn.';
-    else if (mine) {
-      const { reach, targets } = unitOptions(game, cards, unit);
-      if (reach.size) actions.push({ label: `Move (${unit.movesLeft * 5} ft)`, run: () => setOrder({ iid: unit.iid, kind: 'move' }) });
-      if (targets.size) actions.push({ label: `Attack (${attackLabel(def.unit!.attack, liveBonusDice(game, def, unit))})`, run: () => setOrder({ iid: unit.iid, kind: 'attack' }), variant: 'danger' });
-      if (ability) {
-        const affordable = canAffordCost(ability.cost, game.you.manaPool, game.you.battlefield, cards);
-        if (unit.abilityUsed) note = 'Ability already used this turn.';
-        else if (!affordable) note = `Not enough mana for the ability (${ability.cost}).`;
-        else actions.push({ label: `${ABILITY_LABEL[ability.kind]} ${formatDice(ability.dice)} (${ability.cost})`, run: () => send({ type: 'ability', iid: unit.iid }), variant: 'success' });
-      }
-      if (!actions.length && !note) note = 'No movement left and no target in reach.';
+    const say = (text: string) => ({ actions, note: t(text), unit });
+    if (!mine) return { actions, note: null, unit };
+    if (!myAction) return awaited ? say('Wait for the current action to finish.') : say('Your units act on your turn, or when you have priority.');
+    const { reach, targets } = unitOptions(game, cards, unit);
+    if (reach.size) actions.push({ label: `${t('Move')} (${unit.movesLeft})`, run: () => setOrder({ iid: unit.iid, kind: 'move' }) });
+    if (targets.size) actions.push({ label: `${t('Attack')} (${attackLabel(def.unit!.attack, liveBonusDice(unit), unit.live?.attack)})`, run: () => setOrder({ iid: unit.iid, kind: 'attack' }), variant: 'danger' });
+    if (game.phase === 'main1' && isDeclared(game, unit.iid)) actions.push({ label: t('Cancel attack'), run: () => send({ type: 'cancel_attack', iid: unit.iid }), variant: 'ghost' });
+    if (abilityUsable(unit))
+      actions.push({
+        label: abilityName(ability!.kind),
+        run: () => (needsTarget(def) ? setOrder({ iid: unit.iid, kind: 'ability' }) : void send({ type: 'ability', iid: unit.iid })),
+        variant: 'success',
+      });
+    else if (ability) {
+      if (unit.abilityUsed) return say('Ability already used this turn.');
+      if (!canAffordCost(ability.cost, game.you.manaPool, game.you.battlefield, cards)) return say('Not enough mana for its ability.');
+      if (needsTarget(def) && !abilityTargets(game, cards, unit).length) return say('Its ability has no target in range right now.');
     }
-    // The card shows the token's real attack right now (empower bonuses, terrain perk) and its current HP.
-    const perk = perkOf(game, def, unit);
-    const live: PreviewLive = {
-      hp: unit.hp,
-      bonus: [
-        ...unit.bonusDice.map((d) => ({ ...d, why: 'empowered' })),
-        ...(perk === 'attack' ? [{ count: 1, sides: 4, why: `${TERRAIN_META[def.unit!.terrain!.type].label.toLowerCase()} perk` }] : []),
-      ],
-      rangeBonus: perk === 'range' && def.unit!.range > 1 ? 1 : 0,
-    };
-    openPreview(def, actions, note, null, live);
+    if (actions.length) return { actions, note: null, unit };
+    if (def.type === 'artifact') return { actions, note: null, unit };
+    return say(unit.summoningSick ? 'This unit just arrived: it can act next turn.' : inCombat ? 'It has nothing to respond with.' : 'It has nothing left to do this turn.');
+  };
+  /** Large view of a piece; the arrows go through everything on the board, its own side first */
+  const inspect = (unit: CardInstance, mine: boolean) => {
+    if (performance.now() < suppressInspectUntil.current) return;
+    const side = (p: GameView['opponent'], own: boolean) => p.battlefield.filter((u) => u.pos).map((u) => ({ u, own }));
+    const all = mine ? [...side(game.you, true), ...side(game.opponent, false)] : [...side(game.opponent, false), ...side(game.you, true)];
+    openPreviewSet({ cards: all.map(({ u }) => cards[u.code]), index: all.findIndex(({ u }) => u.iid === unit.iid), resolve: (i) => unitPreview(all[i].u, all[i].own) });
   };
 
   // Per unit: does it still have something to do this turn? (bright border) Otherwise it is shown spent (dull).
   const unitActions: Record<string, UnitActions> = {};
   for (const u of game.you.battlefield) {
     if (!u.pos) continue;
-    if (u.summoningSick) {
-      unitActions[u.iid] = { drag: false, any: false };
-      continue;
-    }
     const { reach, targets } = unitOptions(game, cards, u);
-    const ab = cards[u.code].unit?.ability;
-    const abilityReady = !!ab && !u.abilityUsed && canAffordCost(ab.cost, game.you.manaPool, game.you.battlefield, cards);
     const drag = reach.size > 0 || targets.size > 0;
-    unitActions[u.iid] = { drag, any: drag || abilityReady };
+    unitActions[u.iid] = { drag, any: drag || abilityUsable(u) };
   }
 
-  const carriedSpell = carried ? cards[carried.code].spell : undefined;
-  const boardProps = {
+  const carriedCard = carried ? cards[carried.code] : undefined;
+  const hostileCard = !!carriedCard?.spell && isHostileSpell(carriedCard.spell);
+  const boardProps: BoardProps = {
     busy: lagging,
     unitActions,
-    spellAim: carriedSpell && myAction ? { keys: new Set(spellTargets(game, cards, carriedSpell)), hostile: isHostileSpell(carriedSpell), over: deploySnap } : null,
+    aim: carried && carriedCard!.type !== 'land' ? { card: carriedCard!, keys: affordable(carriedCard!) ? validFor(carried) : new Set(), hostile: hostileCard, over: deploySnap } : null,
     game,
     cards,
     myAction,
-    deployHint: !!carried && cards[carried.code].type === 'creature',
-    deployPreview: carried && deploySnap && cards[carried.code].type === 'creature' ? { card: cards[carried.code], key: deploySnap } : null,
-    onMove: (u: CardInstance, to: Square) => {
+    strike,
+    onMove: (u, to) => {
       suppressInspect();
       void send({ type: 'move', iid: u.iid, ...to });
     },
-    onAttack: (u: CardInstance, target: Square) => {
+    onAttack: (u, target) => {
       suppressInspect();
       void send({ type: 'attack', iid: u.iid, ...target });
     },
+    onAbility: (u, target) => {
+      suppressInspect();
+      void send({ type: 'ability', iid: u.iid, ...target });
+    },
     onInspect: inspect,
     order: myAction ? order : null,
-    foeArrow,
     onGrab: sendGrab,
     foeGrab,
     onOrderEnd: () => {
@@ -339,14 +305,24 @@ export function GamePage() {
     },
   };
 
+  /** Is there any spell or ability you could answer with right now? */
+  const canRespond = myAction && (game.you.hand.some((c) => handHighlight(c)) || Object.values(unitActions).some((a) => a.any));
+
   // ---------------------------------------------------------------- status bar
   let prompt = '';
   if (game.status === 'playing') {
-    if (!myTurn) prompt = `${game.opponent.username} is playing…`;
-    else if (carriedSpell) prompt = isHostileSpell(carriedSpell) ? 'Drop the spell on a red target. Right click or Esc cancels.' : 'Drop the spell on one of your units (green). Right click or Esc cancels.';
-    else prompt = 'Drag cards onto the board. Drag your units to move or attack. Click a unit for its ability.';
+    if (game.resolving) prompt = t('The attacks are being resolved…');
+    else if (inCombat) prompt = awaited ? t('Respond with a spell or an ability, or pass.') : t('{player} may respond…', { player: game.opponent.username });
+    else if (!myTurn) prompt = t('{player} is playing…', { player: game.opponent.username });
+    else if (order?.kind === 'ability') prompt = t('Choose the target of the ability. Right click or Esc cancels.');
+    else if (hostileCard) prompt = t('Drop it on a red target. Right click or Esc cancels.');
+    else if (carriedCard && carriedCard.type !== 'land') prompt = t('Drop it on a green square. Right click or Esc cancels.');
+    else if (game.phase === 'main2') prompt = t('Second main phase: use the movement you have left and play cards.');
+    else if (game.attacks.length) prompt = t('Attacks declared. Press Attack! to start the combat.');
+    else prompt = t('Drag cards onto the board. Drag your units to move or declare attacks.');
   }
 
+  const awaitedAttacks = game.attacks.length;
   const landDrag = !!dragging && cards[dragging.code].type === 'land';
   return (
     <div className="relative isolate flex h-dvh flex-col overflow-hidden" onContextMenu={(e) => e.preventDefault()}>
@@ -354,7 +330,8 @@ export function GamePage() {
       {/* Game status: always at the top */}
       <header className="relative z-10 flex h-14 shrink-0 items-center gap-5 max-md:gap-2 max-md:px-2 bg-[linear-gradient(180deg,rgb(16_20_36/0.97),rgb(8_11_21/0.92))] px-5 shadow-[0_1px_0_#9c7433,0_2px_0_#05070e,0_8px_20px_rgb(0_0_0/0.5)]">
         <TurnTracker turn={game.turn} mine={myTurn} name={game.opponent.username} />
-        {game.clock && <div className="hidden sm:block"><MatchClock clock={game.clock} /></div>}
+        {game.status === 'playing' && <PhaseTrack phase={game.phase} mine={myTurn} />}
+        <div className="hidden lg:block"><MatchClock clock={game.clock} /></div>
         <AnimatePresence mode="wait">
           <motion.p key={prompt} initial={{ opacity: 0, y: -4 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0 }} transition={{ duration: 0.15 }} className="hidden min-w-0 flex-1 truncate text-center text-[0.9rem] text-parchment/85 md:block">
             {prompt}
@@ -363,11 +340,12 @@ export function GamePage() {
         <div className="ml-auto flex shrink-0 items-center gap-1 max-md:gap-0">
           <ViewSwitch view={tableView} onToggle={toggleTableView} />
           <SoundButton />
+          <SettingsButton />
           <span className="max-md:hidden">
-            <IconButton label="Battle log" active={showLog} onClick={() => setShowLog((s) => !s)}><ScrollText className="h-5 w-5" /></IconButton>
+            <IconButton label={t('Battle log')} active={showLog} onClick={() => setShowLog((s) => !s)}><ScrollText className="h-5 w-5" /></IconButton>
           </span>
-          {game.status === 'playing' && <IconButton label="Concede" onClick={() => confirm('Concede this game?') && send({ type: 'concede' })}><Flag className="h-5 w-5" /></IconButton>}
-          <IconButton label="Back to lobby" onClick={() => navigate('/')}><House className="h-5 w-5" /></IconButton>
+          {game.status === 'playing' && <IconButton label={t('Concede')} onClick={() => confirm(t('Concede this game?')) && send({ type: 'concede' })}><Flag className="h-5 w-5" /></IconButton>}
+          <IconButton label={t('Back to lobby')} onClick={() => navigate('/')}><House className="h-5 w-5" /></IconButton>
         </div>
       </header>
 
@@ -377,9 +355,15 @@ export function GamePage() {
           <PlayerBox player={game.opponent} active={!myTurn && game.status === 'playing'} awaiting={game.awaitingPlayerId === game.opponent.id} />
           <div className="max-md:hidden">
             <LandsPanel lands={lands(game.opponent.battlefield)} lookup={cards} />
+            <div className="mt-2.5">
+              <GraveyardZone cards={game.opponent.graveyard} lookup={cards} mine={false} />
+            </div>
           </div>
-          <div data-drop="lands" className={`mt-auto rounded-lg transition-[background-color,outline-color] max-md:order-4 max-md:mb-2 ${landDrag ? `-m-1.5 p-1.5 outline-2 outline-dashed ${landTarget ? 'bg-[#6ff0b0]/25 outline-[#6ff0b0]' : 'bg-gold/10 outline-gold/60'}` : ''}`}>
-            {landDrag && <p className="mb-1 text-center text-[0.8rem] font-bold text-gold">Drop your land here</p>}
+          <div className="mt-auto max-md:hidden">
+            <GraveyardZone cards={game.you.graveyard} lookup={cards} mine />
+          </div>
+          <div data-drop="lands" className={`rounded-lg transition-[background-color,outline-color] max-md:order-4 max-md:mb-2 ${landDrag ? `-m-1.5 p-1.5 outline-2 outline-dashed ${landTarget ? 'bg-[#6ff0b0]/25 outline-[#6ff0b0]' : 'bg-gold/10 outline-gold/60'}` : ''}`}>
+            {landDrag && <p className="mb-1 text-center text-[0.8rem] font-bold text-gold">{t('Drop your land here')}</p>}
             <LandsPanel lands={lands(game.you.battlefield)} lookup={cards} onTap={myAction ? (l) => send({ type: 'tap_land', iid: l.iid }) : undefined} />
           </div>
           <PlayerBox player={game.you} active={myTurn && game.status === 'playing'} awaiting={game.awaitingPlayerId === me.id} you />
@@ -392,7 +376,7 @@ export function GamePage() {
           </div>
           <div data-board-area className={`relative grid min-h-0 flex-1 place-items-center ${is3d ? '' : 'p-[10px]'}`}>
             {is3d ? (
-              <Suspense fallback={<Spinner label="Setting the table…" />}>
+              <Suspense fallback={<Spinner label={t('Setting the table…')} />}>
                 <Board3D {...boardProps} />
               </Suspense>
             ) : (
@@ -424,7 +408,7 @@ export function GamePage() {
         <aside className={`z-10 flex shrink-0 flex-col justify-end gap-3 pb-4 pt-1 transition-[width] duration-300 max-md:order-5 max-md:w-full max-md:pb-2 ${showLog ? 'w-[11.5rem] xl:w-[15.5rem]' : 'w-[9.5rem] xl:w-[11rem]'}`}>
           {showLog && (
             <motion.section initial={{ opacity: 0, x: 24 }} animate={{ opacity: 1, x: 0 }} className={`${SIDE_PANEL} flex min-h-0 flex-1 flex-col max-md:hidden`}>
-              <h2 className="px-3 pb-1 pt-2.5 font-display text-[0.9rem] font-bold text-gold">Battle log</h2>
+              <h2 className="px-3 pb-1 pt-2.5 font-display text-[0.9rem] font-bold text-gold">{t('Battle log')}</h2>
               <div className="min-h-0 flex-1">
                 <GameLog log={game.log} youId={me.id} />
               </div>
@@ -433,7 +417,17 @@ export function GamePage() {
           <section className={`${SIDE_PANEL} grid min-h-[8.5rem] max-md:hidden shrink-0 place-items-center p-3`}>
             <DiceTray roll={game.lastRoll} mineId={me.id} cards={cards} game={game} />
           </section>
-          <EndTurn mine={myTurn} disabled={!myAction || game.status !== 'playing'} idle={myAction && !Object.values(unitActions).some((a) => a.any) && !game.you.hand.some((c) => handHighlight(c))} onEnd={() => send({ type: 'end_turn' })} />
+          <TurnControls
+            game={liveGame ?? game}
+            mine={myTurn}
+            awaited={awaited}
+            busy={!myAction}
+            attacks={awaitedAttacks}
+            idle={myAction && !canRespond}
+            onCombat={() => send({ type: 'combat' })}
+            onPass={() => send({ type: 'pass' })}
+            onEnd={() => send({ type: 'end_turn' })}
+          />
         </aside>
       </main>
 
@@ -444,7 +438,7 @@ export function GamePage() {
             {
               from: `[data-hand-iid="${carried.iid}"]`,
               to: deploySnap && !is3d ? `[data-board-cell="${deploySnap}"]` : 'pointer',
-              color: deploySnap && carriedSpell && isHostileSpell(carriedSpell) ? '#ff5d55' : deploySnap || (dragging && landTarget) ? '#6ff0b0' : '#ecc877',
+              color: deploySnap && hostileCard ? '#ff5d55' : deploySnap || (dragging && landTarget) ? '#6ff0b0' : '#ecc877',
             },
           ]}
           revision={`${carried.iid}|${deploySnap}|${landTarget}`}
@@ -472,9 +466,10 @@ export function GamePage() {
         <DiceOverlay roll={liveGame?.lastRoll ?? null} mineId={me.id} />
       </Suspense>
       <BattleFx ref={fx} cards={cards} />
+      <ResponseBar game={game} awaited={awaited && !lagging} attacker={myTurn} canRespond={canRespond} autoPass={autoPass} pending={pending} onPass={() => send({ type: 'pass' })} />
       <TurnBanner turn={game.turn} mine={myTurn} playing={game.status === 'playing'} foe={game.opponent.username} />
       <DamageVignette life={game.you.life} shakeRef={mainRef} />
-      <GameOver won={game.winnerId === me.id} vsBot={!!room.vsBot} show={showGameOver} reason={game.endReason} onExit={() => navigate('/')} />
+      <GameOver won={game.winnerId === me.id} vsBot={!!room.vsBot} show={showGameOver} reason={endReasonText(game.endReason)} onExit={() => navigate('/')} />
     </div>
   );
 }
@@ -589,7 +584,7 @@ function IconButton({ label, onClick, active, children }: { label: string; onCli
 /** 2D / 3D table switch */
 function ViewSwitch({ view, onToggle }: { view: '2d' | '3d'; onToggle: () => void }) {
   return (
-    <button onClick={onToggle} title="Switch table view" className="panel-inset mr-1 flex items-center rounded-lg p-1 text-[0.8rem] font-extrabold">
+    <button onClick={onToggle} title={t('Switch table view')} className="panel-inset mr-1 flex items-center rounded-lg p-1 text-[0.8rem] font-extrabold">
       {(['2d', '3d'] as const).map((v) => (
         <span key={v} className={`relative rounded-md px-3 py-1 transition-colors max-md:px-2 ${view === v ? 'text-[#2a1a05]' : 'text-mist'}`}>
           {view === v && <motion.span layoutId="view-pill" className="absolute inset-0 rounded-md bg-gradient-to-b from-[#fdeebd] to-[#c98f3a]" />}
@@ -600,21 +595,85 @@ function ViewSwitch({ view, onToggle }: { view: '2d' | '3d'; onToggle: () => voi
   );
 }
 
-/** Big stone at the bottom right. It breathes when there is nothing left to do this turn. */
-function EndTurn({ mine, disabled, idle, onEnd }: { mine: boolean; disabled: boolean; idle: boolean; onEnd: () => void }) {
+interface TurnControlsProps {
+  game: GameView;
+  mine: boolean;
+  /** The game waits on you */
+  awaited: boolean;
+  /** Nothing can be sent right now */
+  busy: boolean;
+  /** Attacks you have declared */
+  attacks: number;
+  /** Nothing useful left to do: the button breathes */
+  idle: boolean;
+  onCombat: () => void;
+  onPass: () => void;
+  onEnd: () => void;
+}
+
+/** Clock and the big stone at the bottom right: attack, pass or end the turn, whatever comes next. */
+function TurnControls({ game, mine, awaited, busy, attacks, idle, onCombat, onPass, onEnd }: TurnControlsProps) {
+  const combat = game.phase === 'combat';
+  const main = combat
+    ? { label: t(game.resolving ? 'Resolving…' : awaited ? 'Pass' : 'Waiting…'), run: onPass, style: awaited ? 'btn-gold' : 'btn-ghost text-mist', on: awaited, id: 'pass' }
+    : !mine
+      ? { label: t('Enemy turn'), run: onEnd, style: 'btn-ghost text-mist', on: false, id: 'wait' }
+      : attacks
+        ? { label: `${t('Attack!')} (${attacks})`, run: onCombat, style: 'btn-danger', on: true, id: 'combat' }
+        : { label: t('End turn'), run: onEnd, style: 'btn-gold', on: true, id: 'end' };
+  const disabled = busy || !main.on || game.status !== 'playing';
   return (
-    <div className="relative shrink-0">
-      {mine && idle && <span className="absolute inset-0 rounded-xl shadow-[0_0_30px_8px_rgb(255_205_95/0.8)] [animation:pulse-glow_1.4s_ease-in-out_infinite]" />}
-      <motion.button
-        type="button"
-        disabled={disabled}
-        onClick={onEnd}
-        whileTap={{ scale: 0.96 }}
-        className={`btn relative w-full rounded-xl py-4 font-display text-lg font-black tracking-wide ${mine ? 'btn-gold' : 'btn-ghost text-mist'} ${mine && disabled ? 'saturate-50' : ''}`}
-      >
-        {mine ? 'End turn' : 'Enemy turn'}
-      </motion.button>
+    <div className="shrink-0 space-y-2">
+      {game.status === 'playing' && <CountDown game={game} mine={awaited} />}
+      <div className="relative">
+        {main.on && (idle || main.id === 'combat') && <span className={`absolute inset-0 rounded-xl [animation:pulse-glow_1.4s_ease-in-out_infinite] ${main.id === 'combat' ? 'shadow-[0_0_30px_8px_rgb(255_93_85/0.8)]' : 'shadow-[0_0_30px_8px_rgb(255_205_95/0.8)]'}`} />}
+        <motion.button type="button" data-action={main.id} disabled={disabled} onClick={main.run} whileTap={{ scale: 0.96 }} className={`btn relative w-full rounded-xl py-4 font-display text-lg font-black tracking-wide ${main.style} ${main.on && disabled ? 'saturate-50' : ''}`}>
+          {main.label}
+        </motion.button>
+      </div>
     </div>
+  );
+}
+
+const AUTO_PASS_MS = 1100;
+
+/** Combat window: tells who can respond and lets you pass. Without anything to answer with, it passes by itself (setting). */
+function ResponseBar({ game, awaited, attacker, canRespond, autoPass, pending, onPass }: { game: GameView; awaited: boolean; attacker: boolean; canRespond: boolean; autoPass: boolean; pending: boolean; onPass: () => void }) {
+  const open = game.phase === 'combat' && !game.resolving && game.status === 'playing';
+  const auto = open && awaited && autoPass && !canRespond && !pending;
+  const pass = useRef(onPass);
+  useEffect(() => {
+    pass.current = onPass;
+  });
+  useEffect(() => {
+    if (!auto) return;
+    const timer = setTimeout(() => pass.current(), AUTO_PASS_MS);
+    return () => clearTimeout(timer);
+  }, [auto, game.version]);
+  return (
+    <AnimatePresence>
+      {open && (
+        <motion.div
+          data-response-bar
+          initial={{ opacity: 0, y: -30, x: '-50%' }}
+          animate={{ opacity: 1, y: 0, x: '-50%' }}
+          exit={{ opacity: 0, y: -20, x: '-50%' }}
+          transition={{ type: 'spring', stiffness: 340, damping: 28 }}
+          className={`fixed left-1/2 top-[4.1rem] z-[47] flex max-w-[94vw] items-center gap-4 rounded-xl px-5 py-2.5 ${awaited ? 'bg-[linear-gradient(180deg,#2a2036,#120d1c)] shadow-[0_0_0_1px_#05070e,0_0_0_2.5px_#ecc877,0_0_34px_rgb(236_200_119/0.45)]' : 'bg-[#0d1120]/95 shadow-[0_0_0_1px_#05070e,0_0_0_2px_rgb(156_116_51/0.6)]'}`}
+        >
+          {attacker ? <Swords className="h-6 w-6 shrink-0 text-[#ff8b7a]" aria-hidden /> : <Shield className="h-6 w-6 shrink-0 text-ally" aria-hidden />}
+          <div className="min-w-0 leading-tight">
+            <p className="font-display text-[1.02rem] font-extrabold text-parchment">{awaited ? t(attacker ? 'Your priority' : 'You are under attack!') : t('{player} may respond…', { player: game.opponent.username })}</p>
+            <p className="text-[0.84rem] text-mist">{!awaited ? t('Combat starts when both players pass.') : canRespond ? t('Cast a spell, use an ability or pass.') : t(auto ? 'You have nothing to respond with: passing…' : 'You have nothing to respond with.')}</p>
+          </div>
+          {awaited && (
+            <Button size="md" onClick={onPass} disabled={pending} className="shrink-0">
+              {t('Pass')}
+            </Button>
+          )}
+        </motion.div>
+      )}
+    </AnimatePresence>
   );
 }
 
@@ -673,15 +732,15 @@ function GameOver({ show, won, vsBot, reason, onExit }: { show: boolean; won: bo
               transition={{ delay: 0.35, type: 'spring', stiffness: 170, damping: 17 }}
               className={`font-display text-[clamp(4rem,12vw,9rem)] font-black leading-none tracking-[0.04em] ${won ? 'text-metal' : 'text-[#ff8b7a] [text-shadow:0_0_40px_rgb(255_50_30/0.6),0_4px_0_#2a0705,0_8px_24px_#000]'}`}
             >
-              {won ? 'Victory' : 'Defeat'}
+              {t(won ? 'Victory' : 'Defeat')}
             </motion.h2>
             <motion.div initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.9 }} className="flex flex-col items-center">
               <div className="rule-gold my-4 w-72" />
               <p className="text-lg text-parchment">{reason}</p>
               <p className="mt-3 flex items-center gap-2 text-2xl font-bold text-gold">
-                <CoinIcon /> +{vsBot ? (won ? 50 : 10) : won ? 100 : 25} coins
+                <CoinIcon /> +{vsBot ? (won ? 50 : 10) : won ? 100 : 25} {t('coins')}
               </p>
-              <Button size="lg" className="mt-7" onClick={onExit}>Back to lobby</Button>
+              <Button size="lg" className="mt-7" onClick={onExit}>{t('Back to lobby')}</Button>
             </motion.div>
           </div>
         </motion.div>

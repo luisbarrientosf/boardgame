@@ -2,21 +2,13 @@ import { AnimatePresence, motion } from 'motion/react';
 import { useEffect, useImperativeHandle, useRef, useState, type Ref } from 'react';
 import type { Card, GameView, Square } from '../../../shared/api/types';
 import { playRealm, playSfx } from '../../../shared/audio/sfx';
-import { key } from '../../../shared/game/board';
+import { t } from '../../../shared/i18n';
 import { CardView } from '../../../shared/ui/CardView';
 import { COLOR_META } from '../../../shared/ui/theme';
 import { battleEvents, colorOf, strikeOf } from '../battleEvents';
 import * as draw from './effects';
 import { FxEngine } from './engine';
-
-/** The 3D board registers where its squares are on screen; the 2D board is measured from the DOM. */
-export const squareLocator: { current: ((s: Square) => draw.Spot) | null } = { current: null };
-
-function spot(s: Square): draw.Spot | null {
-  if (squareLocator.current) return squareLocator.current(s);
-  const r = document.querySelector(`[data-board-cell="${key(s)}"]`)?.getBoundingClientRect();
-  return r ? { x: r.left + r.width / 2, y: r.top + r.height / 2, size: r.width } : null;
-}
+import { spot } from './spot';
 
 export interface BattleFxHandle {
   /** An attack or spell will land in `ms`: swing or shoot in time */
@@ -76,7 +68,7 @@ export function BattleFx({ ref, cards }: { ref: Ref<BattleFxHandle>; cards: Reco
         const from = strike && at(strike.from);
         const roll = next.lastRoll;
         // Ability rolls do not hold the board back, but the dice still rattle
-        if (roll?.rolls.length && roll.seq !== prev.lastRoll?.seq && (roll.kind === 'heal' || roll.kind === 'empower_move')) playSfx('dice');
+        if (roll?.rolls.length && roll.seq !== prev.lastRoll?.seq && (roll.kind === 'heal' || roll.kind === 'mend' || roll.kind === 'empower_move')) playSfx('dice');
         for (const e of battleEvents(prev, next, cards)) {
           switch (e.type) {
             case 'turn':
@@ -139,8 +131,18 @@ export function BattleFx({ ref, cards }: { ref: Ref<BattleFxHandle>; cards: Reco
               draw.death(fx, p, colorOf(e.card));
               break;
             }
+            case 'combat':
+              playSfx('combat');
+              break;
+            case 'deny': {
+              playSfx('deny');
+              const p = at(e.at);
+              if (fx && p) draw.bind(fx, p);
+              break;
+            }
             case 'heal':
             case 'shield':
+            case 'equip':
             case 'empower':
             case 'haste': {
               playSfx(e.type);
@@ -148,7 +150,7 @@ export function BattleFx({ ref, cards }: { ref: Ref<BattleFxHandle>; cards: Reco
               if (!fx || !p) break;
               if (e.type === 'heal') draw.heal(fx, p);
               else if (e.type === 'shield') draw.shield(fx, p);
-              else draw.empower(fx, p, e.type === 'haste' ? '#8fd6ff' : '#ffb347');
+              else draw.empower(fx, p, e.type === 'haste' ? '#8fd6ff' : e.type === 'equip' ? '#ffe0a3' : '#ffb347');
               break;
             }
             case 'end': {
@@ -183,7 +185,7 @@ export function BattleFx({ ref, cards }: { ref: Ref<BattleFxHandle>; cards: Reco
             <div className="relative">
               <CardView card={cast.card} size="md" preview={false} hover={false} />
             </div>
-            <p className={`relative mt-2 text-center font-display text-sm font-bold [text-shadow:0_1px_3px_#000,0_0_8px_#000] ${cast.mine ? 'text-ally' : 'text-[#ff9b90]'}`}>{cast.mine ? 'You cast' : 'Enemy casts'}</p>
+            <p className={`relative mt-2 text-center font-display text-sm font-bold [text-shadow:0_1px_3px_#000,0_0_8px_#000] ${cast.mine ? 'text-ally' : 'text-[#ff9b90]'}`}>{t(cast.mine ? 'You cast' : 'Enemy casts')}</p>
           </motion.div>
         )}
       </AnimatePresence>

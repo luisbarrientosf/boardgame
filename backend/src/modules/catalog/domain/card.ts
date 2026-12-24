@@ -2,7 +2,17 @@ export const COLORS = ['W', 'U', 'B', 'R', 'G'] as const;
 export type Color = (typeof COLORS)[number];
 
 export type Rarity = 'common' | 'uncommon' | 'rare' | 'mythic';
-export type CardType = 'creature' | 'land' | 'spell';
+export type CardType = 'creature' | 'land' | 'spell' | 'artifact' | 'weapon';
+
+/** Expansion a card belongs to (basic lands are in every pool). */
+export type CardSetId = 'genesis' | 'sakura' | 'basic';
+
+/** Creature types, used by synergies (spec 010). */
+export const TRIBES = ['warrior', 'mage', 'beast', 'spirit', 'undead', 'dragon', 'construct', 'samurai', 'ninja', 'yokai'] as const;
+export type Tribe = (typeof TRIBES)[number];
+
+/** rush: may move the turn it enters. ambush: may attack the turn it enters. */
+export type Keyword = 'rush' | 'ambush';
 
 /** Mana cost: generic amount plus colored requirements, e.g. "2RR" => { generic: 2, colored: { R: 2 } }. */
 export interface ManaCost {
@@ -20,13 +30,52 @@ export interface DiceFormula {
   sides: DiceSides;
 }
 
-export type AbilityKind = 'heal' | 'empower_attack' | 'empower_move';
+export type AbilityKind = 'heal' | 'empower_attack' | 'empower_move' | 'draw' | 'shield' | 'mend' | 'root' | 'disarm';
+
+/** Abilities that need a target: mend an ally, root or disarm an enemy creature (spec 010). */
+export const TARGETED_ABILITIES: AbilityKind[] = ['mend', 'root', 'disarm'];
 
 export interface UnitAbility {
   kind: AbilityKind;
   dice: DiceFormula;
   /** Mana cost notation, e.g. "1W" */
   cost: string;
+  /** Targeted abilities only: max distance to the target, in steps */
+  range?: number;
+}
+
+/** Bonus between creatures of the same tribe (spec 010). lord: to your others. swarm: to itself, per other one, up to max. */
+export interface Synergy {
+  kind: 'lord' | 'swarm';
+  tribe: Tribe;
+  bonus: 'attack' | 'guard';
+  amount: number;
+  max?: number;
+}
+
+/** Draws cards when the event happens (spec 010). */
+export interface DrawTrigger {
+  on: 'deploy' | 'kill' | 'nexus_hit' | 'death';
+  amount: number;
+}
+
+/** Effect of an artifact on the creatures around it (spec 010). weaken is for enemies, the rest for allies. */
+export interface Aura {
+  kind: 'attack' | 'guard' | 'heal' | 'speed' | 'weaken';
+  amount: number;
+  /** Steps (Manhattan distance) */
+  radius: number;
+}
+
+/** Bonuses a weapon gives to its bearer (spec 010). */
+export interface WeaponStats {
+  attack?: number;
+  hp?: number;
+  range?: number;
+  /** Squares */
+  speed?: number;
+  guard?: number;
+  keyword?: Keyword;
 }
 
 /** Board terrain (spec 008). */
@@ -39,7 +88,7 @@ export interface TerrainAffinity {
   perk: 'attack' | 'guard' | 'range';
 }
 
-export type SpellEffect = 'damage' | 'destroy' | 'heal' | 'empower' | 'haste' | 'shield';
+export type SpellEffect = 'damage' | 'destroy' | 'heal' | 'empower' | 'haste' | 'shield' | 'draw' | 'disarm' | 'root' | 'stun';
 
 /** Spell cards (spec 008). Target: enemy unit for damage/destroy (or the enemy Nexus when `nexus`), your unit otherwise. */
 export interface SpellStats {
@@ -47,6 +96,8 @@ export interface SpellStats {
   dice?: DiceFormula;
   /** damage only: may also hit the enemy Nexus */
   nexus?: boolean;
+  /** draw only: how many cards */
+  amount?: number;
 }
 
 /** Board stats of a creature token (spec 007). */
@@ -63,6 +114,9 @@ export interface UnitStats {
   attack: DiceFormula;
   ability?: UnitAbility;
   terrain?: TerrainAffinity;
+  keywords?: Keyword[];
+  synergy?: Synergy;
+  draw?: DrawTrigger;
 }
 
 export const FEET_PER_SQUARE = 5;
@@ -83,10 +137,17 @@ export interface CardDefinition {
   flavor: string;
   /** Emoji used as placeholder art in the MVP. */
   art: string;
-  /** Creatures only: token stats on the tactics board. */
+  set: CardSetId;
+  /** Creatures only (spec 010) */
+  tribe?: Tribe;
+  /** Creatures and artifacts: token stats on the tactics board. Artifacts have speed 0 and range 0. */
   unit?: UnitStats;
   /** Spells only (spec 008) */
   spell?: SpellStats;
+  /** Artifacts only (spec 010); an artifact may have just an ability */
+  aura?: Aura;
+  /** Weapons only (spec 010) */
+  weapon?: WeaponStats;
 }
 
 /** "2+1d6", or just "4" for flat damage (count 0, spec 008). */

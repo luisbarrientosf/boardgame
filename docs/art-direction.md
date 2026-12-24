@@ -10,6 +10,7 @@ and each realm brings one glow color. Nothing in the UI uses emoji: use `shared/
 | Dusk | B | crescent and star | amethyst | `#b087ff` |
 | Ember | R | flame | copper | `#ff7a3d` |
 | Wild | G | leaf | verdigris | `#7ee06d` |
+| Colorless | C | cut gem | steel | `#c9dcf2` |
 
 - **Ally = blue (`--color-ally`), enemy = red (`--color-foe`), usable now = pale blue glow, gold = the UI itself.**
 - **Type**: Cinzel (titles, names, numbers), Alegreya Sans (interface), Alegreya (rules and flavor text). Self-hosted.
@@ -24,5 +25,7 @@ and each realm brings one glow color. Nothing in the UI uses emoji: use `shared/
 - `frontend/public/art/cards/<code>.webp` (full), `art/thumbs/<code>.webp` (300 px: tokens, hand, lists), `art/ui/*.webp`.
 - Made with **FLUX.2 [klein] 4B** (Apache 2.0, runs on CPU), 4 steps, seed 7. Prompts and sizes: `scripts/art/prompts.py`;
   generator: `scripts/art/generate.py`.
+- **Genesis** is painted fantasy; **Sakura Chronicles** (`SKR-*`) is anime cel shading: bold ink lines, speed lines, cherry
+  petals, one strong realm color. Keep mechas and heroes away from known franchises (the first Mecha Titan was redone for that).
 - A new card needs a prompt there and its files (full painting, thumbnail and, for creatures, the token portrait framed in
   `scripts/art/focus.py`). Until then the card shows its emoji (`card.art`) as a fallback.

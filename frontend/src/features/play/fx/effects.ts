@@ -1,22 +1,20 @@
-import type { Color } from '../../../shared/api/types';
+import type { Realm } from '../../../shared/ui/theme';
 import { drawGlow, type FxEngine, type Point } from './engine';
+import type { Spot } from './spot';
 
-/** A square on the screen: its centre and side in pixels */
-export interface Spot extends Point {
-  size: number;
-}
 
 const TAU = Math.PI * 2;
 const rand = (a: number, b: number) => a + Math.random() * (b - a);
 const easeOut = (t: number) => 1 - (1 - t) ** 3;
 
 /** Two or three tones per realm, from the hottest to the deepest */
-export const REALM_FX: Record<Color, [string, string, string]> = {
+export const REALM_FX: Record<Realm, [string, string, string]> = {
   W: ['#fff4c2', '#ffd766', '#e8a33a'],
   U: ['#d8f6ff', '#5cc8ff', '#2a6fe0'],
   B: ['#e9c9ff', '#a05cff', '#5a1fb0'],
   R: ['#ffe08a', '#ff7a2e', '#e02a1a'],
   G: ['#e6ffb0', '#74dc5a', '#2c9a4a'],
+  C: ['#ffffff', '#b9cce6', '#5f7390'],
 };
 
 function ring(fx: FxEngine, at: Point, color: string, from: number, to: number, dur = 0.5, width = 6, delay = 0) {
@@ -112,8 +110,19 @@ export function projectile(fx: FxEngine, from: Point, to: Spot, colors: [string,
   });
 }
 
+/** Chains closing around a piece that was denied its move or its attack. */
+export function bind(fx: FxEngine, at: Spot) {
+  flash(fx, at, '#d9b8ff', at.size * 0.8, 0.4);
+  [0, 0.09, 0.18].forEach((delay) => ring(fx, at, '#b98cff', at.size * 1.2, at.size * 0.45, 0.45, 5, delay));
+}
+
 /** What each realm's magic looks like when it lands. */
-export const realmBurst: Record<Color, (fx: FxEngine, at: Spot, power: number) => void> = {
+export const realmBurst: Record<Realm, (fx: FxEngine, at: Spot, power: number) => void> = {
+  // Steel: a clean shock wave and sparks
+  C(fx, at, power) {
+    impact(fx, at, REALM_FX.C, power);
+    ring(fx, at, '#ffffff', at.size * 0.1, at.size * 1.5, 0.45, 4);
+  },
   // Light: a pillar from the sky and floating motes
   W(fx, at, power) {
     const c = REALM_FX.W;
@@ -191,7 +200,7 @@ export const realmBurst: Record<Color, (fx: FxEngine, at: Spot, power: number) =
 };
 
 /** A unit lands on the board: dust, a ring in its realm's colour; precious cards get a pillar of light. */
-export function deploy(fx: FxEngine, at: Spot, color: Color, precious: boolean) {
+export function deploy(fx: FxEngine, at: Spot, color: Realm, precious: boolean) {
   const c = REALM_FX[color];
   const D = 0.2; // the token falls first
   ring(fx, at, c[1], at.size * 0.3, at.size * (precious ? 1.7 : 1.05), precious ? 0.8 : 0.5, precious ? 8 : 5, D);
@@ -219,7 +228,7 @@ export function deploy(fx: FxEngine, at: Spot, color: Color, precious: boolean) 
 }
 
 /** A unit falls: a dark puff and a wisp of its realm's light rising. */
-export function death(fx: FxEngine, at: Spot, color: Color) {
+export function death(fx: FxEngine, at: Spot, color: Realm) {
   const c = REALM_FX[color];
   for (let i = 0; i < 12; i++) fx.emit({ x: at.x + rand(-0.3, 0.3) * at.size, y: at.y + rand(-0.2, 0.3) * at.size, vx: rand(-45, 45), vy: rand(-60, 0), size: at.size * 0.12, end: at.size * 0.5, life: rand(0.6, 1.1), color: 'rgb(26 22 30 / 0.7)', shape: 'smoke', delay: 0.2 });
   for (let i = 0; i < 18; i++) fx.emit({ x: at.x + rand(-0.15, 0.15) * at.size, y: at.y, vx: rand(-20, 20), vy: rand(-170, -50), size: rand(2, 7), life: rand(0.8, 1.5), color: c[i % 3], drag: 0.6, delay: rand(0.25, 0.6) });
@@ -299,7 +308,7 @@ export function dust(fx: FxEngine, at: Spot) {
 }
 
 /** A land feeds your mana: motes of its colour bursting from the lands strip. */
-export function manaBurst(fx: FxEngine, at: Point, color: Color) {
+export function manaBurst(fx: FxEngine, at: Point, color: Realm) {
   const c = REALM_FX[color];
   flash(fx, at, c[1], 90, 0.5);
   for (let i = 0; i < 18; i++) {

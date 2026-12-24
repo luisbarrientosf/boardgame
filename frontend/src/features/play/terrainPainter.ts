@@ -1,5 +1,5 @@
 import type { Terrain } from '../../shared/api/types';
-import { SIZE, terrainAt, type TerrainMap } from '../../shared/game/board';
+import { terrainAt, type TerrainMap } from '../../shared/game/board';
 import { uiArt } from '../../shared/ui/art';
 
 /**
@@ -8,7 +8,8 @@ import { uiArt } from '../../shared/ui/art';
  * squares of the same terrain join up and there is no "tile" look. Drawn once per match.
  */
 const CELL = 128;
-export const MAP_PX = CELL * SIZE;
+/** Side of the painted map in pixels */
+export const mapPx = (size: number) => CELL * size;
 
 const BASE: Record<Terrain, string> = { plains: '#4c5a2c', forest: '#1f4a2a', sand: '#b58a4a', river: '#2b6c96', mountain: '#6d6a68' };
 /** Paint order: ground level first, tall things last so their shadow falls on the rest. */
@@ -34,9 +35,9 @@ export function loadImage(src: string): Promise<HTMLImageElement | null> {
   return p;
 }
 
-const layer = () => {
+const layer = (px: number) => {
   const c = document.createElement('canvas');
-  c.width = c.height = MAP_PX;
+  c.width = c.height = px;
   return c;
 };
 
@@ -46,16 +47,16 @@ const rnd = (n: number) => {
   return v - Math.floor(v);
 };
 
-function fillTexture(ctx: CanvasRenderingContext2D, img: HTMLImageElement | null, type: Terrain, scale: number) {
+function fillTexture(ctx: CanvasRenderingContext2D, img: HTMLImageElement | null, type: Terrain, scale: number, px: number) {
   if (!img) {
     ctx.fillStyle = BASE[type];
-    ctx.fillRect(0, 0, MAP_PX, MAP_PX);
+    ctx.fillRect(0, 0, px, px);
     return;
   }
   // Mirrored repeats hide the seam of textures that do not tile perfectly
-  const s = MAP_PX * scale;
-  for (let i = 0; i * s < MAP_PX; i++)
-    for (let j = 0; j * s < MAP_PX; j++) {
+  const s = CELL * 9 * scale; // the scales were tuned on a 9x9 map; the grain stays the same on any size
+  for (let i = 0; i * s < px; i++)
+    for (let j = 0; j * s < px; j++) {
       ctx.save();
       ctx.translate(i * s + (i % 2 ? s : 0), j * s + (j % 2 ? s : 0));
       ctx.scale(i % 2 ? -1 : 1, j % 2 ? -1 : 1);
@@ -65,9 +66,9 @@ function fillTexture(ctx: CanvasRenderingContext2D, img: HTMLImageElement | null
 }
 
 /** Mask of every square of one terrain, with wobbly borders that spill a little over the neighbours. */
-function mask(cells: { col: number; row: number }[], grow: number): HTMLCanvasElement {
+function mask(cells: { col: number; row: number }[], grow: number, px: number): HTMLCanvasElement {
   const has = new Set(cells.map((c) => `${c.col},${c.row}`));
-  const c = layer();
+  const c = layer(px);
   const ctx = c.getContext('2d')!;
   ctx.fillStyle = '#fff';
   ctx.filter = 'blur(5px)';
@@ -104,24 +105,25 @@ export interface PaintedMap {
   water: HTMLCanvasElement | null;
 }
 
-export async function paintTerrain(map: TerrainMap, flip: boolean): Promise<PaintedMap> {
+export async function paintTerrain(map: TerrainMap, flip: boolean, size: number): Promise<PaintedMap> {
+  const px = mapPx(size);
   const types: Terrain[] = ['plains', 'forest', 'sand', 'river', 'mountain'];
   const imgs = Object.fromEntries(await Promise.all(types.map(async (t) => [t, await loadImage(uiArt(`ter-${t}`))]))) as Record<Terrain, HTMLImageElement | null>;
-  const canvas = layer();
+  const canvas = layer(px);
   const ctx = canvas.getContext('2d')!;
-  fillTexture(ctx, imgs.plains, 'plains', 0.7);
+  fillTexture(ctx, imgs.plains, 'plains', 0.7, px);
   let water: HTMLCanvasElement | null = null;
   for (const { type, scale, grow, shadow, edge, tone } of LAYERS) {
     const cells: { col: number; row: number }[] = [];
-    for (let row = 0; row < SIZE; row++)
-      for (let col = 0; col < SIZE; col++) if (terrainAt(map, flip ? { x: SIZE - 1 - col, y: SIZE - 1 - row } : { x: col, y: row }) === type) cells.push({ col, row });
+    for (let row = 0; row < size; row++)
+      for (let col = 0; col < size; col++) if (terrainAt(map, flip ? { x: size - 1 - col, y: size - 1 - row } : { x: col, y: row }) === type) cells.push({ col, row });
     if (!cells.length) continue;
-    const m = mask(cells, grow);
+    const m = mask(cells, grow, px);
     if (type === 'river') water = m;
-    const tex = layer();
+    const tex = layer(px);
     const t = tex.getContext('2d')!;
     if (tone) t.filter = tone;
-    fillTexture(t, imgs[type], type, scale);
+    fillTexture(t, imgs[type], type, scale, px);
     t.filter = 'none';
     t.globalCompositeOperation = 'destination-in';
     t.drawImage(m, 0, 0);
@@ -145,16 +147,17 @@ export async function paintTerrain(map: TerrainMap, flip: boolean): Promise<Pain
 }
 
 /** Darkens the painted map so pieces stand out, and engraves the grid. Only for the flat (2D) board. */
-export function engraveGrid(ctx: CanvasRenderingContext2D) {
+export function engraveGrid(ctx: CanvasRenderingContext2D, size: number) {
+  const px = mapPx(size);
   ctx.save();
   ctx.fillStyle = 'rgb(9 12 30 / 0.4)';
-  ctx.fillRect(0, 0, MAP_PX, MAP_PX);
-  const v = ctx.createRadialGradient(MAP_PX / 2, MAP_PX / 2, MAP_PX * 0.3, MAP_PX / 2, MAP_PX / 2, MAP_PX * 0.74);
+  ctx.fillRect(0, 0, px, px);
+  const v = ctx.createRadialGradient(px / 2, px / 2, px * 0.3, px / 2, px / 2, px * 0.74);
   v.addColorStop(0, 'rgb(5 7 18 / 0)');
   v.addColorStop(1, 'rgb(5 7 18 / 0.6)');
   ctx.fillStyle = v;
-  ctx.fillRect(0, 0, MAP_PX, MAP_PX);
-  for (let i = 1; i < SIZE; i++) {
+  ctx.fillRect(0, 0, px, px);
+  for (let i = 1; i < size; i++) {
     for (const [offset, color, w] of [
       [0, 'rgb(3 5 12 / 0.55)', 3],
       [2, 'rgb(255 236 190 / 0.13)', 1.5],
@@ -163,9 +166,9 @@ export function engraveGrid(ctx: CanvasRenderingContext2D) {
       ctx.lineWidth = w;
       ctx.beginPath();
       ctx.moveTo(i * CELL + offset, 0);
-      ctx.lineTo(i * CELL + offset, MAP_PX);
+      ctx.lineTo(i * CELL + offset, px);
       ctx.moveTo(0, i * CELL + offset);
-      ctx.lineTo(MAP_PX, i * CELL + offset);
+      ctx.lineTo(px, i * CELL + offset);
       ctx.stroke();
     }
   }

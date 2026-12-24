@@ -1,9 +1,15 @@
-import { BookOpen, Crown, Droplet, Dices, Footprints, Hand, Hourglass, Layers, Mountain, ShieldHalf, Skull, Sparkles, Swords, WandSparkles, Zap, type LucideIcon } from 'lucide-react';
+import { Axe, Ban, BookOpen, Crown, Droplet, Dices, Flag, Footprints, Gem, Hand, Hourglass, Layers, Mountain, Skull, Sparkles, Swords, Timer, WandSparkles, X, Zap, type LucideIcon } from 'lucide-react';
 import { AnimatePresence, motion } from 'motion/react';
 import { useEffect, useMemo, useRef, useState } from 'react';
-import type { Card, CardInstance, Color, GameView, LogEntry, ManaPool, PlayerView } from '../../shared/api/types';
+import { createPortal } from 'react-dom';
+import { deckTitle } from '../decks/DeckBox';
+import type { Card, CardInstance, Color, GameView, LogEntry, ManaPool, Phase, PlayerView } from '../../shared/api/types';
+import { playSfx } from '../../shared/audio/sfx';
+import { t } from '../../shared/i18n';
+import { logText } from '../../shared/i18n/log';
 import { cardThumb } from '../../shared/ui/art';
-import { CardBack } from '../../shared/ui/CardView';
+import { openPreviewSet, usePreview } from '../../shared/ui/CardPreview';
+import { CardBack, CardView } from '../../shared/ui/CardView';
 import { ImpactBurst, shake, useCountTo, useHit } from '../../shared/ui/fx';
 import { ManaPip } from '../../shared/ui/ManaCost';
 import { COLOR_META } from '../../shared/ui/theme';
@@ -26,7 +32,7 @@ function NexusLife({ life, mine }: { life: number; mine: boolean }) {
   }, [life]);
   const low = shown <= NEXUS_MAX / 4;
   return (
-    <div className="relative shrink-0" data-target={mine ? 'me' : 'opponent'} title="Nexus HP: reduce the enemy Nexus to 0 to win">
+    <div className="relative shrink-0" data-target={mine ? 'me' : 'opponent'} title={t('Nexus HP: reduce the enemy Nexus to 0 to win')}>
       <motion.div key={`shake-${hit.id}`} animate={hit.id ? shake(hit.amount) : undefined} transition={{ duration: 0.45 }} className="relative">
         <NexusMedal hp={life} mine={mine} className="w-[4.6rem] max-md:w-[3.6rem]" />
         <motion.span
@@ -66,7 +72,7 @@ function ManaPoolView({ pool }: { pool: ManaPool }) {
   const entries = (Object.keys(pool) as Color[]).filter((c) => pool[c] > 0);
   if (!entries.length) return null;
   return (
-    <motion.div initial={{ opacity: 0, height: 0 }} animate={{ opacity: 1, height: 'auto' }} className="panel-inset mt-2 flex flex-wrap items-center gap-x-2.5 rounded-md px-2 py-1" title="Mana ready to spend">
+    <motion.div initial={{ opacity: 0, height: 0 }} animate={{ opacity: 1, height: 'auto' }} className="panel-inset mt-2 flex flex-wrap items-center gap-x-2.5 rounded-md px-2 py-1" title={t('Mana ready to spend')}>
       {entries.map((c) => (
         <motion.span key={c} initial={{ scale: 0 }} animate={{ scale: 1 }} className="flex items-center gap-1 font-bold tabular-nums">
           <ManaPip color={c} s="sm" /> {pool[c]}
@@ -96,11 +102,11 @@ export function PlayerBox({ player, active, awaiting, you }: { player: PlayerVie
         <NexusLife life={player.life} mine={!!you} />
         <div className="min-w-0 flex-1">
           <p className={`truncate font-display text-[0.95rem] font-bold leading-tight ${you ? 'text-ally' : 'text-[#ff9b90]'}`}>{player.username}</p>
-          <p className="truncate text-[0.75rem] leading-tight text-mist" title={player.deckName}>{player.deckName}</p>
+          <p className="truncate text-[0.75rem] leading-tight text-mist" title={deckTitle({ name: player.deckName })}>{deckTitle({ name: player.deckName })}</p>
           <div className="mt-1.5 flex justify-between text-[0.8rem] font-bold">
-            <Count icon={Layers} value={player.libraryCount} label="Library" />
-            <Count icon={Hand} value={player.handCount} label="Hand" />
-            <Count icon={Skull} value={player.graveyard.length} label="Graveyard" />
+            <Count icon={Layers} value={player.libraryCount} label={t('Library')} />
+            <Count icon={Hand} value={player.handCount} label={t('Hand')} />
+            <Count icon={Skull} value={player.graveyard.length} label={t('Graveyard')} />
           </div>
         </div>
       </div>
@@ -111,7 +117,7 @@ export function PlayerBox({ player, active, awaiting, you }: { player: PlayerVie
 
 export function OpponentHand({ count }: { count: number }) {
   return (
-    <div className="flex h-[clamp(1.6rem,4.6vh,2.8rem)] shrink-0 justify-center overflow-visible" title={`${count} cards in the enemy hand`}>
+    <div className="flex h-[clamp(1.6rem,4.6vh,2.8rem)] shrink-0 justify-center overflow-visible" title={t('{n} cards in the enemy hand', { n: count })}>
       {Array.from({ length: count }, (_, i) => {
         const off = i - (count - 1) / 2;
         return (
@@ -131,10 +137,156 @@ export function OpponentHand({ count }: { count: number }) {
   );
 }
 
+/** Zone with everything a player has lost or spent: the last cards on top, click to look through all of them. */
+export function GraveyardZone({ cards, lookup, mine }: { cards: CardInstance[]; lookup: Record<string, Card>; mine: boolean }) {
+  const [open, setOpen] = useState(false);
+  const last = cards.slice(-5);
+  useEffect(() => {
+    if (!open) return;
+    // Captured first: with a card open on top, Esc closes only that card
+    const onKey = (e: KeyboardEvent) => e.key === 'Escape' && !usePreview.getState().card && setOpen(false);
+    window.addEventListener('keydown', onKey, true);
+    return () => window.removeEventListener('keydown', onKey, true);
+  }, [open]);
+  return (
+    <>
+      <button
+        type="button"
+        data-graveyard={mine ? 'mine' : 'foe'}
+        disabled={!cards.length}
+        onClick={() => setOpen(true)}
+        title={cards.length ? t('See every destroyed card') : t('Destroyed cards will rest here')}
+        className="group flex h-[3.4rem] w-full items-center gap-2 overflow-hidden rounded-lg bg-[linear-gradient(180deg,rgb(14_13_22/0.92),rgb(6_6_12/0.92))] px-2 text-left shadow-[0_0_0_1px_#05070e,0_0_0_2px_rgb(120_110_130/0.4)] transition enabled:hover:shadow-[0_0_0_1px_#05070e,0_0_0_2px_#ecc877]"
+      >
+        <span className="flex shrink-0 flex-col items-center leading-none text-mist">
+          <Skull className="h-4 w-4" aria-hidden />
+          <span className="mt-1 font-display text-[0.95rem] font-black tabular-nums text-parchment">{cards.length}</span>
+        </span>
+        {cards.length ? (
+          <span className="flex flex-1 items-center pl-1">
+            {last.map((c, i) => (
+              <motion.img
+                key={c.iid}
+                src={cardThumb(c.code)}
+                alt={lookup[c.code]?.name}
+                initial={{ opacity: 0, y: -24, rotate: 12 }}
+                animate={{ opacity: 1, y: 0, rotate: (i - (last.length - 1) / 2) * 4 }}
+                className="-ml-1.5 h-[2.7rem] w-[1.95rem] shrink-0 rounded-[3px] object-cover shadow-[0_2px_5px_#000,0_0_0_1px_rgb(160_150_170/0.5)] brightness-75 grayscale-[0.7] transition group-hover:brightness-100 group-hover:grayscale-0"
+              />
+            ))}
+          </span>
+        ) : (
+          <span className="text-[0.78rem] text-mist/60">{t('Graveyard empty')}</span>
+        )}
+      </button>
+      {createPortal(
+        <AnimatePresence>
+          {open && (
+            <motion.div
+              initial={{ opacity: 0 }}
+              animate={{ opacity: 1 }}
+              exit={{ opacity: 0 }}
+              onClick={() => setOpen(false)}
+              className="fixed inset-0 z-[55] grid place-items-center bg-[radial-gradient(ellipse_at_center,rgb(16_14_28/0.85),rgb(2_3_8/0.95))] p-6"
+            >
+              <div onClick={(e) => e.stopPropagation()} className="flex max-h-[84vh] w-full max-w-5xl flex-col">
+                <div className="mb-4 flex items-center justify-between gap-4">
+                  <h2 className="flex items-center gap-2.5 font-display text-2xl font-extrabold text-gold">
+                    <Skull className="h-6 w-6" aria-hidden />
+                    {t(mine ? 'Your graveyard' : 'Enemy graveyard')} <span className="text-mist">({cards.length})</span>
+                  </h2>
+                  <button type="button" className="btn btn-ghost grid h-10 w-10 place-items-center rounded-full !p-0" onClick={() => setOpen(false)} aria-label={t('Close')}>
+                    <X className="h-5 w-5" aria-hidden />
+                  </button>
+                </div>
+                <div className="flex flex-wrap justify-center gap-4 overflow-y-auto p-2">
+                  {[...cards].reverse().map((c, i, list) => (
+                    <CardView key={c.iid} card={lookup[c.code]} size="md" onClick={() => openPreviewSet({ cards: list.map((x) => lookup[x.code]), index: i })} />
+                  ))}
+                </div>
+              </div>
+            </motion.div>
+          )}
+        </AnimatePresence>,
+        document.body,
+      )}
+    </>
+  );
+}
+
+const PHASES: { id: Phase; label: string; help: string }[] = [
+  { id: 'main1', label: 'Main 1', help: 'Move, play cards and declare your attacks' },
+  { id: 'combat', label: 'Combat', help: 'Both players may respond with spells and abilities, then the attacks resolve' },
+  { id: 'main2', label: 'Main 2', help: 'Use the movement you have left and play cards' },
+];
+
+/** The three steps of a turn, with the current one lit. */
+export function PhaseTrack({ phase, mine }: { phase: Phase; mine: boolean }) {
+  return (
+    <ol className="flex shrink-0 items-center gap-1" data-phase={phase}>
+      {PHASES.map((p, i) => {
+        const on = p.id === phase;
+        return (
+          <li key={p.id} className="flex items-center gap-1" title={t(p.help)}>
+            {i > 0 && <span className="h-px w-2 bg-gold-deep/60 max-md:hidden" />}
+            <span
+              className={`rounded-md px-2 py-1 text-[0.78rem] font-extrabold leading-none transition max-md:px-1.5 max-md:text-[0.68rem] ${
+                on ? (mine ? 'bg-[#59c7ff] text-[#04263a] shadow-[0_0_14px_rgb(89_199_255/0.6)]' : 'bg-[#ff7a6c] text-[#3a0805] shadow-[0_0_14px_rgb(255_93_85/0.6)]') : 'text-mist/70 max-md:hidden'
+              }`}
+            >
+              {t(p.label)}
+            </span>
+          </li>
+        );
+      })}
+    </ol>
+  );
+}
+
+/** Milliseconds left on the clock the game is waiting on, ticking locally (corrected for the server's clock). */
+export function useTimeLeft(game: GameView | null): number | null {
+  const skew = useMemo(() => (game ? game.clock.serverNow - Date.now() : 0), [game?.clock.serverNow]); // eslint-disable-line react-hooks/exhaustive-deps
+  const deadline = game?.timer?.deadline;
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => {
+    if (!deadline) return;
+    setNow(Date.now());
+    const timer = setInterval(() => setNow(Date.now()), 250);
+    return () => clearInterval(timer);
+  }, [deadline]);
+  return deadline ? Math.max(0, deadline - (now + skew)) : null;
+}
+
+/** Turn or response clock: what is left in seconds over a bar that drains, red and ticking at the end. */
+export function CountDown({ game, mine }: { game: GameView; mine: boolean }) {
+  const left = useTimeLeft(game);
+  const seconds = left === null ? null : Math.ceil(left / 1000);
+  const urgent = seconds !== null && seconds <= 10;
+  useEffect(() => {
+    if (urgent && mine && seconds! > 0) playSfx('tick');
+  }, [seconds, urgent, mine]);
+  if (seconds === null) return null;
+  const share = Math.min(1, left! / game.timer!.limitMs);
+  return (
+    <div className="w-full" data-timer={game.timer!.kind} title={t(game.timer!.kind === 'turn' ? 'Time left in this turn' : 'Time left to respond')}>
+      <div className={`flex items-center justify-between text-[0.82rem] font-bold ${urgent ? 'text-[#ff8b7a]' : mine ? 'text-ally' : 'text-[#ffb9b0]'}`}>
+        <span className="flex items-center gap-1.5">
+          <Timer className="h-4 w-4" aria-hidden />
+          {t(mine ? 'Your time' : 'Rival time')}
+        </span>
+        <span className={`font-display text-lg font-black tabular-nums leading-none ${urgent ? 'animate-pulse' : ''}`}>{mmss(seconds * 1000)}</span>
+      </div>
+      <div className="mt-1 h-1.5 overflow-hidden rounded-full bg-black/80 ring-1 ring-black">
+        <div className={`h-full origin-left rounded-full transition-transform duration-300 ease-linear ${urgent ? 'bg-[#ff4a3d]' : mine ? 'bg-[#59c7ff]' : 'bg-[#ff8b7a]'}`} style={{ transform: `scaleX(${share})` }} />
+      </div>
+    </div>
+  );
+}
+
 export function TurnTracker({ turn, mine, name }: { turn: number; mine: boolean; name: string }) {
   return (
     <div className="flex min-w-0 items-center gap-3 md:shrink-0">
-      <span className="grid h-9 w-9 shrink-0 rotate-45 place-items-center rounded-[5px] bg-[linear-gradient(135deg,#f3d99a,#9c7433_55%,#ecc877)] shadow-[0_0_0_1px_#05070e,0_3px_8px_rgb(0_0_0/0.8)]" title={`Turn ${turn}`}>
+      <span className="grid h-9 w-9 shrink-0 rotate-45 place-items-center rounded-[5px] bg-[linear-gradient(135deg,#f3d99a,#9c7433_55%,#ecc877)] shadow-[0_0_0_1px_#05070e,0_3px_8px_rgb(0_0_0/0.8)]" title={t('Turn {n}', { n: turn })}>
         <span className="grid h-[1.85rem] w-[1.85rem] place-items-center rounded-[3px] bg-[#0b0f1d]">
           <span className="-rotate-45 font-display text-[0.95rem] font-black tabular-nums text-gold">{turn}</span>
         </span>
@@ -148,7 +300,7 @@ export function TurnTracker({ turn, mine, name }: { turn: number; mine: boolean;
           transition={{ duration: 0.2 }}
           className={`truncate font-display text-lg font-extrabold leading-none max-md:text-sm ${mine ? 'text-ally' : 'text-[#ff9b90]'}`}
         >
-          {mine ? 'Your turn' : `${name}\u2019s turn`}
+          {mine ? t('Your turn') : t("{player}'s turn", { player: name })}
         </motion.span>
       </AnimatePresence>
     </div>
@@ -175,10 +327,9 @@ export function MatchClock({ clock }: { clock: NonNullable<GameView['clock']> })
   }, [clock.finishedAt]);
   const at = clock.finishedAt ?? now + skew;
   return (
-    <div className="flex shrink-0 items-center gap-1.5 text-[0.85rem] tabular-nums" data-match-clock title="Match time and time in this turn">
+    <div className="flex shrink-0 items-center gap-1.5 text-[0.85rem] tabular-nums" data-match-clock title={t('Match time')}>
       <Hourglass className="h-3.5 w-3.5 text-gold-deep" aria-hidden />
       <span className="font-bold">{mmss(at - clock.startedAt)}</span>
-      {!clock.finishedAt && <span className="text-mist">turn {mmss(at - clock.turnStartedAt)}</span>}
     </div>
   );
 }
@@ -189,8 +340,8 @@ export function TurnBanner({ turn, mine, playing, foe }: { turn: number; mine: b
   useEffect(() => {
     if (!playing) return setShown(null);
     setShown({ turn, mine });
-    const t = setTimeout(() => setShown((s) => (s?.turn === turn ? null : s)), mine ? 1700 : 1000);
-    return () => clearTimeout(t);
+    const timer = setTimeout(() => setShown((s) => (s?.turn === turn ? null : s)), mine ? 1700 : 1000);
+    return () => clearTimeout(timer);
   }, [turn, mine, playing]);
   const glow = shown?.mine ? '#59c7ff' : '#ff5d55';
   return (
@@ -222,7 +373,7 @@ export function TurnBanner({ turn, mine, playing, foe }: { turn: number; mine: b
               animate={{ scale: 1, opacity: 1, x: 0 }}
               transition={{ type: 'spring', stiffness: 260, damping: 20 }}
             >
-              {shown.mine ? 'Your turn' : `${foe}\u2019s turn`}
+              {shown.mine ? t('Your turn') : t("{player}'s turn", { player: foe })}
             </motion.span>
           </div>
         </motion.div>
@@ -239,12 +390,15 @@ const LOG_ICON: Record<string, LucideIcon> = {
   move: Footprints,
   ability: Dices,
   attack: Swords,
-  block: ShieldHalf,
   damage: Zap,
   death: Skull,
   draw: BookOpen,
   end: Crown,
   spell: WandSparkles,
+  phase: Flag,
+  equip: Axe,
+  artifact: Gem,
+  deny: Ban,
 };
 
 function LogIcon({ type }: { type: string }) {
@@ -297,7 +451,7 @@ export function GameLog({ log, youId }: { log: LogEntry[]; youId: string }) {
             }
           >
             <LogIcon type={l.type} />
-            <span className="min-w-0">{l.message}</span>
+            <span className="min-w-0">{logText(l)}</span>
             {l.type === 'turn' && <span className="h-px flex-1 bg-current opacity-25" />}
           </motion.li>
         ))}
@@ -308,7 +462,7 @@ export function GameLog({ log, youId }: { log: LogEntry[]; youId: string }) {
           onClick={() => toBottom()}
           className="absolute bottom-2 left-1/2 -translate-x-1/2 rounded-full bg-gold px-3 py-1 text-xs font-bold text-[#2a1a05] shadow-lg hover:brightness-110"
         >
-          {unread} new
+          {t('{n} new', { n: unread })}
         </button>
       )}
     </div>
@@ -322,7 +476,7 @@ export function LandsPanel({ lands, lookup, onTap }: { lands: CardInstance[]; lo
     const c = lookup[l.code]?.produces;
     if (c) groups.set(c, [...(groups.get(c) ?? []), l]);
   }
-  if (!groups.size) return <p className="rounded-md px-2 py-1.5 text-[0.8rem] text-mist/60 ring-1 ring-white/10">No lands yet</p>;
+  if (!groups.size) return <p className="rounded-md px-2 py-1.5 text-[0.8rem] text-mist/60 ring-1 ring-white/10">{t('No lands yet')}</p>;
   return (
     <div className="flex flex-col gap-1.5">
       {[...groups.entries()].map(([color, list]) => {
@@ -338,7 +492,7 @@ export function LandsPanel({ lands, lookup, onTap }: { lands: CardInstance[]; lo
             type="button"
             disabled={!canTap}
             onClick={() => canTap && onTap!(untapped[0])}
-            title={`${card.name}: ${untapped.length} untapped of ${list.length}${canTap ? '. Click to tap one for mana' : ''}`}
+            title={`${card.name}: ${t('{n} untapped of {total}', { n: untapped.length, total: list.length })}${canTap ? `. ${t('Click to tap one for mana')}` : ''}`}
             className={`relative flex min-h-[2.3rem] items-center gap-1.5 overflow-hidden rounded-md px-1.5 py-1 text-left ${canTap ? 'shadow-[0_0_0_1px_#05070e,0_0_0_2px_#ecc877] hover:brightness-125' : 'cursor-default shadow-[0_0_0_1px_#05070e,0_0_0_2px_rgb(120_110_90/0.5)]'} transition`}
             style={{ background: COLOR_META[color].body }}
           >

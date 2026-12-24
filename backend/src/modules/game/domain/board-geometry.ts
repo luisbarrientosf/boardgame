@@ -1,5 +1,5 @@
 /**
- * Pure board geometry for the 9×9 tactics board (specs 007, 008).
+ * Pure board geometry for the tactics board (specs 007, 008, 010). The board size belongs to each game.
  * Framework-free and dependency-free so the frontend keeps an identical copy (frontend/src/shared/game/board.ts).
  */
 export interface Sq {
@@ -14,9 +14,8 @@ export interface BoardPiece {
   nexus?: boolean;
 }
 
-export const SIZE = 9;
 export const key = (s: Sq) => `${s.x},${s.y}`;
-export const inBounds = (s: Sq) => s.x >= 0 && s.y >= 0 && s.x < SIZE && s.y < SIZE;
+export const inBounds = (s: Sq, size: number) => s.x >= 0 && s.y >= 0 && s.x < size && s.y < size;
 export const chebyshev = (a: Sq, b: Sq) => Math.max(Math.abs(a.x - b.x), Math.abs(a.y - b.y));
 export const sameSq = (a: Sq, b: Sq) => a.x === b.x && a.y === b.y;
 
@@ -31,8 +30,8 @@ const DIRS: Sq[] = [
 ];
 
 /** Deploy zone: the owner's home row and the next one toward the center. */
-export function isDeploySquare(homeRow: number, s: Sq, depth = 2): boolean {
-  return inBounds(s) && Math.abs(s.y - homeRow) < depth;
+export function isDeploySquare(homeRow: number, s: Sq, size: number, depth = 2): boolean {
+  return inBounds(s, size) && Math.abs(s.y - homeRow) < depth;
 }
 
 // ---------------------------------------------------------------- terrain (spec 008)
@@ -52,42 +51,44 @@ export const stepCost = (map: TerrainMap | undefined, s: Sq, home?: Terrain) => 
 };
 
 /**
- * Random point-symmetric terrain: square (x, y) mirrors (8-x, 8-y), so both players get the same board.
+ * Random point-symmetric terrain: square (x, y) mirrors (size-1-x, size-1-y), so both players get the same board.
  * Home rows stay plains; mountains never enter the deploy zone; a river crosses the middle row with fords.
  */
-export function generateTerrain(rng: () => number): TerrainMap {
-  const map: TerrainMap = Array.from({ length: SIZE }, () => Array<Terrain>(SIZE).fill('plains'));
-  const mid = Math.floor(SIZE / 2);
+export function generateTerrain(rng: () => number, size: number): TerrainMap {
+  const map: TerrainMap = Array.from({ length: size }, () => Array<Terrain>(size).fill('plains'));
+  const mid = Math.floor(size / 2);
   const set = (x: number, y: number, t: Terrain) => {
-    if (!inBounds({ x, y }) || y === 0 || y === SIZE - 1) return;
-    if (t === 'mountain' && (y <= 1 || y >= SIZE - 2)) return;
+    if (!inBounds({ x, y }, size) || y === 0 || y === size - 1) return;
+    if (t === 'mountain' && (y <= 1 || y >= size - 2)) return;
     map[y][x] = t;
-    map[SIZE - 1 - y][SIZE - 1 - x] = t;
+    map[size - 1 - y][size - 1 - x] = t;
   };
   const int = (n: number) => Math.floor(rng() * n);
 
   // River across the middle row (it mirrors onto itself), with a pair of symmetric fords (+ maybe one in the center)
   if (rng() < 0.8) {
-    for (let x = 0; x < SIZE; x++) map[mid][x] = 'river';
+    for (let x = 0; x < size; x++) map[mid][x] = 'river';
     const x = int(mid);
     map[mid][x] = 'plains';
-    map[mid][SIZE - 1 - x] = 'plains';
+    map[mid][size - 1 - x] = 'plains';
     if (rng() < 0.4) map[mid][mid] = 'plains';
   }
-  // Clusters on one half (rows 1..3), mirrored onto the other
-  const cluster = (t: Terrain, size: number) => {
-    let x = int(SIZE);
+  // Clusters on one half (rows 1..mid-1), mirrored onto the other
+  const cluster = (t: Terrain, squares: number) => {
+    let x = int(size);
     let y = 1 + int(mid - 1);
-    for (let i = 0; i < size; i++) {
+    for (let i = 0; i < squares; i++) {
       if (map[y]?.[x] === 'plains' && y !== mid) set(x, y, t);
       const d = DIRS[int(4)];
-      x = Math.max(0, Math.min(SIZE - 1, x + d.x));
+      x = Math.max(0, Math.min(size - 1, x + d.x));
       y = Math.max(1, Math.min(mid - 1, y + d.y));
     }
   };
-  for (let i = 0; i < 2; i++) cluster('forest', 3 + int(3));
-  cluster('sand', 2 + int(2));
-  if (rng() < 0.85) cluster('mountain', 1 + int(3));
+  // Smaller boards get smaller clusters, so there is always open ground
+  const small = size < 9 ? 1 : 0;
+  for (let i = 0; i < 2; i++) cluster('forest', 3 - small + int(3 - small));
+  cluster('sand', 2 - small + int(2));
+  if (rng() < 0.85) cluster('mountain', 1 + int(3 - small));
   return map;
 }
 
@@ -96,7 +97,7 @@ export function generateTerrain(rng: () => number): TerrainMap {
  * terrain entered (1 for its home terrain). Allies can be passed through but not ended on; enemies and nexuses block.
  * First step rule: an adjacent square is always reachable while the unit has movement left (it spends it all).
  */
-export function reachable(from: Sq, owner: string, moves: number, pieces: BoardPiece[], terrain?: TerrainMap, home?: Terrain): Map<string, number> {
+export function reachable(from: Sq, owner: string, moves: number, pieces: BoardPiece[], size: number, terrain?: TerrainMap, home?: Terrain): Map<string, number> {
   const occupied = new Map(pieces.map((p) => [key(p.pos), p]));
   const best = new Map<string, number>([[key(from), 0]]);
   const result = new Map<string, number>();
@@ -110,7 +111,7 @@ export function reachable(from: Sq, owner: string, moves: number, pieces: BoardP
     if (cost > (best.get(key(s)) ?? Infinity)) continue;
     for (const d of DIRS) {
       const n = { x: s.x + d.x, y: s.y + d.y };
-      if (!inBounds(n)) continue;
+      if (!inBounds(n, size)) continue;
       const k = key(n);
       const piece = occupied.get(k);
       if (blocked(piece)) continue;
@@ -125,7 +126,7 @@ export function reachable(from: Sq, owner: string, moves: number, pieces: BoardP
   for (const d of DIRS) {
     const n = { x: from.x + d.x, y: from.y + d.y };
     const k = key(n);
-    if (inBounds(n) && !occupied.has(k) && !result.has(k)) result.set(k, moves);
+    if (inBounds(n, size) && !occupied.has(k) && !result.has(k)) result.set(k, moves);
   }
   return result;
 }

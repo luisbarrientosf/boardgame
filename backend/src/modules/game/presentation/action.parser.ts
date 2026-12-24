@@ -1,9 +1,10 @@
 import { RuleViolationError } from '../../../shared/domain/domain-error';
-import { BOARD_SIZE, GameAction } from '../domain/game-state';
+import { GameAction, MAX_BOARD_SIZE } from '../domain/game-state';
 
 const isId = (v: unknown): v is string => typeof v === 'string' && /^[a-f0-9-]{1,36}$/.test(v);
 
-const isCoord = (v: unknown): v is number => Number.isInteger(v) && (v as number) >= 0 && (v as number) < BOARD_SIZE;
+/** Any square of the biggest board; the engine checks the real size of the game. */
+export const isCoord = (v: unknown): v is number => Number.isInteger(v) && (v as number) >= 0 && (v as number) < MAX_BOARD_SIZE;
 
 /** Validates untrusted socket payloads into a typed GameAction. */
 export function parseAction(raw: unknown): GameAction {
@@ -12,15 +13,22 @@ export function parseAction(raw: unknown): GameAction {
   switch (a.type) {
     case 'play_land':
     case 'tap_land':
-    case 'ability':
+    case 'cancel_attack':
       if (!isId(a.iid)) throw new RuleViolationError('Invalid card id');
       return { type: a.type, iid: a.iid };
+    case 'ability':
+      if (!isId(a.iid)) throw new RuleViolationError('Invalid card id');
+      if (a.x === undefined && a.y === undefined) return { type: a.type, iid: a.iid };
+      if (!isCoord(a.x) || !isCoord(a.y)) throw new RuleViolationError('Invalid square');
+      return { type: a.type, iid: a.iid, x: a.x, y: a.y };
     case 'cast':
     case 'move':
     case 'attack':
       if (!isId(a.iid)) throw new RuleViolationError('Invalid card id');
       if (!isCoord(a.x) || !isCoord(a.y)) throw new RuleViolationError('Invalid square');
       return { type: a.type, iid: a.iid, x: a.x, y: a.y };
+    case 'combat':
+    case 'pass':
     case 'end_turn':
     case 'concede':
       return { type: a.type };

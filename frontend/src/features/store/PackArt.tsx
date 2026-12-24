@@ -1,10 +1,13 @@
 import type { CSSProperties } from 'react';
 import { uiArt } from '../../shared/ui/art';
 import { Logo } from '../../shared/ui/Scene';
+import { t } from '../../shared/i18n';
 
 const PACKS: Record<string, { art: string; foil: [string, string, string]; label: string; glow: string }> = {
   'genesis-booster': { art: 'pack-booster', foil: ['#c9b8ff', '#5a3fb8', '#1b1240'], label: 'Genesis', glow: '#9a7bff' },
   'genesis-vault': { art: 'pack-vault', foil: ['#fff0bd', '#cf9436', '#4d2c08'], label: 'Genesis Vault', glow: '#ffc55c' },
+  'sakura-booster': { art: 'pack-sakura', foil: ['#ffd9ea', '#d64f8c', '#3d0f33'], label: 'Sakura', glow: '#ff86ba' },
+  'sakura-vault': { art: 'pack-sakura', foil: ['#d8fbff', '#2f9fc4', '#1a1048'], label: 'Sakura Vault', glow: '#6fe0ff' },
 };
 export const packStyle = (type: string) => PACKS[type] ?? PACKS['genesis-booster'];
 
@@ -35,9 +38,9 @@ export function PackArt({ type, className = '', part }: { type: string; classNam
           <Logo />
         </div>
         <div className="absolute inset-x-[8cqw] bottom-[12.5%] text-center font-display text-[#fff6dc]" style={{ textShadow: '0 0.6cqw 1.6cqw #000' }}>
-          <p className="text-[9.5cqw] font-extrabold leading-none">{p.label}</p>
+          <p className="text-[9.5cqw] font-extrabold leading-none">{t(p.label)}</p>
           <p className="mt-[2cqw] font-sans text-[5.4cqw] font-medium" style={{ color: p.foil[0] }}>
-            Trading cards
+            {t('Trading cards')}
           </p>
         </div>
         {/* Crimped seals */}

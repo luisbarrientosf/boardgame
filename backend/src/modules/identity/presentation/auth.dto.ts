@@ -29,6 +29,8 @@ export class PublicUserDto {
   id: string;
   email: string;
   username: string;
+  /** The account may use the admin panel */
+  isAdmin: boolean;
 }
 
 export class AuthResponseDto {

@@ -3,6 +3,7 @@ import { useCatalog } from '../../shared/store/catalog';
 import { cardArt } from '../../shared/ui/art';
 import { ManaPip } from '../../shared/ui/ManaCost';
 import { COLOR_META } from '../../shared/ui/theme';
+import { t } from '../../shared/i18n';
 
 type Catalog = Record<string, Card>;
 const RANK = { common: 0, uncommon: 1, rare: 2, mythic: 3 };
@@ -21,15 +22,18 @@ export function deckChampion(deck: Deck, cards: Catalog): Card | undefined {
     .sort((a, b) => RANK[b.rarity] - RANK[a.rarity] || b.manaValue - a.manaValue || a.code.localeCompare(b.code))[0];
 }
 
-/** "Ember Wilds (R/G)" → "Ember Wilds": the sigils already show the colors. */
-export const deckTitle = (deck: Deck) => deck.name.replace(/\s*\([WUBRG/]+\)$/, '');
+/** "Ember Wilds (R/G)" → "Ember Wilds": the sigils already show the colors. The game's own decks are translated. */
+export const deckTitle = ({ name }: Pick<Deck, 'name'>) => {
+  const title = name.replace(/\s*\([WUBRG/]+\)$/, '');
+  return title === name ? name : t(title);
+};
 
 /** A deck drawn as a printed box with its champion on the front. */
 export function DeckBox({ deck, selected = false, className = '' }: { deck: Deck; selected?: boolean; className?: string }) {
   const cards = useCatalog((s) => s.cards);
   const colors = deckColors(deck, cards);
   const champion = deckChampion(deck, cards);
-  const [a, b] = [COLOR_META[colors[0] ?? 'W'], COLOR_META[colors[1] ?? colors[0] ?? 'W']];
+  const [a, b] = [COLOR_META[colors[0] ?? 'C'], COLOR_META[colors[1] ?? colors[0] ?? 'C']];
   return (
     <div className={`relative aspect-[3/4] w-full ${className}`}>
       {/* Side of the box */}
